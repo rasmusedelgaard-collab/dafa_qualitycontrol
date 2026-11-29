@@ -651,3 +651,60 @@ th.num {
   text-align: right;
   font-variant-numeric: tabular-nums;
 }
+
+/* ----- Register (T11) ----- */
+.toolbar__search {
+  flex: 1 1 220px;
+  min-width: 0;
+}
+.date-filter {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--text-2);
+}
+.date-filter .input {
+  width: auto;
+  height: 34px;
+  padding: 0 10px;
+}
+td.nowrap {
+  white-space: nowrap;
+}
+.show-phone {
+  display: none;
+}
+@media (max-width: 720px) {
+  .show-phone {
+    display: block;
+  }
+}
+.inspection-cards {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.inspection-cards li + li {
+  border-top: 1px solid var(--hairline);
+}
+.inspection-card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px 0;
+  color: var(--text);
+  text-decoration: none;
+}
+.inspection-card__top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.inspection-card .caption {
+  margin: 0;
+}
+td.cell-wide {
+  min-width: 220px;
+}

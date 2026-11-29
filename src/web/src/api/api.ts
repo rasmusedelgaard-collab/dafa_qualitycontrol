@@ -7,6 +7,7 @@ import type {
   DefectQuery,
   DefectType,
   DefectTypeInput,
+  FileDownload,
   FxRate,
   InspectionType,
   InspectionTypeInput,
@@ -125,6 +126,8 @@ export interface Api {
   approveInspection(id: Id, input: { version: Id; result?: InspectionResult | null; comment?: string | null }): Promise<Inspection>;
   returnInspection(id: Id, input: { version: Id; comment: string }): Promise<Inspection>;
   deleteInspection(id: Id): Promise<void>;
+  /** The register as CSV (same filters as getInspections). */
+  exportInspections(query?: InspectionQuery): Promise<FileDownload>;
 
   // Photos and signatures
   addPhoto(id: Id, file: Blob, input: PhotoUploadInput): Promise<Inspection>;

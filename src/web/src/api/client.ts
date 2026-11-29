@@ -147,6 +147,7 @@ export function createHttpApi(): Api {
     approveInspection: (id, input) => post(`inspections/${id}/approve`, input),
     returnInspection: (id, input) => post(`inspections/${id}/return`, input),
     deleteInspection: (id) => del(`inspections/${id}`),
+    exportInspections: (query) => download(`inspections/export${qs(query)}`, 'inspections.csv'),
 
     addPhoto: (id, file, input) =>
       multipart(`inspections/${id}/photos`, file, file.type === 'image/png' ? 'photo.png' : 'photo.jpg', formFields({ itemId: input.itemId, defectId: input.defectId, caption: input.caption, deviceTakenAt: input.deviceTakenAt })),

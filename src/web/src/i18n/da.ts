@@ -191,4 +191,11 @@ export const da: Messages = {
   'disposition.Scrap': 'Kasseres',
   'disposition.ReturnToSupplier': 'Retur til leverandør',
   'common.optional': 'valgfri',
+  'inspect.export': 'Eksportér CSV',
+  'inspect.from': 'Fra',
+  'inspect.to': 'Til',
+  'inspect.showing': 'Viser {n} af {total}. Indsnævr filtrene, eller eksportér for at se alle.',
+  'approvals.intro': 'Inspektioner indsendt på dine fabrikker. Åbn en for at godkende den eller sende den retur til inspektøren.',
+  'approvals.none': 'Intet venter på din godkendelse.',
+  'approvals.notAllowed': 'Kun QC-ledere godkender inspektioner.',
 };

@@ -191,4 +191,11 @@ export const it: Messages = {
   'disposition.Scrap': 'Scarto',
   'disposition.ReturnToSupplier': 'Reso al fornitore',
   'common.optional': 'facoltativo',
+  'inspect.export': 'Esporta CSV',
+  'inspect.from': 'Dal',
+  'inspect.to': 'Al',
+  'inspect.showing': 'Mostrate {n} di {total}. Restringi i filtri o esporta per vederle tutte.',
+  'approvals.intro': 'Ispezioni inviate nei tuoi stabilimenti. Aprine una per approvarla o restituirla all\'ispettore.',
+  'approvals.none': 'Nulla in attesa della tua approvazione.',
+  'approvals.notAllowed': 'Solo i responsabili qualità approvano le ispezioni.',
 };

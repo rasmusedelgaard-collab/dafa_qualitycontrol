@@ -106,8 +106,8 @@ export function createMockApi(options: MockOptions = {}): Api & { ctx: MockConte
       const run = () => {
         Promise.resolve()
           .then(fn)
-          // Deep copy so the UI can never mutate the mock's state by accident (Blobs pass through).
-          .then((value) => resolve(value === undefined || value instanceof Blob ? value : (JSON.parse(JSON.stringify(value)) as T)), reject);
+          // Deep copy so the UI can never mutate the mock's state by accident (Blobs and downloads pass through).
+          .then((value) => resolve(value === undefined || value instanceof Blob || (value as { blob?: unknown }).blob instanceof Blob ? value : (JSON.parse(JSON.stringify(value)) as T)), reject);
       };
       if (latency > 0) setTimeout(run, latency);
       else queueMicrotask(run);

@@ -87,4 +87,34 @@ describe('inspect', () => {
     renderApp('/defects', api);
     expect(await screen.findByText(/1 defects · 1 pcs · DKK 228/)).toBeInTheDocument();
   });
+
+  it('shows submitted inspections under Approvals with a badge, and exports the register', async () => {
+    const { api, unmount } = renderApp('/inspect/new');
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: /Li Wei/ }));
+    // Final inspection requires approval: answer everything through the API, then submit.
+    const types = (await api.getLookups()).inspectionTypes;
+    const finalType = types.find((x) => x.code === 'Final')!;
+    const order = (await api.searchOrders({ kind: 'Production', pageSize: 1 })).items[0]!;
+    const template = (await api.matchTemplates(finalType.id, order.productTypeCode))[0]!;
+    let i = await api.createInspection({ inspectionTypeId: finalType.id, templateId: template.id, orderId: order.id, lotSize: 100 });
+    for (const item of i.content.sections.flatMap((s) => s.items)) {
+      if (item.type === 'PassFail') i = await api.answer(i.id, item.id, { outcome: 'Pass' });
+      if (item.type === 'Measurement') i = await api.answer(i.id, item.id, { numberValue: item.nominal });
+      if (item.type === 'SingleChoice') i = await api.answer(i.id, item.id, { choices: [item.choices[0]!.id] });
+      if (item.type === 'Signature') i = await api.addSignature(i.id, { itemId: item.id, imageDataUrl: 'data:image/png;base64,iVBORw0KGgo=' });
+    }
+    expect(i.missing).toEqual([]);
+    await api.submitInspection(i.id, i.version);
+    unmount();
+
+    renderApp('/approvals', api);
+    expect((await screen.findAllByText(i.number)).length).toBeGreaterThan(0);
+    expect((await screen.findAllByText('1')).some((el) => el.className.includes('badge'))).toBe(true);
+
+    const csv = await api.exportInspections({ status: 'Submitted' });
+    const text = await csv.blob.text();
+    expect(text.split('\r\n')[0]).toContain('Number;Site;Inspection type');
+    expect(text).toContain(`${i.number};CN;`);
+  });
 });

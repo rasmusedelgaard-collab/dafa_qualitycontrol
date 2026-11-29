@@ -41,3 +41,7 @@
 - Amounts are kept in the site currency and in DKK (FX from Settings at the time of saving). A currency without an FX rate gives DKK 0 until an admin adds it.
 - A logged defect replaces the implicit count of the failed item it belongs to (no double counting).
 - The inspector changes defects while the inspection is open; the QC manager can still change them (e.g. the disposition) while approving. Deleting a defect keeps its photos on the inspection.
+
+## Register and approvals (2026-11-29, T11)
+- CSV export is semicolon-separated UTF-8 with BOM so Excel in Denmark, Poland and Italy opens it without the import wizard. Cells starting with = + - @ are prefixed with ' (formula injection). Max 10,000 rows per export; times in UTC.
+- A QC manager can approve inspections they performed themselves. Segregation of duties can be switched on later if audit requires it.

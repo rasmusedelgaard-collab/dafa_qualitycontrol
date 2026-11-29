@@ -1,6 +1,6 @@
 // Inspection endpoints of the mock, with the same rules as InspectionService / InspectionRules.
 import type { Api } from '../api';
-import type { Answer, AnswerOutcome, Defect, Id, Inspection, InspectionResult, InspectionStatus, InspectionSummary, Photo, SamplingResult, SamplingSettings, SeverityCount, Signature, TemplateContent, TemplateItem } from '../types';
+import type { InspectionQuery, Answer, AnswerOutcome, Defect, Id, Inspection, InspectionResult, InspectionStatus, InspectionSummary, Photo, SamplingResult, SamplingSettings, SeverityCount, Signature, TemplateContent, TemplateItem } from '../types';
 import { canSeeSite, newId, nowIso, type MockDb, type MockUser } from './db';
 import { fail, invalid, type MockContext } from './mockApi';
 import { computeSampling } from './templates';
@@ -129,7 +129,7 @@ export function toDto(db: MockDb, i: MockInspection, u: MockUser): Inspection {
   };
 }
 
-type InspectionsApi = Pick<Api, 'getInspections' | 'getInspection' | 'createInspection' | 'updateInspection' | 'answer' | 'submitInspection' | 'approveInspection' | 'returnInspection' | 'deleteInspection'>;
+type InspectionsApi = Pick<Api, 'getInspections' | 'exportInspections' | 'getInspection' | 'createInspection' | 'updateInspection' | 'answer' | 'submitInspection' | 'approveInspection' | 'returnInspection' | 'deleteInspection'>;
 
 export function inspectionsApi(ctx: MockContext): InspectionsApi {
   const { db } = ctx;
@@ -163,19 +163,24 @@ export function inspectionsApi(ctx: MockContext): InspectionsApi {
     if (!cond) fail(403, 'Forbidden', message);
   };
 
+  const filtered = (query: InspectionQuery, u: MockUser) => {
+    const statuses = (query.status ?? '').split(',').map((s) => s.trim()).filter(Boolean);
+    const q = query.q?.trim().toLowerCase() ?? '';
+    const rows = db.inspections
+      .filter((i) => canSeeSite(u, i.siteId))
+      .filter((i) => (!query.siteId || i.siteId === query.siteId) && (!query.inspectionTypeId || i.inspectionTypeId === query.inspectionTypeId))
+      .filter((i) => (!query.mine || i.inspectorId === u.id) && (statuses.length === 0 || statuses.includes(i.status)))
+      .filter((i) => !query.result || query.result === 'None' || i.result === query.result)
+      .filter((i) => (!query.from || i.createdAt.slice(0, 10) >= query.from) && (!query.to || i.createdAt.slice(0, 10) <= query.to))
+      .filter((i) => !q || [i.number, i.orderNo, i.itemNo, i.itemName, i.templateName].some((v) => v.toLowerCase().includes(q)))
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+    return rows;
+  };
+
   return {
     getInspections: async (query = {}) => {
       const u = internal();
-      const statuses = (query.status ?? '').split(',').map((s) => s.trim()).filter(Boolean);
-      const q = query.q?.trim().toLowerCase() ?? '';
-      const rows = db.inspections
-        .filter((i) => canSeeSite(u, i.siteId))
-        .filter((i) => (!query.siteId || i.siteId === query.siteId) && (!query.inspectionTypeId || i.inspectionTypeId === query.inspectionTypeId))
-        .filter((i) => (!query.mine || i.inspectorId === u.id) && (statuses.length === 0 || statuses.includes(i.status)))
-        .filter((i) => !query.result || query.result === 'None' || i.result === query.result)
-        .filter((i) => (!query.from || i.createdAt.slice(0, 10) >= query.from) && (!query.to || i.createdAt.slice(0, 10) <= query.to))
-        .filter((i) => !q || [i.number, i.orderNo, i.itemNo, i.itemName, i.templateName].some((v) => v.toLowerCase().includes(q)))
-        .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+      const rows = filtered(query, u);
       const page = Math.max(1, query.page ?? 1);
       const size = Math.min(100, Math.max(1, query.pageSize ?? 25));
       const items: InspectionSummary[] = rows.slice((page - 1) * size, page * size).map((i) => ({
@@ -203,6 +208,39 @@ export function inspectionsApi(ctx: MockContext): InspectionsApi {
         approvedAt: i.approvedAt,
       }));
       return { items, total: rows.length, page, pageSize: size };
+    },
+
+    exportInspections: async (query = {}) => {
+      const u = internal();
+      const cell = (v: string | number | null | undefined) => {
+        const x = String(v ?? '');
+        const safe = /^[=+\-@\t\r]/.test(x) ? `'${x}` : x;
+        return /[;"\n\r]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
+      };
+      const head = ['Number', 'Site', 'Inspection type', 'Status', 'Result', 'Order', 'Item no', 'Item name', 'Supplier', 'Checklist', 'Lot size', 'Sample size', 'Defects', 'Inspector', 'Created (UTC)'];
+      const lines = filtered(query, u).map((i) =>
+        [
+          i.number,
+          db.sites.find((s) => s.id === i.siteId)?.code,
+          db.inspectionTypes.find((t) => t.id === i.inspectionTypeId)?.name.en,
+          i.status,
+          label(i.result),
+          i.orderNo,
+          i.itemNo,
+          i.itemName,
+          db.suppliers.find((s) => s.id === i.supplierId)?.name,
+          i.templateName,
+          i.lotSize,
+          i.sampleSize,
+          i.defects.length,
+          db.users.find((x) => x.id === i.inspectorId)?.name,
+          i.createdAt.slice(0, 16).replace('T', ' '),
+        ]
+          .map(cell)
+          .join(';'),
+      );
+      const csv = '\uFEFF' + [head.join(';'), ...lines].join('\r\n') + '\r\n';
+      return { blob: new Blob([csv], { type: 'text/csv;charset=utf-8' }), fileName: `inspections-${new Date().toISOString().slice(0, 10)}.csv` };
     },
 
     getInspection: async (id) => {

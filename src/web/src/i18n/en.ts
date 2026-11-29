@@ -192,6 +192,13 @@ export const en = {
   'disposition.Scrap': 'Scrap',
   'disposition.ReturnToSupplier': 'Return to supplier',
   'common.optional': 'optional',
+  'inspect.export': 'Export CSV',
+  'inspect.from': 'From',
+  'inspect.to': 'To',
+  'inspect.showing': 'Showing {n} of {total}. Narrow the filters or export to see all.',
+  'approvals.intro': 'Inspections submitted at your sites. Open one to approve it or return it to the inspector.',
+  'approvals.none': 'Nothing is waiting for your approval.',
+  'approvals.notAllowed': 'Only QC managers approve inspections.',
 } as const;
 
 export type MessageKey = keyof typeof en;

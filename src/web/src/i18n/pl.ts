@@ -191,4 +191,11 @@ export const pl: Messages = {
   'disposition.Scrap': 'Złom',
   'disposition.ReturnToSupplier': 'Zwrot do dostawcy',
   'common.optional': 'opcjonalne',
+  'inspect.export': 'Eksport CSV',
+  'inspect.from': 'Od',
+  'inspect.to': 'Do',
+  'inspect.showing': 'Pokazano {n} z {total}. Zawęź filtry lub wyeksportuj, aby zobaczyć wszystkie.',
+  'approvals.intro': 'Kontrole wysłane w Twoich zakładach. Otwórz kontrolę, aby ją zatwierdzić lub zwrócić kontrolerowi.',
+  'approvals.none': 'Nic nie czeka na Twoje zatwierdzenie.',
+  'approvals.notAllowed': 'Tylko kierownicy QC zatwierdzają kontrole.',
 };

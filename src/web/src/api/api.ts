@@ -1,5 +1,14 @@
 import type {
   AuditEvent,
+  Capa,
+  CapaActionInput,
+  CapaListItem,
+  CapaQuery,
+  CapaTransitionInput,
+  CreateCapaInput,
+  SupplierEscalationText,
+  Text,
+  UpdateCapaInput,
   DashboardQuery,
   QualityDashboard,
   DefectCategory,
@@ -154,6 +163,33 @@ export interface Api {
   getQualityDashboard(query?: DashboardQuery): Promise<QualityDashboard>;
   /** Monthly trend and per-site table as CSV. */
   exportQualityDashboard(query?: DashboardQuery): Promise<FileDownload>;
+
+  // CAPA (internal users see the CAPAs of their sites; QC managers and admins raise them)
+  getCapas(query?: CapaQuery): Promise<Paged<CapaListItem>>;
+  /** The CAPA list as CSV (same filters as getCapas). */
+  exportCapas(query?: CapaQuery): Promise<FileDownload>;
+  getCapa(id: Id): Promise<Capa>;
+  createCapa(input: CreateCapaInput): Promise<Capa>;
+  updateCapa(id: Id, input: UpdateCapaInput): Promise<Capa>;
+  /** Only an open CAPA without completed actions (QC manager). */
+  deleteCapa(id: Id): Promise<void>;
+  /** Open → InProgress. */
+  startCapa(id: Id, input: CapaTransitionInput): Promise<Capa>;
+  /** → Verification (root cause, a corrective/preventive action and all actions done). */
+  submitCapa(id: Id, input: CapaTransitionInput): Promise<Capa>;
+  /** Verification → Closed; the comment (verification of effectiveness) is required. */
+  closeCapa(id: Id, input: CapaTransitionInput): Promise<Capa>;
+  /** Verification → InProgress; the comment is required. */
+  returnCapa(id: Id, input: CapaTransitionInput): Promise<Capa>;
+  addCapaAction(id: Id, input: CapaActionInput): Promise<Capa>;
+  updateCapaAction(id: Id, actionId: Id, input: CapaActionInput): Promise<Capa>;
+  /** Marks an action done (or open again with `done: false`); the action's owner may do this too. */
+  completeCapaAction(id: Id, actionId: Id, input: { done: boolean; note?: string | null }): Promise<Capa>;
+  deleteCapaAction(id: Id, actionId: Id): Promise<Capa>;
+  /** How to escalate to a supplier (admin-maintained, four languages). */
+  getSupplierEscalationText(): Promise<SupplierEscalationText>;
+  /** Admin. */
+  saveSupplierEscalationText(text: Text): Promise<SupplierEscalationText>;
 
   // Notifications
   getNotifications(): Promise<NotificationList>;

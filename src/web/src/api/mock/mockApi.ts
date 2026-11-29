@@ -11,6 +11,7 @@ import { inspectionsApi } from './inspections';
 import { mediaApi } from './media';
 import { defectsApi } from './defects';
 import { dashboardsApi } from './dashboards';
+import { capasApi, runCapaReminders } from './capas';
 import { seedHistory } from './seedHistory';
 
 export interface MockOptions {
@@ -142,6 +143,7 @@ export function createMockApi(options: MockOptions = {}): Api & { ctx: MockConte
     ...wrap(mediaApi(ctx)),
     ...wrap(defectsApi(ctx)),
     ...wrap(dashboardsApi(ctx)),
+    ...wrap(capasApi(ctx)),
     // Synchronous: the data URL itself is the address (empty when the photo is unknown or hidden).
     photoUrl: (id, photoId, annotated) => {
       const i = db.inspections.find((x) => x.id === id);
@@ -226,7 +228,10 @@ export function createMockApi(options: MockOptions = {}): Api & { ctx: MockConte
     runJobs: () =>
       delay(() => {
         ctx.requireRole('Admin');
-        return [{ name: 'Send e-mails', result: 'Test mode: e-mails stay in the outbox.' }];
+        return [
+          { name: 'Send e-mails', result: 'Test mode: e-mails stay in the outbox.' },
+          { name: 'CAPA reminders', result: runCapaReminders(db) },
+        ];
       }),
   };
 }

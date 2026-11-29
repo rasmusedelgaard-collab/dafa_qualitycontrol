@@ -1,6 +1,7 @@
 // In-browser mock database. Plain arrays, mutated by mockApi; seeded by seed.ts.
 import type { MockInspection } from './inspections';
-import type { AppNotification, AuditEvent, DefectCategory, FxRate, Id, InspectionType, LanguageCode, Order, OutboxMessage, Template, ProductType, Role, Site, Supplier } from '../types';
+import type { MockCapa } from './capas';
+import type { AppNotification, AuditEvent, DefectCategory, FxRate, Id, InspectionType, LanguageCode, Order, OutboxMessage, Template, ProductType, Role, Site, Supplier, Text } from '../types';
 
 export interface MockUser {
   id: Id;
@@ -18,6 +19,8 @@ export interface MockUser {
 
 export interface MockNotification extends AppNotification {
   userId: Id;
+  /** Idempotency key (reminder jobs): one notification per key. */
+  dedupKey?: string;
 }
 
 export interface MockDb {
@@ -35,6 +38,9 @@ export interface MockDb {
   orders: Order[];
   templates: Template[];
   inspections: MockInspection[];
+  capas: MockCapa[];
+  /** Admin-maintained supplier escalation text; null uses the built-in one. */
+  capaEscalationText: Text | null;
 }
 
 let counter = 0;

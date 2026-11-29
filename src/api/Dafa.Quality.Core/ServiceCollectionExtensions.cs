@@ -1,4 +1,5 @@
 using Dafa.Quality.Core.Abstractions;
+using Dafa.Quality.Core.Capas;
 using Dafa.Quality.Core.Dashboards;
 using Dafa.Quality.Core.Inspections;
 using Dafa.Quality.Core.Notifications;
@@ -35,6 +36,9 @@ public static class ServiceCollectionExtensions
         services.AddScoped<DefectService>();
         services.AddScoped<InspectionReportService>();
         services.AddScoped<DashboardService>();
+        services.AddScoped<CapaNotifier>();
+        services.AddScoped<CapaService>();
+        services.AddScoped<IJob, CapaReminderJob>();
         return services;
     }
 }

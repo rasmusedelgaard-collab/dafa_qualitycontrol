@@ -743,3 +743,192 @@ export interface QualityDashboard {
   sites: SiteKpi[];
   inspectors: InspectorWorkload[];
 }
+
+// ----- CAPA (T16) -----
+
+export type CapaStatus = 'Open' | 'InProgress' | 'Verification' | 'Closed';
+export const CAPA_STATUSES: CapaStatus[] = ['Open', 'InProgress', 'Verification', 'Closed'];
+export type CapaActionKind = 'Containment' | 'Corrective' | 'Preventive';
+export const CAPA_ACTION_KINDS: CapaActionKind[] = ['Containment', 'Corrective', 'Preventive'];
+
+export interface CapaListItem {
+  id: Id;
+  /** CAPA-YYYY-NNNNN */
+  number: string;
+  title: string;
+  siteId: Id;
+  siteCode: string;
+  status: CapaStatus;
+  severity: Severity;
+  ownerId: Id;
+  ownerName: string;
+  /** yyyy-MM-dd */
+  dueDate: string;
+  /** Not closed and the due date (UTC day) has passed. */
+  overdue: boolean;
+  inspectionId: Id | null;
+  inspectionNumber: string | null;
+  defectId: Id | null;
+  supplierId: Id | null;
+  supplierName: string | null;
+  supplierEscalated: boolean;
+  actionsTotal: number;
+  actionsOpen: number;
+  createdAt: string;
+  closedAt: string | null;
+}
+
+export interface CapaAction {
+  id: Id;
+  kind: CapaActionKind;
+  description: string;
+  ownerId: Id;
+  ownerName: string;
+  /** yyyy-MM-dd */
+  dueDate: string;
+  done: boolean;
+  overdue: boolean;
+  completedAt: string | null;
+  completedByName: string | null;
+  completionNote: string | null;
+  createdAt: string;
+}
+
+export interface CapaPermissions {
+  /** Title, problem, root cause, severity, supplier fields. */
+  canEdit: boolean;
+  /** Owner and due date (QC manager of the site or admin). */
+  canAssign: boolean;
+  /** Add, change and remove actions. */
+  canEditActions: boolean;
+  canStart: boolean;
+  /** Send to verification (needs root cause, a corrective/preventive action, all actions done). */
+  canSubmit: boolean;
+  /** Close as effective or send back (QC manager of the site or admin). */
+  canVerify: boolean;
+  canDelete: boolean;
+}
+
+export interface CapaHistoryEntry {
+  at: string;
+  userName: string;
+  action: string;
+  text: string;
+}
+
+export interface Capa {
+  id: Id;
+  number: string;
+  siteId: Id;
+  siteCode: string;
+  inspectionId: Id | null;
+  inspectionNumber: string | null;
+  defectId: Id | null;
+  defectDescription: string | null;
+  supplierId: Id | null;
+  supplierName: string | null;
+  title: string;
+  problem: string;
+  rootCause: string | null;
+  severity: Severity;
+  ownerId: Id;
+  ownerName: string;
+  dueDate: string;
+  overdue: boolean;
+  status: CapaStatus;
+  supplierEscalated: boolean;
+  supplierEscalatedAt: string | null;
+  supplierReference: string | null;
+  /** The owner's note when sending to verification. */
+  verificationNote: string | null;
+  /** Why verification sent it back (last time). */
+  returnComment: string | null;
+  /** The QC manager's verification of effectiveness. */
+  closureComment: string | null;
+  createdAt: string;
+  createdByName: string;
+  startedAt: string | null;
+  submittedAt: string | null;
+  closedAt: string | null;
+  closedByName: string | null;
+  updatedAt: string;
+  /** Concurrency token: send it back with updates and status changes (409 when stale). */
+  version: Id;
+  /** Containment, then corrective, then preventive; oldest first within each. */
+  actions: CapaAction[];
+  /** Audit trail, newest first. */
+  history: CapaHistoryEntry[];
+  can: CapaPermissions;
+}
+
+export interface CapaQuery {
+  q?: string;
+  siteId?: Id;
+  /** One status or several separated by commas. */
+  status?: string;
+  ownerId?: Id;
+  /** CAPAs the user owns or has an open action in. */
+  mine?: boolean;
+  overdue?: boolean;
+  severity?: Severity;
+  supplierId?: Id;
+  inspectionId?: Id;
+  defectId?: Id;
+  /** Created from/to, yyyy-MM-dd (UTC days, inclusive). */
+  from?: string;
+  to?: string;
+  page?: number;
+  pageSize?: number;
+}
+
+/**
+ * Raise a CAPA (QC managers and admins). From a defect: site, inspection, supplier, severity and
+ * default title/problem come from it. From an inspection: site and supplier. Otherwise `siteId`.
+ * Owner defaults to the creator, due date to 30 days ahead.
+ */
+export interface CreateCapaInput {
+  defectId?: Id | null;
+  inspectionId?: Id | null;
+  siteId?: Id | null;
+  title?: string | null;
+  problem?: string | null;
+  severity?: Severity | null;
+  ownerId?: Id | null;
+  dueDate?: string | null;
+  supplierId?: Id | null;
+}
+
+/**
+ * Full update. `ownerId`/`dueDate` null keep the current value (changing them needs `can.canAssign`);
+ * `supplierId` null removes the supplier.
+ */
+export interface UpdateCapaInput {
+  version: Id;
+  title: string;
+  problem: string;
+  rootCause: string | null;
+  severity: Severity;
+  ownerId?: Id | null;
+  dueDate?: string | null;
+  supplierId: Id | null;
+  supplierEscalated: boolean;
+  supplierReference: string | null;
+}
+
+/** New action: owner defaults to the CAPA owner, due date to the CAPA's due date, kind to Corrective. */
+export interface CapaActionInput {
+  kind?: CapaActionKind | null;
+  description: string;
+  ownerId?: Id | null;
+  dueDate?: string | null;
+}
+
+export interface CapaTransitionInput {
+  version: Id;
+  /** Optional on submit; required on close (verification of effectiveness) and return. */
+  comment?: string | null;
+}
+
+export interface SupplierEscalationText {
+  text: Text;
+}

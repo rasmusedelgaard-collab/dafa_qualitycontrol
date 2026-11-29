@@ -28,6 +28,8 @@ public interface IAppDbContext
     DbSet<InspectionSignature> Signatures { get; }
     DbSet<Defect> Defects { get; }
     DbSet<NumberSequence> Sequences { get; }
+    DbSet<Capa> Capas { get; }
+    DbSet<CapaAction> CapaActions { get; }
 
     Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
 

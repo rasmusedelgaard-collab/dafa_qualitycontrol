@@ -126,16 +126,21 @@ public sealed partial class DatabaseInitializer
                 outcomes[item.Id] = answer.Outcome;
             }
 
-            // Defects: most lots are clean; the catalogue is skewed so the Pareto has a head.
+            // Defects: most lots are clean, some have minor marks, a few majors and rare criticals.
+            // Types are drawn with a skew so the Pareto has a clear head.
             var site = sites[who.Site];
             var mine = new List<Defect>();
             var roll = random.NextDouble();
-            var count = roll < 0.55 ? 0 : roll < 0.85 ? 1 + random.Next(2) : roll < 0.95 ? 2 + random.Next(2) : 1;
-            for (var d = 0; d < count; d++)
+            var (severity, count, small, large) = roll < 0.62 ? (Severity.Minor, 0, true, false)
+                : roll < 0.88 ? (Severity.Minor, 1 + random.Next(2), true, false)
+                : roll < 0.95 ? (Severity.Major, 1, true, false)
+                : roll < 0.985 ? (Severity.Major, 1 + random.Next(2), false, true)
+                : (Severity.Critical, 1, false, false);
+            var pool = defectTypes.Where(t => severity == Severity.Minor ? t.DefaultSeverity == Severity.Minor : t.DefaultSeverity != Severity.Minor).ToList();
+            for (var d = 0; d < count && pool.Count > 0; d++)
             {
-                var type = defectTypes[(int)(defectTypes.Count * Math.Pow(random.NextDouble(), 2.4))];
-                var severity = roll >= 0.95 ? Severity.Critical : type.DefaultSeverity == Severity.Critical ? Severity.Major : type.DefaultSeverity;
-                var quantity = severity == Severity.Critical ? 1 : roll >= 0.85 ? 2 + random.Next(4) : 1 + random.Next(3);
+                var type = pool[(int)(pool.Count * Math.Pow(random.NextDouble(), 2.2))];
+                var quantity = severity == Severity.Critical ? 1 : large ? 4 + random.Next(5) : small ? 1 + random.Next(2) : 1;
                 var hours = Math.Round((decimal)(0.5 + random.NextDouble() * 3.5), 1);
                 var defect = new Defect
                 {
@@ -162,17 +167,28 @@ public sealed partial class DatabaseInitializer
             defects.AddRange(mine);
             inspection.ComputedResult = InspectionRules.Result(plan, InspectionRules.Counts(snapshot, plan, outcomes, mine));
 
-            // Status: recent ones may still be open; the rest are finished.
-            var age = (now - created).TotalHours;
+            // Every eighth inspection is recent and still open; the rest are finished.
             var openRoll = random.NextDouble();
             var submitted = created.AddHours(1 + random.Next(20));
             var approved = kind.Approval ? submitted.AddHours(1 + random.Next(60)) : submitted;
-            if ((age < 96 && openRoll < 0.6) || approved > now)
+            if (n % 8 == 0 || approved > now)
             {
-                inspection.Status = !kind.Approval || openRoll < 0.25 ? InspectionStatus.InProgress : openRoll < 0.5 ? InspectionStatus.Submitted : InspectionStatus.Returned;
+                var start = now.AddHours(-(2 + random.Next(70)));
+                inspection.CreatedAt = start;
+                foreach (var answer in answers.Where(x => x.InspectionId == inspection.Id))
+                {
+                    answer.AnsweredAt = start.AddMinutes(20);
+                }
+                foreach (var defect in mine)
+                {
+                    defect.CreatedAt = start.AddMinutes(30);
+                    defect.UpdatedAt = defect.CreatedAt;
+                }
+                inspection.Status = !kind.Approval || openRoll < 0.4 ? InspectionStatus.InProgress : openRoll < 0.8 ? InspectionStatus.Submitted : InspectionStatus.Returned;
                 if (inspection.Status != InspectionStatus.InProgress)
                 {
-                    inspection.SubmittedAt = submitted < now ? submitted : now.AddHours(-1);
+                    var sent = start.AddHours(1 + random.Next(4));
+                    inspection.SubmittedAt = sent < now ? sent : now.AddMinutes(-30);
                     inspection.Result = inspection.ComputedResult;
                 }
                 if (inspection.Status == InspectionStatus.Returned)
@@ -190,8 +206,8 @@ public sealed partial class DatabaseInitializer
                 if (kind.Approval)
                 {
                     inspection.ApprovedById = managerId;
-                    inspection.ReturnCount = random.NextDouble() < 0.12 ? 1 : 0;
-                    if (inspection.Result == InspectionResult.Fail && random.NextDouble() < 0.15)
+                    inspection.ReturnCount = random.NextDouble() < 0.1 ? 1 : 0;
+                    if (inspection.Result == InspectionResult.Fail && random.NextDouble() < 0.2)
                     {
                         inspection.Result = InspectionResult.ConditionalPass;
                         inspection.OverrideComment = "Accepted under deviation after sorting.";

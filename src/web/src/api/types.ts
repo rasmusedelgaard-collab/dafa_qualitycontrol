@@ -306,3 +306,99 @@ export interface OrderSyncResult {
   summary: string;
   sites: OrderSourceStatus[];
 }
+
+// ----- Checklist templates (T05) -----
+
+export type TemplateStatus = 'Draft' | 'Published' | 'Retired';
+export type SamplingMethodName = 'None' | 'Fixed' | 'Percent' | 'Hundred' | 'Aql';
+export type ItemType = 'PassFail' | 'Measurement' | 'Number' | 'Text' | 'SingleChoice' | 'MultiChoice' | 'Photo' | 'Signature';
+export const ITEM_TYPES: ItemType[] = ['PassFail', 'Measurement', 'Number', 'Text', 'SingleChoice', 'MultiChoice', 'Photo', 'Signature'];
+
+export interface TemplateChoice {
+  id: string;
+  text: Text;
+  isFail: boolean;
+}
+
+export interface TemplateItem {
+  id: string;
+  type: ItemType;
+  text: Text;
+  help: Text | null;
+  required: boolean;
+  photoOnFail: boolean;
+  severity: Severity;
+  nominal: number | null;
+  min: number | null;
+  max: number | null;
+  unit: string | null;
+  choices: TemplateChoice[];
+}
+
+export interface TemplateSection {
+  id: string;
+  title: Text;
+  items: TemplateItem[];
+}
+
+export interface TemplateContent {
+  sections: TemplateSection[];
+}
+
+export interface SamplingSettings {
+  method: SamplingMethodName;
+  fixedSampleSize: number | null;
+  samplePercent: number | null;
+  aqlLevel: 'I' | 'II' | 'III';
+  aqlTightened: boolean;
+  aqlCritical: number | null;
+  aqlMajor: number | null;
+  aqlMinor: number | null;
+}
+
+export interface TemplateSummary {
+  id: Id;
+  familyId: Id;
+  version: number;
+  status: TemplateStatus;
+  name: string;
+  description: string | null;
+  inspectionTypeIds: Id[];
+  /** Empty = every product type. */
+  productTypeIds: Id[];
+  sampling: SamplingMethodName;
+  itemCount: number;
+  createdAt: string;
+  publishedAt: string | null;
+  publishedByName: string | null;
+}
+
+export interface Template extends Omit<TemplateSummary, 'sampling' | 'itemCount'> {
+  sampling: SamplingSettings;
+  content: TemplateContent;
+}
+
+export interface TemplateInput {
+  name: string;
+  description: string | null;
+  inspectionTypeIds: Id[];
+  productTypeIds: Id[];
+  sampling: SamplingSettings;
+  content: TemplateContent;
+}
+
+export interface SamplingPlanRow {
+  severity: Severity;
+  aql: number;
+  codeLetter: string;
+  sampleSize: number;
+  accept: number;
+  reject: number;
+}
+
+export interface SamplingResult {
+  method: SamplingMethodName;
+  lotSize: number;
+  sampleSize: number | null;
+  plans: SamplingPlanRow[];
+}

@@ -98,3 +98,43 @@ describe('mock API orders', () => {
     expect(result.summary).toContain('0 new');
   });
 });
+
+describe('mock API checklists', () => {
+  const FINAL = '1b000000-0000-4000-8000-000000000003';
+  const draft = () => ({
+    name: 'Gasket final',
+    description: null,
+    inspectionTypeIds: [FINAL],
+    productTypeIds: [],
+    sampling: { method: 'Aql' as const, fixedSampleSize: null, samplePercent: null, aqlLevel: 'II' as const, aqlTightened: false, aqlCritical: null, aqlMajor: 2.5, aqlMinor: 4 },
+    content: { sections: [{ id: '', title: { en: 'Visual' }, items: [{ id: '', type: 'PassFail' as const, text: { en: 'No cracks' }, help: null, required: true, photoOnFail: false, severity: 'Major' as const, nominal: null, min: null, max: null, unit: null, choices: [] }] }] },
+  });
+
+  it('matches product-specific checklists first', async () => {
+    const api = createMockApi();
+    await api.devLogin(USERS.inspectorDk);
+    const match = await api.matchTemplates(FINAL, 'profile');
+    expect(match[0]?.name).toBe('Final inspection – extruded profiles');
+  });
+
+  it('publishes, versions and retires', async () => {
+    const api = createMockApi();
+    await api.devLogin(USERS.admin);
+    const t = await api.createTemplate(draft());
+    expect(t.content.sections[0]?.items[0]?.id).not.toBe('');
+    await api.publishTemplate(t.id);
+    await expect(api.updateTemplate(t.id, draft())).rejects.toMatchObject({ status: 409 });
+    const v2 = await api.newTemplateVersion(t.id);
+    expect(v2.version).toBe(2);
+    await api.publishTemplate(v2.id);
+    expect((await api.getTemplate(t.id)).status).toBe('Retired');
+  });
+
+  it('previews ISO sampling', async () => {
+    const api = createMockApi();
+    await api.devLogin(USERS.inspectorDk);
+    const r = await api.previewSampling(1000, draft().sampling);
+    expect(r.sampleSize).toBe(80);
+    expect(r.plans.find((p) => p.severity === 'Major')).toMatchObject({ accept: 5, reject: 6 });
+  });
+});

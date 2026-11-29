@@ -1,0 +1,479 @@
+using Dafa.Quality.Core.Abstractions;
+using Dafa.Quality.Core.Common;
+using Dafa.Quality.Core.Domain;
+using Dafa.Quality.Core.Dtos;
+using Dafa.Quality.Core.Services;
+using Microsoft.EntityFrameworkCore;
+
+namespace Dafa.Quality.Core.Templates;
+
+/// <summary>Sample sizes from a template's sampling settings and a lot size.</summary>
+public static class SamplingCalculator
+{
+    public static SamplingResultDto Compute(SamplingSettingsDto s, int lotSize)
+    {
+        var lot = Math.Max(0, lotSize);
+        var result = new SamplingResultDto { Method = s.Method, LotSize = lot };
+        switch (s.Method)
+        {
+            case "Fixed":
+                result.SampleSize = Math.Min(Math.Max(1, s.FixedSampleSize ?? 1), Math.Max(lot, 1));
+                break;
+            case "Percent":
+                result.SampleSize = Math.Min(Math.Max(1, (int)Math.Ceiling(lot * (s.SamplePercent ?? 0) / 100m)), Math.Max(lot, 1));
+                break;
+            case "Hundred":
+                result.SampleSize = Math.Max(lot, 1);
+                break;
+            case "Aql":
+                foreach (var (severity, aql) in new[] { ("Critical", s.AqlCritical), ("Major", s.AqlMajor), ("Minor", s.AqlMinor) })
+                {
+                    if (aql is not decimal value || !Aql.IsTableValue(value))
+                    {
+                        continue;
+                    }
+                    var plan = Aql.Plan(Math.Max(lot, 1), s.AqlLevel, value, s.AqlTightened);
+                    result.Plans.Add(new SamplingPlanDto { Severity = severity, Aql = value, CodeLetter = plan.CodeLetter, SampleSize = plan.SampleSize, Accept = plan.Accept, Reject = plan.Reject });
+                }
+                // One sample for the whole inspection: the largest the plans ask for.
+                result.SampleSize = result.Plans.Count == 0 ? null : result.Plans.Max(p => p.SampleSize);
+                break;
+            default:
+                result.Method = "None";
+                break;
+        }
+        return result;
+    }
+}
+
+/// <summary>
+/// Checklist templates with versions. A family (FamilyId) has at most one draft and one published
+/// version; publishing a draft retires the previous published version. Published versions never
+/// change. Admins (the QC department) maintain them; every internal user reads published ones.
+/// </summary>
+public sealed class TemplateService
+{
+    private static readonly string[] Methods = { "None", "Fixed", "Percent", "Hundred", "Aql" };
+    private static readonly string[] Severities = { "Critical", "Major", "Minor" };
+
+    private readonly IAppDbContext _db;
+    private readonly ICurrentUser _currentUser;
+    private readonly AuditService _audit;
+    private readonly IClock _clock;
+
+    public TemplateService(IAppDbContext db, ICurrentUser currentUser, AuditService audit, IClock clock)
+    {
+        _db = db;
+        _currentUser = currentUser;
+        _audit = audit;
+        _clock = clock;
+    }
+
+    public async Task<List<TemplateSummaryDto>> ListAsync(CancellationToken ct)
+    {
+        var profile = await ReaderAsync(ct);
+        var query = _db.Templates.AsNoTracking();
+        if (!profile.IsAdmin)
+        {
+            query = query.Where(t => t.Status == TemplateStatus.Published);
+        }
+        var rows = await query.OrderBy(t => t.Name).ThenByDescending(t => t.Version).ToListAsync(ct);
+        var names = await UserNamesAsync(rows.Select(r => r.PublishedById), ct);
+        return rows.Select(t => new TemplateSummaryDto
+        {
+            Id = t.Id,
+            FamilyId = t.FamilyId,
+            Version = t.Version,
+            Status = t.Status.ToString(),
+            Name = t.Name,
+            Description = t.Description,
+            InspectionTypeIds = Ids(t.InspectionTypeIds),
+            ProductTypeIds = Ids(t.ProductTypeIds),
+            Sampling = t.Sampling.ToString(),
+            ItemCount = TemplateContent.Parse(t.ContentJson).AllItems.Count(),
+            CreatedAt = t.CreatedAt,
+            PublishedAt = t.PublishedAt,
+            PublishedByName = t.PublishedById is Guid p && names.TryGetValue(p, out var n) ? n : null
+        }).ToList();
+    }
+
+    public async Task<TemplateDto> GetAsync(Guid id, CancellationToken ct)
+    {
+        var profile = await ReaderAsync(ct);
+        var t = await _db.Templates.AsNoTracking().FirstOrDefaultAsync(x => x.Id == id, ct) ?? throw new NotFoundException("The checklist was not found.");
+        if (!profile.IsAdmin && t.Status != TemplateStatus.Published)
+        {
+            throw new NotFoundException("The checklist was not found.");
+        }
+        return await ToDtoAsync(t, ct);
+    }
+
+    /// <summary>Published templates for an inspection type and product type; product-specific ones first.</summary>
+    public async Task<List<TemplateSummaryDto>> MatchAsync(Guid inspectionTypeId, string? productTypeCode, CancellationToken ct)
+    {
+        var all = await ListAsync(ct);
+        Guid? productTypeId = null;
+        if (!string.IsNullOrWhiteSpace(productTypeCode))
+        {
+            var code = productTypeCode.Trim().ToUpperInvariant();
+            productTypeId = await _db.ProductTypes.Where(p => p.Code == code).Select(p => (Guid?)p.Id).FirstOrDefaultAsync(ct);
+        }
+        return all.Where(t => t.Status == "Published" && t.InspectionTypeIds.Contains(inspectionTypeId))
+            .Where(t => t.ProductTypeIds.Count == 0 || (productTypeId is Guid pid && t.ProductTypeIds.Contains(pid)))
+            .OrderBy(t => t.ProductTypeIds.Count == 0 ? 1 : 0).ThenBy(t => t.Name)
+            .ToList();
+    }
+
+    public async Task<TemplateDto> CreateAsync(TemplateInput input, CancellationToken ct)
+    {
+        var profile = await AdminAsync(ct);
+        var clean = await ValidateAsync(input, publishing: false, ct);
+        var t = new ChecklistTemplate { Id = Guid.NewGuid(), FamilyId = Guid.NewGuid(), Version = 1, Status = TemplateStatus.Draft, CreatedAt = _clock.UtcNow, CreatedById = profile.UserId };
+        Apply(t, input, clean);
+        _db.Templates.Add(t);
+        _audit.Record("Template", t.Id, "Created", $"Checklist '{t.Name}' created.");
+        await _db.SaveChangesAsync(ct);
+        return await ToDtoAsync(t, ct);
+    }
+
+    public async Task<TemplateDto> UpdateAsync(Guid id, TemplateInput input, CancellationToken ct)
+    {
+        await AdminAsync(ct);
+        var t = await FindAsync(id, ct);
+        if (t.Status != TemplateStatus.Draft)
+        {
+            throw new ConflictException("Only a draft can be changed. Start a new version to change a published checklist.");
+        }
+        var clean = await ValidateAsync(input, publishing: false, ct);
+        Apply(t, input, clean);
+        _audit.Record("Template", t.Id, "Updated", $"Checklist '{t.Name}' v{t.Version} draft saved.");
+        await _db.SaveChangesAsync(ct);
+        return await ToDtoAsync(t, ct);
+    }
+
+    public async Task<TemplateDto> PublishAsync(Guid id, CancellationToken ct)
+    {
+        var profile = await AdminAsync(ct);
+        var t = await FindAsync(id, ct);
+        if (t.Status != TemplateStatus.Draft)
+        {
+            throw new ConflictException("Only a draft can be published.");
+        }
+        await ValidateAsync(ToInput(t), publishing: true, ct);
+        var previous = await _db.Templates.Where(x => x.FamilyId == t.FamilyId && x.Status == TemplateStatus.Published).ToListAsync(ct);
+        foreach (var p in previous)
+        {
+            p.Status = TemplateStatus.Retired;
+        }
+        t.Status = TemplateStatus.Published;
+        t.PublishedAt = _clock.UtcNow;
+        t.PublishedById = profile.UserId;
+        _audit.Record("Template", t.Id, "Published", $"Checklist '{t.Name}' v{t.Version} published.");
+        await _db.SaveChangesAsync(ct);
+        return await ToDtoAsync(t, ct);
+    }
+
+    public async Task<TemplateDto> NewVersionAsync(Guid id, CancellationToken ct)
+    {
+        var profile = await AdminAsync(ct);
+        var source = await FindAsync(id, ct);
+        var family = await _db.Templates.Where(x => x.FamilyId == source.FamilyId).ToListAsync(ct);
+        if (family.Any(x => x.Status == TemplateStatus.Draft))
+        {
+            throw new ConflictException("This checklist already has a draft. Open the draft instead.");
+        }
+        var draft = Copy(source, source.FamilyId, family.Max(x => x.Version) + 1, source.Name, profile.UserId);
+        _db.Templates.Add(draft);
+        _audit.Record("Template", draft.Id, "Created", $"Checklist '{draft.Name}' v{draft.Version} draft started.");
+        await _db.SaveChangesAsync(ct);
+        return await ToDtoAsync(draft, ct);
+    }
+
+    public async Task<TemplateDto> CopyAsync(Guid id, CancellationToken ct)
+    {
+        var profile = await AdminAsync(ct);
+        var source = await FindAsync(id, ct);
+        var copy = Copy(source, Guid.NewGuid(), 1, Clip("Copy of " + source.Name, 200), profile.UserId);
+        _db.Templates.Add(copy);
+        _audit.Record("Template", copy.Id, "Created", $"Checklist '{copy.Name}' copied from '{source.Name}' v{source.Version}.");
+        await _db.SaveChangesAsync(ct);
+        return await ToDtoAsync(copy, ct);
+    }
+
+    public async Task<TemplateDto> RetireAsync(Guid id, CancellationToken ct)
+    {
+        await AdminAsync(ct);
+        var t = await FindAsync(id, ct);
+        if (t.Status != TemplateStatus.Published)
+        {
+            throw new ConflictException("Only a published checklist can be retired.");
+        }
+        t.Status = TemplateStatus.Retired;
+        _audit.Record("Template", t.Id, "Retired", $"Checklist '{t.Name}' v{t.Version} retired.");
+        await _db.SaveChangesAsync(ct);
+        return await ToDtoAsync(t, ct);
+    }
+
+    public async Task DeleteDraftAsync(Guid id, CancellationToken ct)
+    {
+        await AdminAsync(ct);
+        var t = await FindAsync(id, ct);
+        if (t.Status != TemplateStatus.Draft)
+        {
+            throw new ConflictException("Only a draft can be deleted. Retire a published checklist instead.");
+        }
+        _db.Templates.Remove(t);
+        _audit.Record("Template", t.Id, "Deleted", $"Draft of checklist '{t.Name}' v{t.Version} deleted.");
+        await _db.SaveChangesAsync(ct);
+    }
+
+    public async Task<SamplingResultDto> PreviewSamplingAsync(SamplingPreviewQuery q, CancellationToken ct)
+    {
+        await ReaderAsync(ct);
+        var settings = new SamplingSettingsDto
+        {
+            Method = q.Method, FixedSampleSize = q.FixedSampleSize, SamplePercent = q.SamplePercent, AqlLevel = q.AqlLevel,
+            AqlTightened = q.AqlTightened, AqlCritical = q.AqlCritical, AqlMajor = q.AqlMajor, AqlMinor = q.AqlMinor
+        };
+        var v = new Validator();
+        v.Require(q.LotSize is > 0 and <= 100_000_000, "lotSize", "Lot size must be between 1 and 100,000,000.");
+        ValidateSampling(settings, v, publishing: false);
+        v.ThrowIfInvalid();
+        return SamplingCalculator.Compute(settings, q.LotSize);
+    }
+
+    // ----- helpers -----
+
+    private async Task<AccessProfile> ReaderAsync(CancellationToken ct)
+    {
+        var profile = await _currentUser.GetProfileAsync(ct);
+        Guard.Require(!profile.IsExternal, "Checklists are internal.");
+        return profile;
+    }
+
+    private async Task<AccessProfile> AdminAsync(CancellationToken ct)
+    {
+        var profile = await _currentUser.GetProfileAsync(ct);
+        Guard.Require(profile.IsAdmin, "Only administrators can change checklists.");
+        return profile;
+    }
+
+    private async Task<ChecklistTemplate> FindAsync(Guid id, CancellationToken ct) =>
+        await _db.Templates.FirstOrDefaultAsync(x => x.Id == id, ct) ?? throw new NotFoundException("The checklist was not found.");
+
+    private sealed record Clean(TemplateContent Content);
+
+    /// <summary>Checks the input and returns cleaned content (ids filled in, texts trimmed).</summary>
+    private async Task<Clean> ValidateAsync(TemplateInput input, bool publishing, CancellationToken ct)
+    {
+        var v = new Validator();
+        v.RequireText(input.Name, "name", "Name", 200);
+        v.Require((input.Description ?? "").Length <= 1000, "description", "Description can be at most 1000 characters.");
+        var typeIds = await _db.InspectionTypes.Select(t => t.Id).ToListAsync(ct);
+        var productIds = await _db.ProductTypes.Select(t => t.Id).ToListAsync(ct);
+        v.Require(input.InspectionTypeIds.All(typeIds.Contains), "inspectionTypeIds", "Unknown inspection type.");
+        v.Require(input.ProductTypeIds.All(productIds.Contains), "productTypeIds", "Unknown product type.");
+        if (publishing)
+        {
+            v.Require(input.InspectionTypeIds.Count > 0, "inspectionTypeIds", "Choose at least one inspection type.");
+        }
+        ValidateSampling(input.Sampling, v, publishing);
+
+        var content = new TemplateContent();
+        var sections = input.Content?.Sections ?? new List<TemplateSection>();
+        v.Require(sections.Count <= 50, "content", "A checklist can have at most 50 sections.");
+        v.Require(sections.Sum(s => s.Items?.Count ?? 0) <= 500, "content", "A checklist can have at most 500 items.");
+        if (publishing)
+        {
+            v.Require(sections.Any(s => s.Items?.Count > 0), "content", "Add at least one item before publishing.");
+        }
+        for (var si = 0; si < sections.Count && si < 50; si++)
+        {
+            var s = sections[si];
+            var field = $"content.sections.{si}";
+            v.Require(!string.IsNullOrWhiteSpace(s.Title?.En), field + ".title.en", "Section title (English) is required.");
+            var section = new TemplateSection { Id = NewId(s.Id), Title = CleanText(s.Title) };
+            var items = s.Items ?? new List<TemplateItem>();
+            for (var ii = 0; ii < items.Count && ii < 500; ii++)
+            {
+                var item = items[ii];
+                var f = $"{field}.items.{ii}";
+                v.Require(ItemTypes.All.Contains(item.Type), f + ".type", "Unknown answer type.");
+                v.Require(!string.IsNullOrWhiteSpace(item.Text?.En), f + ".text.en", "Question (English) is required.");
+                v.Require(Severities.Contains(item.Severity), f + ".severity", "Severity must be Critical, Major or Minor.");
+                if (item.Type == ItemTypes.Measurement)
+                {
+                    v.Require(item.Min is not null || item.Max is not null, f + ".min", "Give a lower or an upper limit.");
+                    v.Require(item.Min is null || item.Max is null || item.Min <= item.Max, f + ".max", "The upper limit must be at least the lower limit.");
+                }
+                var choices = item.Choices ?? new List<TemplateChoice>();
+                if (item.Type is ItemTypes.SingleChoice or ItemTypes.MultiChoice)
+                {
+                    v.Require(choices.Count >= 2, f + ".choices", "Give at least two choices.");
+                    v.Require(choices.All(c => !string.IsNullOrWhiteSpace(c.Text?.En)), f + ".choices", "Every choice needs an English text.");
+                }
+                section.Items.Add(new TemplateItem
+                {
+                    Id = NewId(item.Id),
+                    Type = item.Type,
+                    Text = CleanText(item.Text),
+                    Help = item.Help is null || string.IsNullOrWhiteSpace(item.Help.En) ? null : CleanText(item.Help),
+                    Required = item.Required,
+                    PhotoOnFail = item.PhotoOnFail,
+                    Severity = item.Severity,
+                    Nominal = item.Type == ItemTypes.Measurement ? item.Nominal : null,
+                    Min = item.Type is ItemTypes.Measurement or ItemTypes.Number ? item.Min : null,
+                    Max = item.Type is ItemTypes.Measurement or ItemTypes.Number ? item.Max : null,
+                    Unit = item.Type is ItemTypes.Measurement or ItemTypes.Number ? Clip(item.Unit?.Trim() ?? "", 16) : null,
+                    Choices = item.Type is ItemTypes.SingleChoice or ItemTypes.MultiChoice
+                        ? choices.Select(c => new TemplateChoice { Id = NewId(c.Id), Text = CleanText(c.Text), IsFail = c.IsFail }).ToList()
+                        : new List<TemplateChoice>()
+                });
+            }
+            content.Sections.Add(section);
+        }
+        v.ThrowIfInvalid();
+        return new Clean(content);
+    }
+
+    private static void ValidateSampling(SamplingSettingsDto s, Validator v, bool publishing)
+    {
+        v.Require(Methods.Contains(s.Method), "sampling.method", "Unknown sampling method.");
+        switch (s.Method)
+        {
+            case "Fixed":
+                v.Require(s.FixedSampleSize is > 0 and <= 100000, "sampling.fixedSampleSize", "Sample size must be between 1 and 100,000.");
+                break;
+            case "Percent":
+                v.Require(s.SamplePercent is > 0 and <= 100, "sampling.samplePercent", "Percent must be above 0 and at most 100.");
+                break;
+            case "Aql":
+                v.Require(s.AqlLevel is "I" or "II" or "III", "sampling.aqlLevel", "Inspection level must be I, II or III.");
+                foreach (var (field, value) in new[] { ("aqlCritical", s.AqlCritical), ("aqlMajor", s.AqlMajor), ("aqlMinor", s.AqlMinor) })
+                {
+                    v.Require(value is null || Aql.IsTableValue(value.Value), "sampling." + field, "Choose an AQL value from the ISO 2859-1 table (0.010 to 10).");
+                }
+                if (publishing)
+                {
+                    v.Require(s.AqlCritical is not null || s.AqlMajor is not null || s.AqlMinor is not null, "sampling.aqlMajor", "Give at least one AQL value.");
+                }
+                break;
+        }
+    }
+
+    private static void Apply(ChecklistTemplate t, TemplateInput input, Clean clean)
+    {
+        t.Name = input.Name.Trim();
+        t.Description = string.IsNullOrWhiteSpace(input.Description) ? null : input.Description.Trim();
+        t.InspectionTypeIds = Join(input.InspectionTypeIds);
+        t.ProductTypeIds = Join(input.ProductTypeIds);
+        var s = input.Sampling;
+        t.Sampling = Enum.Parse<SamplingMethod>(s.Method);
+        t.FixedSampleSize = s.Method == "Fixed" ? s.FixedSampleSize : null;
+        t.SamplePercent = s.Method == "Percent" ? s.SamplePercent : null;
+        t.AqlLevel = s.Method == "Aql" ? s.AqlLevel : "II";
+        t.AqlTightened = s.Method == "Aql" && s.AqlTightened;
+        t.AqlCritical = s.Method == "Aql" ? s.AqlCritical : null;
+        t.AqlMajor = s.Method == "Aql" ? s.AqlMajor : null;
+        t.AqlMinor = s.Method == "Aql" ? s.AqlMinor : null;
+        t.ContentJson = clean.Content.ToJson();
+    }
+
+    public static SamplingSettingsDto SamplingOf(ChecklistTemplate t) => new()
+    {
+        Method = t.Sampling.ToString(),
+        FixedSampleSize = t.FixedSampleSize,
+        SamplePercent = t.SamplePercent,
+        AqlLevel = t.AqlLevel,
+        AqlTightened = t.AqlTightened,
+        AqlCritical = t.AqlCritical,
+        AqlMajor = t.AqlMajor,
+        AqlMinor = t.AqlMinor
+    };
+
+    private static TemplateInput ToInput(ChecklistTemplate t) => new()
+    {
+        Name = t.Name,
+        Description = t.Description,
+        InspectionTypeIds = Ids(t.InspectionTypeIds),
+        ProductTypeIds = Ids(t.ProductTypeIds),
+        Sampling = SamplingOf(t),
+        Content = TemplateContent.Parse(t.ContentJson)
+    };
+
+    private ChecklistTemplate Copy(ChecklistTemplate s, Guid familyId, int version, string name, Guid userId) => new()
+    {
+        Id = Guid.NewGuid(),
+        FamilyId = familyId,
+        Version = version,
+        Status = TemplateStatus.Draft,
+        Name = name,
+        Description = s.Description,
+        InspectionTypeIds = s.InspectionTypeIds,
+        ProductTypeIds = s.ProductTypeIds,
+        Sampling = s.Sampling,
+        FixedSampleSize = s.FixedSampleSize,
+        SamplePercent = s.SamplePercent,
+        AqlLevel = s.AqlLevel,
+        AqlTightened = s.AqlTightened,
+        AqlCritical = s.AqlCritical,
+        AqlMajor = s.AqlMajor,
+        AqlMinor = s.AqlMinor,
+        ContentJson = s.ContentJson,
+        CreatedAt = _clock.UtcNow,
+        CreatedById = userId
+    };
+
+    private async Task<TemplateDto> ToDtoAsync(ChecklistTemplate t, CancellationToken ct)
+    {
+        var names = await UserNamesAsync(new[] { t.PublishedById }, ct);
+        return new TemplateDto
+        {
+            Id = t.Id,
+            FamilyId = t.FamilyId,
+            Version = t.Version,
+            Status = t.Status.ToString(),
+            Name = t.Name,
+            Description = t.Description,
+            InspectionTypeIds = Ids(t.InspectionTypeIds),
+            ProductTypeIds = Ids(t.ProductTypeIds),
+            Sampling = SamplingOf(t),
+            Content = TemplateContent.Parse(t.ContentJson),
+            CreatedAt = t.CreatedAt,
+            PublishedAt = t.PublishedAt,
+            PublishedByName = t.PublishedById is Guid p && names.TryGetValue(p, out var n) ? n : null
+        };
+    }
+
+    private async Task<Dictionary<Guid, string>> UserNamesAsync(IEnumerable<Guid?> ids, CancellationToken ct)
+    {
+        var list = ids.Where(x => x.HasValue).Select(x => x!.Value).Distinct().ToList();
+        if (list.Count == 0)
+        {
+            return new Dictionary<Guid, string>();
+        }
+        return await _db.Users.AsNoTracking().Where(u => list.Contains(u.Id)).ToDictionaryAsync(u => u.Id, u => u.Name, ct);
+    }
+
+    public static List<Guid> Ids(string value) =>
+        (value ?? "").Split('|', StringSplitOptions.RemoveEmptyEntries).Select(x => Guid.TryParse(x, out var g) ? g : Guid.Empty).Where(g => g != Guid.Empty).ToList();
+
+    public static string Join(IEnumerable<Guid> ids)
+    {
+        var list = ids.Distinct().ToList();
+        return list.Count == 0 ? "|" : "|" + string.Join("|", list) + "|";
+    }
+
+    private static string NewId(string? id) =>
+        !string.IsNullOrWhiteSpace(id) && id.Length <= 40 ? id.Trim() : Guid.NewGuid().ToString("N").Substring(0, 12);
+
+    private static TextDto CleanText(TextDto? t) => new()
+    {
+        En = Clip(t?.En?.Trim() ?? "", 500),
+        Da = TextMapping.Clean(t?.Da, 500),
+        Pl = TextMapping.Clean(t?.Pl, 500),
+        It = TextMapping.Clean(t?.It, 500)
+    };
+
+    private static string Clip(string value, int max) => value.Length > max ? value.Substring(0, max) : value;
+}

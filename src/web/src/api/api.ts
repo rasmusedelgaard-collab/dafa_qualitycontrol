@@ -12,6 +12,11 @@ import type {
   OrderQuery,
   OrderSourceStatus,
   OrderSyncResult,
+  SamplingResult,
+  SamplingSettings,
+  Template,
+  TemplateInput,
+  TemplateSummary,
   ProductType,
   ProductTypeInput,
   SiteInput,
@@ -84,6 +89,19 @@ export interface Api {
   /** Admin. */
   getOrderSourceStatus(): Promise<OrderSourceStatus[]>;
   syncOrders(): Promise<OrderSyncResult>;
+
+  // Checklist templates (admins change; everyone internal reads published ones)
+  getTemplates(): Promise<TemplateSummary[]>;
+  getTemplate(id: Id): Promise<Template>;
+  matchTemplates(inspectionTypeId: Id, productTypeCode?: string | null): Promise<TemplateSummary[]>;
+  previewSampling(lotSize: number, sampling: SamplingSettings): Promise<SamplingResult>;
+  createTemplate(input: TemplateInput): Promise<Template>;
+  updateTemplate(id: Id, input: TemplateInput): Promise<Template>;
+  publishTemplate(id: Id): Promise<Template>;
+  newTemplateVersion(id: Id): Promise<Template>;
+  copyTemplate(id: Id): Promise<Template>;
+  retireTemplate(id: Id): Promise<Template>;
+  deleteTemplate(id: Id): Promise<void>;
 
   // Notifications
   getNotifications(): Promise<NotificationList>;

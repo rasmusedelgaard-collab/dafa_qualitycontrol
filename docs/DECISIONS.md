@@ -23,3 +23,7 @@
 ## Reference data (2026-11-29, T03)
 - The admin Settings screens are in English only for now; names that users see (inspection types, product types, defects) are entered in all four languages and fall back to English. Translating the admin screens is a T22 item if Quality asks for it.
 - Lookups (sites, types, suppliers, defect catalogue, FX, users) load once per session and refresh after each admin save, so inspection screens do not refetch them.
+
+## Checklists and sampling (2026-11-29, T05)
+- A checklist family has at most one draft and one published version; publishing retires the previous version. Inspections keep a copy of the version they used.
+- AQL sampling follows ISO 2859-1 single sampling (Table I, II-A normal, II-B tightened) for AQL 0.010 to 10. One sample per inspection: the largest sample size of the severity plans; each severity is judged on its own accept/reject numbers. Switching rules (normal/tightened/reduced) are not automated; the template chooses normal or tightened. The QC department should spot-check the plans against their copy of the standard before go-live.

@@ -122,6 +122,18 @@ export function createHttpApi(): Api {
     getOrderSourceStatus: () => get('admin/orders/status'),
     syncOrders: () => post('admin/orders/sync'),
 
+    getTemplates: () => get('templates'),
+    getTemplate: (id) => get(`templates/${id}`),
+    matchTemplates: (inspectionTypeId, productTypeCode) => get(`templates/match${qs({ inspectionTypeId, productTypeCode })}`),
+    previewSampling: (lotSize, s) => get(`templates/sampling${qs({ lotSize, ...s })}`),
+    createTemplate: (input) => post('templates', input),
+    updateTemplate: (id, input) => put(`templates/${id}`, input),
+    publishTemplate: (id) => post(`templates/${id}/publish`),
+    newTemplateVersion: (id) => post(`templates/${id}/new-version`),
+    copyTemplate: (id) => post(`templates/${id}/copy`),
+    retireTemplate: (id) => post(`templates/${id}/retire`),
+    deleteTemplate: (id) => del(`templates/${id}`),
+
     getNotifications: () => get('notifications'),
     markNotificationRead: (id) => post(`notifications/${id}/read`),
     markAllNotificationsRead: () => post('notifications/read'),

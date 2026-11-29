@@ -1,4 +1,5 @@
 using Dafa.Quality.Core.Abstractions;
+using Dafa.Quality.Core.Orders;
 using Dafa.Quality.Infrastructure.Data;
 using Dafa.Quality.Infrastructure.Providers;
 using Dafa.Quality.Infrastructure.Seed;
@@ -83,5 +84,20 @@ public static class DependencyInjection
     /// <summary>Providers of the domain features (orders, PDF renderer) register here.</summary>
     private static void AddDomainProviders(IServiceCollection services, IConfiguration configuration)
     {
+        var orders = (configuration["Orders:Provider"] ?? "Demo").Trim();
+        if (string.Equals(orders, "Sql", StringComparison.OrdinalIgnoreCase))
+        {
+            services.AddSingleton<IOrderSource, SqlOrderSource>();
+        }
+        else if (string.Equals(orders, "Demo", StringComparison.OrdinalIgnoreCase))
+        {
+            services.AddSingleton<IOrderSource, DemoOrderSource>();
+        }
+        else
+        {
+            throw new InvalidOperationException("Orders:Provider must be Demo or Sql (found '" + orders + "').");
+        }
+        var minutes = int.TryParse(configuration["Orders:SyncMinutes"], out var m) && m > 0 ? m : 15;
+        services.AddSingleton(new OrderSyncOptions { SyncMinutes = minutes });
     }
 }

@@ -1,5 +1,8 @@
 using Dafa.Quality.Core.Abstractions;
+using Dafa.Quality.Core.Inspections;
+using Dafa.Quality.Core.Orders;
 using Dafa.Quality.Core.Services;
+using Dafa.Quality.Core.Templates;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Dafa.Quality.Core;
@@ -19,6 +22,11 @@ public static class ServiceCollectionExtensions
         services.AddScoped<ReferenceAdminService>();
         services.AddScoped<JobRunner>();
         services.AddScoped<IJob, OutboxDispatchJob>();
+        services.AddScoped<OrderSyncService>();
+        services.AddScoped<OrderService>();
+        services.AddScoped<IJob, OrderSyncJob>();
+        services.AddScoped<TemplateService>();
+        services.AddScoped<InspectionService>();
         return services;
     }
 }

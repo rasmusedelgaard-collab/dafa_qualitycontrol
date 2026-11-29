@@ -15,6 +15,8 @@ import { AppShell } from './shell/AppShell';
 
 // Split by route: Home loads with the shell, everything else on demand.
 const Profile = lazyPage(() => import('./pages/Profile').then((m) => m.Profile));
+const TemplateList = lazyPage(() => import('./pages/templates/TemplateList').then((m) => m.TemplateList));
+const TemplateEditor = lazyPage(() => import('./pages/templates/TemplateEditor').then((m) => m.TemplateEditor));
 const ComingSoon = lazyPage(() => import('./pages/ComingSoon').then((m) => m.ComingSoon));
 const Settings = lazyPage(() => import('./pages/settings/Settings').then((m) => m.Settings));
 
@@ -61,7 +63,8 @@ function SignedOutApp() {
                 <Route path="/defects" element={<ComingSoon area="nav.defects" />} />
                 <Route path="/capa" element={<ComingSoon area="nav.capa" />} />
                 <Route path="/dashboards" element={<ComingSoon area="nav.dashboards" />} />
-                <Route path="/templates" element={<ComingSoon area="nav.templates" />} />
+                <Route path="/templates" element={<TemplateList />} />
+                <Route path="/templates/:id" element={<TemplateEditor />} />
                 <Route path="*" element={<NotFound />} />
               </Route>
             </Routes>

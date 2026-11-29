@@ -256,3 +256,322 @@ export interface SiteInput {
   hourlyRate: number;
   isActive: boolean;
 }
+
+// ----- Orders (T04) -----
+
+export type OrderKindFilter = 'Production' | 'Purchase';
+
+/** A production or purchase order, read from the site's ERP data (never written back). */
+export interface Order {
+  id: Id;
+  siteId: Id;
+  siteCode: string;
+  kind: OrderKindFilter;
+  orderNo: string;
+  itemNo: string;
+  itemName: string;
+  productTypeCode: string | null;
+  quantity: number;
+  unit: string;
+  customerName: string | null;
+  supplierNumber: string | null;
+  supplierName: string | null;
+  /** yyyy-MM-dd */
+  plannedStart: string | null;
+  plannedEnd: string | null;
+  status: string | null;
+  syncedAt: string;
+}
+
+export interface OrderQuery {
+  q?: string;
+  siteId?: Id;
+  kind?: OrderKindFilter;
+  page?: number;
+  pageSize?: number;
+}
+
+export interface OrderSourceStatus {
+  siteId: Id;
+  siteCode: string;
+  siteName: string;
+  /** 'Demo', 'Sql' or 'Not configured'. */
+  source: string;
+  productionOrders: number;
+  purchaseOrders: number;
+  lastSyncedAt: string | null;
+}
+
+export interface OrderSyncResult {
+  summary: string;
+  sites: OrderSourceStatus[];
+}
+
+// ----- Checklist templates (T05) -----
+
+export type TemplateStatus = 'Draft' | 'Published' | 'Retired';
+export type SamplingMethodName = 'None' | 'Fixed' | 'Percent' | 'Hundred' | 'Aql';
+export type ItemType = 'PassFail' | 'Measurement' | 'Number' | 'Text' | 'SingleChoice' | 'MultiChoice' | 'Photo' | 'Signature';
+export const ITEM_TYPES: ItemType[] = ['PassFail', 'Measurement', 'Number', 'Text', 'SingleChoice', 'MultiChoice', 'Photo', 'Signature'];
+
+export interface TemplateChoice {
+  id: string;
+  text: Text;
+  isFail: boolean;
+}
+
+export interface TemplateItem {
+  id: string;
+  type: ItemType;
+  text: Text;
+  help: Text | null;
+  required: boolean;
+  photoOnFail: boolean;
+  severity: Severity;
+  nominal: number | null;
+  min: number | null;
+  max: number | null;
+  unit: string | null;
+  choices: TemplateChoice[];
+}
+
+export interface TemplateSection {
+  id: string;
+  title: Text;
+  items: TemplateItem[];
+}
+
+export interface TemplateContent {
+  sections: TemplateSection[];
+}
+
+export interface SamplingSettings {
+  method: SamplingMethodName;
+  fixedSampleSize: number | null;
+  samplePercent: number | null;
+  aqlLevel: 'I' | 'II' | 'III';
+  aqlTightened: boolean;
+  aqlCritical: number | null;
+  aqlMajor: number | null;
+  aqlMinor: number | null;
+}
+
+export interface TemplateSummary {
+  id: Id;
+  familyId: Id;
+  version: number;
+  status: TemplateStatus;
+  name: string;
+  description: string | null;
+  inspectionTypeIds: Id[];
+  /** Empty = every product type. */
+  productTypeIds: Id[];
+  sampling: SamplingMethodName;
+  itemCount: number;
+  createdAt: string;
+  publishedAt: string | null;
+  publishedByName: string | null;
+}
+
+export interface Template extends Omit<TemplateSummary, 'sampling' | 'itemCount'> {
+  sampling: SamplingSettings;
+  content: TemplateContent;
+}
+
+export interface TemplateInput {
+  name: string;
+  description: string | null;
+  inspectionTypeIds: Id[];
+  productTypeIds: Id[];
+  sampling: SamplingSettings;
+  content: TemplateContent;
+}
+
+export interface SamplingPlanRow {
+  severity: Severity;
+  aql: number;
+  codeLetter: string;
+  sampleSize: number;
+  accept: number;
+  reject: number;
+}
+
+export interface SamplingResult {
+  method: SamplingMethodName;
+  lotSize: number;
+  sampleSize: number | null;
+  plans: SamplingPlanRow[];
+}
+
+// ----- Inspections (T07) -----
+
+export type InspectionStatus = 'Draft' | 'InProgress' | 'Submitted' | 'Returned' | 'Approved' | 'Closed';
+export type InspectionResult = 'None' | 'Pass' | 'ConditionalPass' | 'Fail';
+export type AnswerOutcome = 'None' | 'Pass' | 'Fail' | 'NotApplicable';
+export type Disposition = 'Accept' | 'Rework' | 'Hold' | 'Reject' | 'Scrap' | 'ReturnToSupplier';
+
+export interface InspectionSummary {
+  id: Id;
+  number: string;
+  siteId: Id;
+  siteCode: string;
+  inspectionTypeId: Id;
+  orderKind: string;
+  orderNo: string;
+  itemNo: string;
+  itemName: string;
+  supplierName: string | null;
+  customerName: string | null;
+  templateName: string;
+  lotSize: number;
+  sampleSize: number;
+  inspectorId: Id;
+  inspectorName: string;
+  status: InspectionStatus;
+  result: InspectionResult;
+  defectCount: number;
+  createdAt: string;
+  submittedAt: string | null;
+  approvedAt: string | null;
+}
+
+export interface Answer {
+  itemId: string;
+  outcome: AnswerOutcome;
+  numberValue: number | null;
+  textValue: string | null;
+  choices: string[];
+  comment: string | null;
+  answeredAt: string;
+  answeredByName: string;
+}
+
+export interface Defect {
+  id: Id;
+  inspectionId: Id;
+  defectTypeId: Id | null;
+  supplierId: Id | null;
+  itemId: string | null;
+  description: string;
+  severity: Severity;
+  quantity: number;
+  disposition: Disposition;
+  hours: number | null;
+  hourlyRate: number;
+  materialQuantity: number | null;
+  materialUnitPrice: number | null;
+  materialAmount: number | null;
+  currency: string;
+  costTotal: number;
+  costDkk: number;
+  createdAt: string;
+  createdByName: string;
+}
+
+export interface Photo {
+  id: Id;
+  itemId: string | null;
+  defectId: Id | null;
+  caption: string | null;
+  annotated: boolean;
+  annotationsJson: string | null;
+  deviceTakenAt: string | null;
+  uploadedAt: string;
+  uploadedByName: string;
+}
+
+export interface Signature {
+  id: Id;
+  itemId: string | null;
+  name: string;
+  signedAt: string;
+}
+
+export interface SeverityCount {
+  severity: Severity;
+  found: number;
+  accept: number | null;
+  reject: number | null;
+}
+
+export interface Inspection {
+  id: Id;
+  number: string;
+  siteId: Id;
+  siteCode: string;
+  currency: string;
+  inspectionTypeId: Id;
+  requiresApproval: boolean;
+  orderId: Id | null;
+  orderKind: string;
+  orderNo: string;
+  itemNo: string;
+  itemName: string;
+  productTypeId: Id | null;
+  supplierId: Id | null;
+  supplierName: string | null;
+  customerName: string | null;
+  templateId: Id;
+  templateName: string;
+  templateVersion: number;
+  content: TemplateContent;
+  sampling: SamplingResult;
+  lotSize: number;
+  sampleSize: number;
+  inspectorId: Id;
+  inspectorName: string;
+  status: InspectionStatus;
+  computedResult: InspectionResult;
+  result: InspectionResult;
+  overrideComment: string | null;
+  comment: string | null;
+  returnComment: string | null;
+  createdAt: string;
+  submittedAt: string | null;
+  approvedAt: string | null;
+  approvedByName: string | null;
+  version: Id;
+  answers: Answer[];
+  defects: Defect[];
+  photos: Photo[];
+  signatures: Signature[];
+  counts: SeverityCount[];
+  /** Why it cannot be submitted yet; empty when it can. */
+  missing: string[];
+  can: { canEdit: boolean; canSubmit: boolean; canApprove: boolean; canDelete: boolean };
+}
+
+export interface InspectionQuery {
+  q?: string;
+  siteId?: Id;
+  inspectionTypeId?: Id;
+  /** Comma-separated statuses. */
+  status?: string;
+  result?: InspectionResult;
+  mine?: boolean;
+  from?: string;
+  to?: string;
+  page?: number;
+  pageSize?: number;
+}
+
+export interface CreateInspectionInput {
+  inspectionTypeId: Id;
+  templateId: Id;
+  orderId: Id | null;
+  siteId?: Id | null;
+  orderNo?: string | null;
+  itemNo?: string | null;
+  itemName?: string | null;
+  supplierId?: Id | null;
+  customerName?: string | null;
+  lotSize?: number | null;
+}
+
+export interface AnswerInput {
+  outcome?: AnswerOutcome | null;
+  numberValue?: number | null;
+  textValue?: string | null;
+  choices?: string[] | null;
+  comment?: string | null;
+}

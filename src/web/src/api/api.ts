@@ -8,6 +8,21 @@ import type {
   InspectionType,
   InspectionTypeInput,
   Lookups,
+  AnswerInput,
+  CreateInspectionInput,
+  Inspection,
+  InspectionQuery,
+  InspectionResult,
+  InspectionSummary,
+  Order,
+  OrderQuery,
+  OrderSourceStatus,
+  OrderSyncResult,
+  SamplingResult,
+  SamplingSettings,
+  Template,
+  TemplateInput,
+  TemplateSummary,
   ProductType,
   ProductTypeInput,
   SiteInput,
@@ -71,6 +86,40 @@ export interface Api {
   saveDefectType(id: Id | null, input: DefectTypeInput): Promise<DefectType>;
   updateSite(id: Id, input: SiteInput): Promise<Site>;
   saveFxRates(rates: FxRate[]): Promise<FxRate[]>;
+
+  // Orders
+  searchOrders(query?: OrderQuery): Promise<Paged<Order>>;
+  /** Orders matching a scanned barcode or QR code (prefixes such as "PO:" are allowed). */
+  lookupOrder(code: string): Promise<Order[]>;
+  getOrder(id: Id): Promise<Order>;
+  /** Admin. */
+  getOrderSourceStatus(): Promise<OrderSourceStatus[]>;
+  syncOrders(): Promise<OrderSyncResult>;
+
+  // Checklist templates (admins change; everyone internal reads published ones)
+  getTemplates(): Promise<TemplateSummary[]>;
+  getTemplate(id: Id): Promise<Template>;
+  matchTemplates(inspectionTypeId: Id, productTypeCode?: string | null): Promise<TemplateSummary[]>;
+  previewSampling(lotSize: number, sampling: SamplingSettings): Promise<SamplingResult>;
+  createTemplate(input: TemplateInput): Promise<Template>;
+  updateTemplate(id: Id, input: TemplateInput): Promise<Template>;
+  publishTemplate(id: Id): Promise<Template>;
+  newTemplateVersion(id: Id): Promise<Template>;
+  copyTemplate(id: Id): Promise<Template>;
+  retireTemplate(id: Id): Promise<Template>;
+  deleteTemplate(id: Id): Promise<void>;
+
+  // Inspections
+  getInspections(query?: InspectionQuery): Promise<Paged<InspectionSummary>>;
+  getInspection(id: Id): Promise<Inspection>;
+  createInspection(input: CreateInspectionInput): Promise<Inspection>;
+  updateInspection(id: Id, input: { version: Id; lotSize: number; comment: string | null }): Promise<Inspection>;
+  /** Saves one answer; returns the inspection with outcomes and result recomputed. */
+  answer(id: Id, itemId: string, input: AnswerInput): Promise<Inspection>;
+  submitInspection(id: Id, version: Id): Promise<Inspection>;
+  approveInspection(id: Id, input: { version: Id; result?: InspectionResult | null; comment?: string | null }): Promise<Inspection>;
+  returnInspection(id: Id, input: { version: Id; comment: string }): Promise<Inspection>;
+  deleteInspection(id: Id): Promise<void>;
 
   // Notifications
   getNotifications(): Promise<NotificationList>;

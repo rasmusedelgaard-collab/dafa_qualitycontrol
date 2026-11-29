@@ -14,9 +14,9 @@ Working branch: `claude/project-thread-k3i8kx`. Pull request into `main` is merg
 
 ### R1 Core
 - [x] T03 Domain + seed: sites, currencies, FX, hourly rates, users/roles/site scopes, product types, inspection types, suppliers, defect catalogue (demo data in 4 languages).
-- [ ] T04 Order source: `IOrderSource` Demo + Sql (per-site connection + query), sync job, orders API, order search/scan lookup.
-- [ ] T05 Checklist templates: model, versioning (draft/publish/retire), sampling incl. ISO 2859-1 AQL tables with unit tests, admin API.
-- [ ] T06 Template editor UI (Manage): sections, items, answer types, translations, sampling, publish.
+- [x] T04 Order source: `IOrderSource` Demo + Sql (per-site connection + query), sync job, orders API, order search/scan lookup.
+- [x] T05 Checklist templates: model, versioning (draft/publish/retire), sampling incl. ISO 2859-1 AQL tables with unit tests, admin API.
+- [x] T06 Template editor UI (Manage): sections, items, answer types, translations, sampling, publish.
 - [ ] T07 Inspections API: create from order, template matching, answers, result computation, submit, approve/return, numbering, access filter.
 - [ ] T08 Inspect UI (mobile-first): my inspections, start (search + barcode/QR scan), checklist step-through, auto-save, submit.
 - [ ] T09 Photos: upload via `IFileStore` (Local + AzureBlob), camera capture, annotation editor, flattened copy, timestamps.
@@ -39,6 +39,9 @@ Working branch: `claude/project-thread-k3i8kx`. Pull request into `main` is merg
 - [ ] T22 Final review pass: accessibility, phone layouts at 360px, translations complete, security review.
 
 ## Log
+- 2026-11-29: T06 done. Checklists list and editor (Manage): general, inspection/product types, sampling with live ISO preview, sections and items (8 answer types, limits, choices, help, photo on fail, severity), translations per text, publish/new version/copy/retire/delete draft. Read-only view for published versions.
+- 2026-11-29: T05 done. Checklist templates: content model (8 answer types, 4 languages), draft/publish/new version/retire/copy, matching by inspection and product type, ISO 2859-1 single sampling (levels I-III, normal/tightened, AQL 0.010-10) in C# and TS with the same reference tests, demo checklists.
+- 2026-11-29: T04 done. IOrderSource (Demo, Sql per site), sync job (15 min), orders search/scan lookup API, admin status and sync now (Settings > Orders), docs/ORDER_SOURCE.md. Deploy workflow logs the Web Deploy endpoint shape.
 - 2026-11-29: T03 done. Quality domain model (orders, templates, inspections, answers, photos, signatures, defects, sequences), reference data API with admin audit, Settings screens (sites and rates, inspection types, product types, defect catalogue, suppliers, FX rates, system). API tests fixed to pass settings before host build.
 - 2026-11-29: T01+T02 done. Backend foundation (auth Dev/Entra, sites, users, audit, outbox, notifications, jobs, Local/AzureBlob file store, schema fingerprint with test-site recreate). Web foundation (shell with Inspect/Manage, sign-in, i18n EN/DA/PL/IT, PWA manifest, system settings page, mock API). Feature pages are placeholders until their tasks.
 - 2026-11-29: Scope agreed with Rasmus; brief written. GO given for full scope; test hosting on monsterasp.net.

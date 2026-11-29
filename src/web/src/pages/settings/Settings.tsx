@@ -4,6 +4,7 @@ import { Card, EmptyState, Segmented } from '../../components';
 import { useT } from '../../i18n';
 import { NotFound } from '../NotFound';
 import { DefectsSection, FxSection, InspectionTypesSection, ProductTypesSection, SitesSection, SuppliersSection } from './ReferenceSections';
+import { OrdersSection } from './OrdersSection';
 import { SystemSection } from './SystemSection';
 
 const SECTIONS = [
@@ -12,6 +13,7 @@ const SECTIONS = [
   { value: 'product-types', label: 'Product types' },
   { value: 'defects', label: 'Defect catalogue' },
   { value: 'suppliers', label: 'Suppliers' },
+  { value: 'orders', label: 'Orders' },
   { value: 'fx', label: 'Exchange rates' },
   { value: 'system', label: 'System' },
 ] as const;
@@ -23,6 +25,7 @@ const BODIES: Record<Section, () => React.ReactElement> = {
   'product-types': ProductTypesSection,
   defects: DefectsSection,
   suppliers: SuppliersSection,
+  orders: OrdersSection,
   fx: FxSection,
   system: SystemSection,
 };

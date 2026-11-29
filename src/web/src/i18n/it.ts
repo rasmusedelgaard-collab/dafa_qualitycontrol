@@ -198,4 +198,8 @@ export const it: Messages = {
   'approvals.intro': 'Ispezioni inviate nei tuoi stabilimenti. Aprine una per approvarla o restituirla all\'ispettore.',
   'approvals.none': 'Nulla in attesa della tua approvazione.',
   'approvals.notAllowed': 'Solo i responsabili qualità approvano le ispezioni.',
+  'report.title': 'Rapporto (PDF)',
+  'report.download': 'Scarica rapporto (PDF)',
+  'report.language': 'Lingua del rapporto',
+  'report.draftNote': 'Finché l’ispezione non è approvata, il rapporto è contrassegnato “Bozza, non approvata”.',
 };

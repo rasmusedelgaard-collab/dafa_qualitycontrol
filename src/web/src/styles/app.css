@@ -460,6 +460,22 @@
 .run-result {
   margin: 10px 0 0;
 }
+.run-report__row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.run-report__row .select {
+  width: auto;
+  flex: 0 1 160px;
+  min-width: 120px;
+}
+.run-report__row .btn {
+  flex: 1 1 auto;
+}
+.run-report .caption {
+  margin: 8px 0 0;
+}
 .run-missing ul {
   margin: 0;
   padding-left: 18px;

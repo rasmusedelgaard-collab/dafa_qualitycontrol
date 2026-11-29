@@ -22,7 +22,7 @@ Working branch: `claude/project-thread-k3i8kx`. Pull request into `main` is merg
 - [x] T09 Photos: upload via `IFileStore` (Local + AzureBlob), camera capture, annotation editor, flattened copy, timestamps.
 - [x] T10 Defects: log defects with severity, disposition, photos and cost (hours × rate, materials) in Inspect; defect list in Manage.
 - [x] T11 Approvals UI for QC managers + inspection register (filters, CSV export) + inspection detail.
-- [ ] T12 PDF report in EN/DA/PL/IT (MigraDoc) incl. annotated photos; generate on approval; download.
+- [x] T12 PDF report in EN/DA/PL/IT (MigraDoc) incl. annotated photos; generate on approval; download.
 - [ ] T13 Notifications: in-app bell + e-mail outbox, events per brief §4.
 - [ ] T14 Dashboards R1: pass rate / first-pass yield, defects per 100, Pareto, severity, lead time, workload; site/period/type filters; CSV export.
 - [ ] T15 Test deployment ready: deploy-test workflow green, `docs/DEPLOY_TEST.md` for monsterasp.net, demo walkthrough in README.
@@ -39,6 +39,7 @@ Working branch: `claude/project-thread-k3i8kx`. Pull request into `main` is merg
 - [ ] T22 Final review pass: accessibility, phone layouts at 360px, translations complete, security review.
 
 ## Log
+- 2026-11-29: T12 done. PDF inspection report (A4, PDFsharp-MigraDoc 6.2, embedded Liberation Sans) in EN/DA/PL/IT, chosen per download (default: the reader's language): facts, result with AQL counts, checklist per section with answers by type, defects with cost and total, annotated photos two per row, signatures, page x of y, times in the site's time zone. Generated on request for any status; drafts are marked "Draft, not approved". Unreadable/WebP images are skipped. Download button with language choice on the inspection screen; demo mode returns a placeholder PDF.
 - 2026-11-29: T11 done. Approvals page for QC managers (submitted inspections at their sites) with a badge in the navigation, refreshed every minute. Register: My open / All with filters (site, type, status, result, dates, search), CSV export (semicolon, UTF-8 BOM, formula-safe, max 10,000 rows), phone card list. The inspection screen doubles as the read-only detail.
 - 2026-11-29: T10 done. Defects: log from a failed item or the inspection (catalogue type, own text, severity, quantity, disposition, hours × site rate + materials, live cost in site currency and DKK, photos on the defect); QC managers can still change them while approving. Manage › Defects list with filters and totals in DKK. Defects count toward the AQL result. Field "(optional)" now translated.
 - 2026-11-29: T09 done. Photos on items and on the inspection (camera or file, shrunk to 1600 px, device and server time), viewer, drawing on photos (circle, arrow, pen; red/yellow; undo) stored as JSON plus flattened image, signature pad with name. Photo/Signature items and photo-on-fail are satisfied by these. API endpoints with access checks and tests; demo mode keeps files in memory.

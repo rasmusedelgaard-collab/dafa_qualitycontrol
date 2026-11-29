@@ -45,3 +45,10 @@
 ## Register and approvals (2026-11-29, T11)
 - CSV export is semicolon-separated UTF-8 with BOM so Excel in Denmark, Poland and Italy opens it without the import wizard. Cells starting with = + - @ are prefixed with ' (formula injection). Max 10,000 rows per export; times in UTC.
 - A QC manager can approve inspections they performed themselves. Segregation of duties can be switched on later if audit requires it.
+
+## PDF reports (2026-11-29, T12)
+- Reports are generated on request from the stored inspection, not stored as files: an approved inspection can no longer change, so its report is always the same, and a report of an inspection that is not approved yet is clearly marked "Draft, not approved". (The brief's "generate on approval" is met by this: the approved report is available at any time.)
+- Any of the four languages can be chosen per download; the default is the reader's own language.
+- The font Liberation Sans (SIL OFL 1.1) is embedded, so the PDF looks the same on Windows hosting, Azure and Linux and covers Danish, Polish and Italian characters. PDFsharp's font resolver is global and resolves every family to it.
+- Photos use the annotated (drawn-on) version when there is one; at most 60 photos per report. Unsupported (WebP) or unreadable images are left out instead of failing the report; if rendering with images still fails, the report is rendered without images.
+- Times in the report are shown in the site's time zone (named in the footer), UTC if the zone is unknown on the host.

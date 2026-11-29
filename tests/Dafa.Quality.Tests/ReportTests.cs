@@ -14,6 +14,8 @@ public sealed class ReportTests : IClassFixture<ApiFactory>
     private static readonly Guid FinalType = new("1b000000-0000-4000-8000-000000000003");
     // Smallest valid PNG (1x1) and a JPEG header followed by filler (not decodable).
     private static readonly byte[] Png = Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=");
+    // A 4x3 RGB PNG.
+    private static readonly byte[] RgbPng = Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAAQAAAADCAIAAAA7ljmRAAAAEElEQVR4nGM4IScHRww4OQD1xwwxB+utmQAAAABJRU5ErkJggg==");
     private static readonly byte[] BrokenJpeg = new byte[] { 0xFF, 0xD8, 0xFF, 0xE0, 0, 0x10, (byte)'J', (byte)'F', (byte)'I', (byte)'F', 0, 1, 1, 0, 0, 1, 0, 1, 0, 0, 0xFF, 0xD9 };
     private readonly ApiFactory _factory;
 
@@ -53,12 +55,12 @@ public sealed class ReportTests : IClassFixture<ApiFactory>
         Assert.Equal(HttpStatusCode.OK, (await client.PutAsJsonAsync($"/api/inspections/{i.Id}/answers/width", new AnswerInput { NumberValue = 12.1m })).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await client.PutAsJsonAsync($"/api/inspections/{i.Id}/answers/shape", new AnswerInput { Outcome = "Fail", Comment = "Lip bent ±2 mm (æøå ąęł àè)" })).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await client.PutAsJsonAsync($"/api/inspections/{i.Id}/answers/surface", new AnswerInput { Choices = new List<string> { "minor" } })).StatusCode);
-        await UploadAsync(client, i.Id, Png, "photo");
+        await UploadAsync(client, i.Id, RgbPng, "photo");
         await UploadAsync(client, i.Id, Png, null);
         // A file PDFsharp cannot decode is left out, not fatal.
         await UploadAsync(client, i.Id, BrokenJpeg, "shape");
         var signed = await client.PostAsJsonAsync($"/api/inspections/{i.Id}/signatures",
-            new SignatureInput { ItemId = "sign", ImageDataUrl = "data:image/png;base64," + Convert.ToBase64String(Png) });
+            new SignatureInput { ItemId = "sign", ImageDataUrl = "data:image/png;base64," + Convert.ToBase64String(RgbPng) });
         Assert.Equal(HttpStatusCode.OK, signed.StatusCode);
         var lookups = (await client.GetFromJsonAsync<LookupsDto>("/api/lookups"))!;
         var type = lookups.DefectCategories.SelectMany(c => c.Types).First(t => t.IsActive);
@@ -84,6 +86,7 @@ public sealed class ReportTests : IClassFixture<ApiFactory>
             var bytes = await response.Content.ReadAsByteArrayAsync();
             Assert.True(bytes.Length > 5000, $"The {lang} report is only {bytes.Length} bytes.");
             Assert.Equal("%PDF", System.Text.Encoding.ASCII.GetString(bytes, 0, 4));
+            Assert.True(HasImage(bytes), $"The {lang} report has no image.");
         }
 
         // Without a (valid) language the report is in the user's own language (Jonas: Danish).
@@ -159,7 +162,7 @@ public sealed class ReportTests : IClassFixture<ApiFactory>
             TimeZoneId = "Nowhere/Unknown",
             Photos = new[]
             {
-                new ReportImage(photoOk, Png),
+                new ReportImage(photoOk, RgbPng),
                 new ReportImage(photoWebp, "RIFF\0\0\0\0WEBPVP8 not really"u8.ToArray())
             },
             GeneratedAt = DateTime.UtcNow
@@ -167,5 +170,10 @@ public sealed class ReportTests : IClassFixture<ApiFactory>
         var renderer = new MigraDocInspectionReportRenderer(NullLogger<MigraDocInspectionReportRenderer>.Instance);
         var pdf = renderer.Render(model);
         Assert.Equal("%PDF", System.Text.Encoding.ASCII.GetString(pdf, 0, 4));
+        Assert.True(HasImage(pdf), "The readable photo is missing.");
     }
+
+    /// <summary>The PDF contains an image XObject (dictionaries are not compressed).</summary>
+    private static bool HasImage(byte[] pdf) =>
+        System.Text.RegularExpressions.Regex.IsMatch(System.Text.Encoding.Latin1.GetString(pdf), @"/Subtype\s*/Image");
 }

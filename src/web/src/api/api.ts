@@ -128,6 +128,8 @@ export interface Api {
   deleteInspection(id: Id): Promise<void>;
   /** The register as CSV (same filters as getInspections). */
   exportInspections(query?: InspectionQuery): Promise<FileDownload>;
+  /** The inspection report as PDF in the given language (any status; drafts are marked as not approved). */
+  downloadReport(id: Id, language: LanguageCode): Promise<FileDownload>;
 
   // Photos and signatures
   addPhoto(id: Id, file: Blob, input: PhotoUploadInput): Promise<Inspection>;

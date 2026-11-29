@@ -4,6 +4,7 @@ import type { InspectionQuery, Answer, AnswerOutcome, Defect, Id, Inspection, In
 import { canSeeSite, newId, nowIso, type MockDb, type MockUser } from './db';
 import { fail, invalid, type MockContext } from './mockApi';
 import { computeSampling } from './templates';
+import { placeholderPdf } from './reportPdf';
 
 /** What the mock stores: the inspection without derived fields. */
 export interface MockInspection {
@@ -129,7 +130,7 @@ export function toDto(db: MockDb, i: MockInspection, u: MockUser): Inspection {
   };
 }
 
-type InspectionsApi = Pick<Api, 'getInspections' | 'exportInspections' | 'getInspection' | 'createInspection' | 'updateInspection' | 'answer' | 'submitInspection' | 'approveInspection' | 'returnInspection' | 'deleteInspection'>;
+type InspectionsApi = Pick<Api, 'getInspections' | 'exportInspections' | 'downloadReport' | 'getInspection' | 'createInspection' | 'updateInspection' | 'answer' | 'submitInspection' | 'approveInspection' | 'returnInspection' | 'deleteInspection'>;
 
 export function inspectionsApi(ctx: MockContext): InspectionsApi {
   const { db } = ctx;
@@ -246,6 +247,18 @@ export function inspectionsApi(ctx: MockContext): InspectionsApi {
     getInspection: async (id) => {
       const u = internal();
       return toDto(db, find(id, u), u);
+    },
+
+    downloadReport: async (id, language) => {
+      const u = internal();
+      const i = find(id, u);
+      const blob = placeholderPdf(`Inspection report ${i.number}`, [
+        'Demo mode: this is a placeholder.',
+        'In the real app the server produces the full report (checklist, defects,',
+        'annotated photos and signatures) in English, Danish, Polish or Italian.',
+        `Language chosen: ${language.toUpperCase()}`,
+      ]);
+      return { blob, fileName: `${i.number}-${language}.pdf` };
     },
 
     createInspection: async (input) => {

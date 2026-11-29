@@ -198,4 +198,8 @@ export const da: Messages = {
   'approvals.intro': 'Inspektioner indsendt på dine fabrikker. Åbn en for at godkende den eller sende den retur til inspektøren.',
   'approvals.none': 'Intet venter på din godkendelse.',
   'approvals.notAllowed': 'Kun QC-ledere godkender inspektioner.',
+  'report.title': 'Rapport (PDF)',
+  'report.download': 'Hent rapport (PDF)',
+  'report.language': 'Rapportens sprog',
+  'report.draftNote': 'Indtil inspektionen er godkendt, er rapporten mærket “Kladde, ikke godkendt”.',
 };

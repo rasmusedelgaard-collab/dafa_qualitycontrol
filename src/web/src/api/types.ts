@@ -123,3 +123,136 @@ export const PROBLEM = {
 export type DateFormat = 'd MMM yyyy' | 'dd-MM-yyyy' | 'yyyy-MM-dd' | 'dd.MM.yyyy' | 'dd/MM/yyyy' | 'MM/dd/yyyy';
 export type NumberFormat = 'en-GB' | 'da-DK' | 'de-DE';
 export type ThemePreference = 'light' | 'dark' | 'system';
+
+// ----- Reference data (T03) -----
+
+/** Admin-maintained text in the four languages (English required). */
+export interface Text {
+  en: string;
+  da?: string | null;
+  pl?: string | null;
+  it?: string | null;
+}
+
+export type Severity = 'Critical' | 'Major' | 'Minor';
+export const SEVERITIES: Severity[] = ['Critical', 'Major', 'Minor'];
+export type OrderKind = 'Production' | 'Purchase' | 'None';
+
+export interface ProductType {
+  id: Id;
+  code: string;
+  name: Text;
+  isActive: boolean;
+  sortOrder: number;
+}
+
+export interface InspectionType {
+  id: Id;
+  code: string;
+  name: Text;
+  isSystem: boolean;
+  requiresApproval: boolean;
+  orderKind: OrderKind;
+  isActive: boolean;
+  sortOrder: number;
+}
+
+export interface Supplier {
+  id: Id;
+  number: string;
+  name: string;
+  email: string | null;
+  country: string | null;
+  responsibleUserId: Id | null;
+  responsibleName: string | null;
+  isActive: boolean;
+}
+
+export interface DefectType {
+  id: Id;
+  categoryId: Id;
+  code: string;
+  name: Text;
+  defaultSeverity: Severity;
+  isActive: boolean;
+  sortOrder: number;
+}
+
+export interface DefectCategory {
+  id: Id;
+  name: Text;
+  isActive: boolean;
+  sortOrder: number;
+  types: DefectType[];
+}
+
+export interface FxRate {
+  currency: string;
+  rateToDkk: number;
+}
+
+export interface UserRef {
+  id: Id;
+  name: string;
+  initials: string;
+  roles: Role[];
+  siteIds: Id[];
+}
+
+export interface Lookups {
+  sites: Site[];
+  inspectionTypes: InspectionType[];
+  productTypes: ProductType[];
+  suppliers: Supplier[];
+  defectCategories: DefectCategory[];
+  fxRates: FxRate[];
+  users: UserRef[];
+}
+
+export interface ProductTypeInput {
+  code: string;
+  name: Text;
+  isActive: boolean;
+  sortOrder: number;
+}
+
+export interface InspectionTypeInput {
+  code: string;
+  name: Text;
+  requiresApproval: boolean;
+  orderKind: OrderKind;
+  isActive: boolean;
+  sortOrder: number;
+}
+
+export interface SupplierInput {
+  number: string;
+  name: string;
+  email: string | null;
+  country: string | null;
+  responsibleUserId: Id | null;
+  isActive: boolean;
+}
+
+export interface DefectCategoryInput {
+  name: Text;
+  isActive: boolean;
+  sortOrder: number;
+}
+
+export interface DefectTypeInput {
+  categoryId: Id;
+  code: string;
+  name: Text;
+  defaultSeverity: Severity;
+  isActive: boolean;
+  sortOrder: number;
+}
+
+export interface SiteInput {
+  name: string;
+  legalEntity: string;
+  currency: string;
+  hourlyRate: number;
+  isActive: boolean;
+}

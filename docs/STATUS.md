@@ -13,7 +13,7 @@ Working branch: `claude/project-thread-k3i8kx`. Pull request into `main` is merg
 - [x] T02 Web scaffold from dafa-contracts: tokens, base CSS, components, shell (sidebar + phone tab bar, Inspect/Manage groups), sign-in flow, mock API skeleton, i18n framework with EN/DA/PL/IT files, PWA manifest + icons.
 
 ### R1 Core
-- [ ] T03 Domain + seed: sites, currencies, FX, hourly rates, users/roles/site scopes, product types, inspection types, suppliers, defect catalogue (demo data in 4 languages).
+- [x] T03 Domain + seed: sites, currencies, FX, hourly rates, users/roles/site scopes, product types, inspection types, suppliers, defect catalogue (demo data in 4 languages).
 - [ ] T04 Order source: `IOrderSource` Demo + Sql (per-site connection + query), sync job, orders API, order search/scan lookup.
 - [ ] T05 Checklist templates: model, versioning (draft/publish/retire), sampling incl. ISO 2859-1 AQL tables with unit tests, admin API.
 - [ ] T06 Template editor UI (Manage): sections, items, answer types, translations, sampling, publish.
@@ -39,5 +39,6 @@ Working branch: `claude/project-thread-k3i8kx`. Pull request into `main` is merg
 - [ ] T22 Final review pass: accessibility, phone layouts at 360px, translations complete, security review.
 
 ## Log
+- 2026-11-29: T03 done. Quality domain model (orders, templates, inspections, answers, photos, signatures, defects, sequences), reference data API with admin audit, Settings screens (sites and rates, inspection types, product types, defect catalogue, suppliers, FX rates, system). API tests fixed to pass settings before host build.
 - 2026-11-29: T01+T02 done. Backend foundation (auth Dev/Entra, sites, users, audit, outbox, notifications, jobs, Local/AzureBlob file store, schema fingerprint with test-site recreate). Web foundation (shell with Inspect/Manage, sign-in, i18n EN/DA/PL/IT, PWA manifest, system settings page, mock API). Feature pages are placeholders until their tasks.
 - 2026-11-29: Scope agreed with Rasmus; brief written. GO given for full scope; test hosting on monsterasp.net.

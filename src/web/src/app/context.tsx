@@ -2,7 +2,7 @@
 import { createContext, useContext, useMemo, type ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type { Api } from '../api/api';
-import type { Me, Role, Site } from '../api/types';
+import type { Lookups, Me, Role, Site } from '../api/types';
 
 // ----- API -----
 const ApiContext = createContext<Api | null>(null);
@@ -23,6 +23,7 @@ export const qk = {
   devConfig: ['dev-config'] as const,
   devUsers: ['dev-users'] as const,
   sites: ['sites'] as const,
+  lookups: ['lookups'] as const,
   notifications: ['notifications'] as const,
   admin: (resource: string, ...rest: unknown[]) => ['admin', resource, ...rest] as const,
 };
@@ -54,12 +55,12 @@ export function useSessionActions() {
 // ----- Session -----
 interface Session {
   me: Me;
-  sites: Site[];
+  lookups: Lookups;
 }
 const SessionContext = createContext<Session | null>(null);
 
-export function SessionProvider({ me, sites, children }: Session & { children: ReactNode }) {
-  const value = useMemo(() => ({ me, sites }), [me, sites]);
+export function SessionProvider({ me, lookups, children }: Session & { children: ReactNode }) {
+  const value = useMemo(() => ({ me, lookups }), [me, lookups]);
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;
 }
 
@@ -71,16 +72,18 @@ function useSession(): Session {
 
 export const useMe = (): Me => useSession().me;
 /** Sites the signed-in user can see. */
-export const useSites = (): Site[] => useSession().sites;
+export const useSites = (): Site[] => useSession().lookups.sites;
+/** Reference data (inspection types, product types, suppliers, defect catalogue, users). */
+export const useLookups = (): Lookups => useSession().lookups;
 
 export function useMeQuery() {
   const api = useApi();
   return useQuery({ queryKey: qk.me, queryFn: () => api.getMe(), retry: false, staleTime: Infinity, networkMode: 'always' });
 }
 
-export function useSitesQuery(enabled: boolean) {
+export function useLookupsQuery(enabled: boolean) {
   const api = useApi();
-  return useQuery({ queryKey: qk.sites, queryFn: () => api.getSites(), enabled, staleTime: 5 * 60_000 });
+  return useQuery({ queryKey: qk.lookups, queryFn: () => api.getLookups(), enabled, staleTime: 5 * 60_000 });
 }
 
 /** What the signed-in user may do, derived from `me`. The API enforces the same rules. */

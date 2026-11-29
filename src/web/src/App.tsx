@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Route, Routes } from 'react-router-dom';
 import { ApiError } from './api/api';
 import type { DevConfig } from './api/types';
-import { qk, SessionProvider, useApi, useMeQuery, useSitesQuery } from './app/context';
+import { qk, SessionProvider, useApi, useLookupsQuery, useMeQuery } from './app/context';
 import { browser, isInsecurePage, secureUrl } from './app/signin';
 import { DevSignIn, EntraSignIn, NoAccess, Splash, StartError } from './app/SignIn';
 import { RouteErrorBoundary } from './components';
@@ -16,13 +16,13 @@ import { AppShell } from './shell/AppShell';
 // Split by route: Home loads with the shell, everything else on demand.
 const Profile = lazyPage(() => import('./pages/Profile').then((m) => m.Profile));
 const ComingSoon = lazyPage(() => import('./pages/ComingSoon').then((m) => m.ComingSoon));
-const SystemSettings = lazyPage(() => import('./pages/settings/SystemSettings').then((m) => m.SystemSettings));
+const Settings = lazyPage(() => import('./pages/settings/Settings').then((m) => m.Settings));
 
 function SignedOutApp() {
   const api = useApi();
   const config = useQuery({ queryKey: qk.devConfig, queryFn: () => api.getDevConfig(), retry: false, staleTime: Infinity, networkMode: 'always' });
   const me = useMeQuery();
-  const sites = useSitesQuery(!!me.data);
+  const lookups = useLookupsQuery(!!me.data);
 
   // The session cookie is `Secure`: on plain http nobody can sign in, so move to https first.
   const toHttps = config.data?.httpsRequired === true && isInsecurePage();
@@ -40,20 +40,21 @@ function SignedOutApp() {
     }
     return <StartError text="The server did not answer. Check your connection and try again." onRetry={() => void me.refetch()} />;
   }
-  if (sites.isError) return <StartError text="The reference data could not be loaded." onRetry={() => void sites.refetch()} />;
-  if (!sites.data) return <Splash />;
+  if (lookups.isError) return <StartError text="The reference data could not be loaded." onRetry={() => void lookups.refetch()} />;
+  if (!lookups.data) return <Splash />;
 
   return (
     // Keyed on the user: switching demo user rebuilds the shell, navigation and every page.
     <I18nProvider language={me.data.language}>
-      <SessionProvider key={me.data.id} me={me.data} sites={sites.data}>
+      <SessionProvider key={me.data.id} me={me.data} lookups={lookups.data}>
         <Suspense fallback={<Splash />}>
           <RouteErrorBoundary>
             <Routes>
               <Route element={<AppShell />}>
                 <Route index element={<Home />} />
                 <Route path="/profile" element={<Profile />} />
-                <Route path="/settings" element={<SystemSettings />} />
+                <Route path="/settings" element={<Settings />} />
+                <Route path="/settings/:section" element={<Settings />} />
                 <Route path="/inspect/new" element={<ComingSoon area="nav.newInspection" />} />
                 <Route path="/inspections" element={<ComingSoon area="nav.inspections" />} />
                 <Route path="/approvals" element={<ComingSoon area="nav.approvals" />} />

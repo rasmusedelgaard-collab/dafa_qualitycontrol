@@ -1,6 +1,6 @@
 /* eslint-disable react-refresh/only-export-components */
 import { createContext, useContext, useMemo, type ReactNode } from 'react';
-import type { LanguageCode } from '../api/types';
+import type { LanguageCode, Text } from '../api/types';
 import { da } from './da';
 import { en, type MessageKey, type Messages } from './en';
 import { it } from './it';
@@ -21,6 +21,19 @@ export function translate(language: LanguageCode, key: MessageKey, vars?: Record
 export function browserLanguage(): LanguageCode {
   const lang = (typeof navigator !== 'undefined' ? navigator.language : 'en').slice(0, 2).toLowerCase();
   return lang === 'da' || lang === 'pl' || lang === 'it' ? lang : 'en';
+}
+
+/** An admin-maintained text in the language, falling back to English. */
+export function pickText(text: Text | null | undefined, language: LanguageCode): string {
+  if (!text) return '';
+  const value = language === 'en' ? text.en : text[language];
+  return value && value.trim() ? value : text.en;
+}
+
+/** Hook form of `pickText` for the signed-in user's language. */
+export function useText(): (text: Text | null | undefined) => string {
+  const { language } = useContext(I18nContext);
+  return (text) => pickText(text, language);
 }
 
 interface I18n {

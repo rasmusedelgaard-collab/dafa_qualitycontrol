@@ -1,5 +1,18 @@
 import type {
   AuditEvent,
+  DefectCategory,
+  DefectCategoryInput,
+  DefectType,
+  DefectTypeInput,
+  FxRate,
+  InspectionType,
+  InspectionTypeInput,
+  Lookups,
+  ProductType,
+  ProductTypeInput,
+  SiteInput,
+  Supplier,
+  SupplierInput,
   DevConfig,
   DevUser,
   Id,
@@ -49,6 +62,15 @@ export interface Api {
 
   // Reference data
   getSites(): Promise<Site[]>;
+  getLookups(): Promise<Lookups>;
+  /** Admin: `id` null creates. */
+  saveProductType(id: Id | null, input: ProductTypeInput): Promise<ProductType>;
+  saveInspectionType(id: Id | null, input: InspectionTypeInput): Promise<InspectionType>;
+  saveSupplier(id: Id | null, input: SupplierInput): Promise<Supplier>;
+  saveDefectCategory(id: Id | null, input: DefectCategoryInput): Promise<DefectCategory>;
+  saveDefectType(id: Id | null, input: DefectTypeInput): Promise<DefectType>;
+  updateSite(id: Id, input: SiteInput): Promise<Site>;
+  saveFxRates(rates: FxRate[]): Promise<FxRate[]>;
 
   // Notifications
   getNotifications(): Promise<NotificationList>;

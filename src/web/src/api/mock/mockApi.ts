@@ -4,6 +4,7 @@ import { ApiError, type Api } from '../api';
 import type { Id, Me, Paged, ProblemDetails } from '../types';
 import { canSeeSite, seesAllSites, type MockDb, type MockUser } from './db';
 import { seedDb } from './seed';
+import { referenceApi } from './reference';
 
 export interface MockOptions {
   latencyMs?: number;
@@ -95,20 +96,26 @@ export function createMockApi(options: MockOptions = {}): Api & { ctx: MockConte
     },
   };
 
-  const delay = <T>(fn: () => T): Promise<T> =>
+  const delay = <T>(fn: () => T | Promise<T>): Promise<T> =>
     new Promise((resolve, reject) => {
       const run = () => {
-        try {
-          // Deep copy so the UI can never mutate the mock's state by accident.
-          const value = fn();
-          resolve(value === undefined ? value : (JSON.parse(JSON.stringify(value)) as T));
-        } catch (e) {
-          reject(e);
-        }
+        Promise.resolve()
+          .then(fn)
+          // Deep copy so the UI can never mutate the mock's state by accident (Blobs pass through).
+          .then((value) => resolve(value === undefined || value instanceof Blob ? value : (JSON.parse(JSON.stringify(value)) as T)), reject);
       };
       if (latency > 0) setTimeout(run, latency);
       else queueMicrotask(run);
     });
+
+  /** Feature modules return plain (async) functions; each call gets the latency and the copy. */
+  function wrap<T extends object>(feature: T): T {
+    const out = {} as Record<string, unknown>;
+    for (const [key, fn] of Object.entries(feature)) {
+      out[key] = (...args: unknown[]) => delay(() => (fn as (...a: unknown[]) => unknown)(...args));
+    }
+    return out as T;
+  }
 
   const checkCode = (code?: string) => {
     if (options.accessCode && code !== options.accessCode && !db.users.some((u) => u.id === currentId)) {
@@ -118,6 +125,7 @@ export function createMockApi(options: MockOptions = {}): Api & { ctx: MockConte
 
   return {
     ctx,
+    ...wrap(referenceApi(ctx)),
     getDevConfig: () => delay(() => ({ authMode: 'Dev' as const, accessCodeRequired: !!options.accessCode, httpsRequired: false })),
     getDevUsers: (accessCode) =>
       delay(() => {

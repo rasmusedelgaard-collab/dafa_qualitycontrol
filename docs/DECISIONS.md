@@ -19,3 +19,7 @@
 - Test site schema: EnsureCreated + a stored fingerprint of the create script. With `Database:RecreateOnModelChange=true` (set only by deploy-test) all tables are dropped and recreated when the model changes, so test data is reset on such deploys. Production needs real migrations (T21).
 - Roles are a flags enum stored as int; a new Entra user gets no roles until IT/admin assigns them.
 - Supplier users and site scope are part of AppUser from the start (IsExternal, SupplierId, UserSites) so R3 needs no reshaping.
+
+## Reference data (2026-11-29, T03)
+- The admin Settings screens are in English only for now; names that users see (inspection types, product types, defects) are entered in all four languages and fall back to English. Translating the admin screens is a T22 item if Quality asks for it.
+- Lookups (sites, types, suppliers, defect catalogue, FX, users) load once per session and refresh after each admin save, so inspection screens do not refetch them.

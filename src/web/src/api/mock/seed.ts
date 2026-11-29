@@ -1,6 +1,7 @@
 // Demo data for the in-browser mock. Same people and sites as the .NET seeder (fictional names).
 import type { Site } from '../types';
 import { initials, type MockDb, type MockUser } from './db';
+import { seedDefectCatalogue, seedInspectionTypes, seedProductTypes, seedSuppliers } from './seedReference';
 
 export const SITE_IDS = {
   DK: '5a000000-0000-4000-8000-000000000001',
@@ -33,7 +34,7 @@ function user(n: number, name: string, title: string, roles: MockUser['roles'], 
 }
 
 export function seedDb(): MockDb {
-  return {
+  const db: MockDb = {
     sites: sites.map((s) => ({ ...s })),
     users: [
       user(1, 'Mette Holm', 'QC manager, Denmark', ['QcManager', 'Inspector'], [SITE_IDS.DK], 'da'),
@@ -49,5 +50,18 @@ export function seedDb(): MockDb {
     notifications: [],
     audit: [],
     outbox: [],
+    inspectionTypes: seedInspectionTypes(),
+    productTypes: seedProductTypes(),
+    suppliers: [],
+    defectCategories: seedDefectCatalogue(),
+    fxRates: [
+      { currency: 'CNY', rateToDkk: 0.95 },
+      { currency: 'DKK', rateToDkk: 1 },
+      { currency: 'EUR', rateToDkk: 7.46 },
+      { currency: 'PLN', rateToDkk: 1.74 },
+    ],
   };
+  const mette = db.users[0]!;
+  db.suppliers = seedSuppliers(mette.id, mette.name);
+  return db;
 }

@@ -50,3 +50,37 @@
     margin-right: auto;
   }
 }
+
+/* ----- Settings (T03) ----- */
+.settings-nav {
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+.settings-nav .seg {
+  flex-wrap: nowrap;
+  max-width: none;
+  white-space: nowrap;
+}
+.settings-intro {
+  margin: 0 0 12px;
+  font-size: 13px;
+}
+.muted {
+  color: var(--text-3);
+}
+.settings-actions {
+  display: inline-flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.form-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 16px;
+}
+.fx-form {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: 12px 16px;
+  align-items: end;
+}

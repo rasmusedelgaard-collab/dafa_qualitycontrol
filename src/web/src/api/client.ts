@@ -107,6 +107,14 @@ export function createHttpApi(): Api {
     setLanguage: (language) => put('me/language', { language }),
 
     getSites: () => get('sites'),
+    getLookups: () => get('lookups'),
+    saveProductType: (id, input) => (id ? put(`admin/reference/product-types/${id}`, input) : post('admin/reference/product-types', input)),
+    saveInspectionType: (id, input) => (id ? put(`admin/reference/inspection-types/${id}`, input) : post('admin/reference/inspection-types', input)),
+    saveSupplier: (id, input) => (id ? put(`admin/reference/suppliers/${id}`, input) : post('admin/reference/suppliers', input)),
+    saveDefectCategory: (id, input) => (id ? put(`admin/reference/defect-categories/${id}`, input) : post('admin/reference/defect-categories', input)),
+    saveDefectType: (id, input) => (id ? put(`admin/reference/defect-types/${id}`, input) : post('admin/reference/defect-types', input)),
+    updateSite: (id, input) => put(`admin/reference/sites/${id}`, input),
+    saveFxRates: (rates) => put('admin/reference/fx-rates', { rates }),
 
     getNotifications: () => get('notifications'),
     markNotificationRead: (id) => post(`notifications/${id}/read`),

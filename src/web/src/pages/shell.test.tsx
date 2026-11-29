@@ -22,6 +22,23 @@ describe('sign-in and shell', () => {
     await user.click(await screen.findByRole('button', { name: /Sara Dahl/ }));
     const nav = await screen.findByRole('navigation', { name: 'Main' });
     await user.click(within(nav).getByRole('link', { name: /Settings/ }));
+    expect(await screen.findByRole('heading', { name: 'Sites and rates' })).toBeInTheDocument();
+    await user.click(screen.getByRole('tab', { name: 'System' }));
     expect(await screen.findByRole('heading', { name: 'Audit log' })).toBeInTheDocument();
+  });
+
+  it('lets an administrator add a product type', async () => {
+    const { api } = renderApp('/settings/product-types');
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: /Sara Dahl/ }));
+    await user.click(await screen.findByRole('button', { name: 'Add product type' }));
+    const dialog = await screen.findByRole('dialog');
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+    expect(await within(dialog).findByText('Code is required.')).toBeInTheDocument();
+    await user.type(within(dialog).getByLabelText('Code'), 'BELLOWS');
+    await user.type(within(dialog).getByLabelText('Name (English)'), 'Bellows');
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+    expect(await screen.findByRole('cell', { name: 'Bellows' })).toBeInTheDocument();
+    expect((await api.getLookups()).productTypes.some((p) => p.code === 'BELLOWS')).toBe(true);
   });
 });

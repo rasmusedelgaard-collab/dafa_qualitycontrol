@@ -1,5 +1,5 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { qk, permissions, useApi, useMe } from '../../app/context';
+import { qk, useApi } from '../../app/context';
 import { Button, Card, CardTitle, EmptyState, ErrorState, SkeletonRows, Table, useToast, type Column } from '../../components';
 import type { AuditEvent, OutboxMessage } from '../../api/types';
 import { formatDateTime } from '../../lib/dates';
@@ -19,36 +19,21 @@ const outboxColumns: Column<OutboxMessage>[] = [
   { key: 'sent', header: 'Sent', render: (m) => (m.sentAt ? formatDateTime(m.sentAt) : m.lastError ?? 'Waiting') },
 ];
 
-/** Admin: audit log, e-mail outbox and background jobs. More sections arrive with later tasks. */
-export function SystemSettings() {
+/** Admin: audit log, e-mail outbox and background jobs. Shown under Settings > System. */
+export function SystemSection() {
   const api = useApi();
-  const me = useMe();
   const t = useT();
   const toast = useToast();
-  const allowed = permissions(me).canSeeSettings;
-  const audit = useQuery({ queryKey: qk.admin('audit'), queryFn: () => api.getAudit({ pageSize: 50 }), enabled: allowed });
-  const outbox = useQuery({ queryKey: qk.admin('outbox'), queryFn: () => api.getOutbox(), enabled: allowed });
+  const audit = useQuery({ queryKey: qk.admin('audit'), queryFn: () => api.getAudit({ pageSize: 50 }) });
+  const outbox = useQuery({ queryKey: qk.admin('outbox'), queryFn: () => api.getOutbox() });
   const jobs = useMutation({
     mutationFn: () => api.runJobs(),
     onSuccess: (results) => toast.show(results.map((r) => `${r.name}: ${r.result}`).join(' ')),
     onError: (e) => toast.error(e),
   });
 
-  if (!allowed) {
-    return (
-      <div className="page">
-        <Card pad>
-          <EmptyState icon="gear" title="Administrators only" text="Ask the QC department if you need access." />
-        </Card>
-      </div>
-    );
-  }
-
   return (
-    <div className="page">
-      <header className="page-head page-head--stack">
-        <h1 className="h1">{t('nav.settings')}</h1>
-      </header>
+    <>
       <Card pad>
         <CardTitle
           action={
@@ -81,6 +66,6 @@ export function SystemSettings() {
           <Table caption="E-mail outbox" columns={outboxColumns} rows={outbox.data ?? []} rowKey={(m) => m.id} />
         )}
       </Card>
-    </div>
+    </>
   );
 }

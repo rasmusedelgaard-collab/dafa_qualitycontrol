@@ -37,6 +37,54 @@ public sealed class InspectionService
     public async Task<Paged<InspectionSummaryDto>> ListAsync(InspectionQuery query, CancellationToken ct)
     {
         var profile = await InternalAsync(ct);
+        var q = Filter(query, profile);
+        var page = Math.Max(1, query.Page);
+        var size = Math.Clamp(query.PageSize, 1, 100);
+        var total = await q.CountAsync(ct);
+        var rows = await q.OrderByDescending(i => i.CreatedAt).Skip((page - 1) * size).Take(size).ToListAsync(ct);
+        var ids2 = rows.Select(r => r.Id).ToList();
+        var defectCounts = await _db.Defects.AsNoTracking().Where(d => ids2.Contains(d.InspectionId)).GroupBy(d => d.InspectionId)
+            .Select(g => new { g.Key, Count = g.Count() }).ToDictionaryAsync(x => x.Key, x => x.Count, ct);
+        var sites = await _db.Sites.AsNoTracking().ToDictionaryAsync(s => s.Id, s => s.Code, ct);
+        var names = await UserNamesAsync(rows.Select(r => (Guid?)r.InspectorId), ct);
+        var supplierIds = rows.Where(r => r.SupplierId.HasValue).Select(r => r.SupplierId!.Value).Distinct().ToList();
+        var suppliers = await _db.Suppliers.AsNoTracking().Where(s => supplierIds.Contains(s.Id)).ToDictionaryAsync(s => s.Id, s => s.Name, ct);
+        return new Paged<InspectionSummaryDto>
+        {
+            Page = page,
+            PageSize = size,
+            Total = total,
+            Items = rows.Select(i => new InspectionSummaryDto
+            {
+                Id = i.Id,
+                Number = i.Number,
+                SiteId = i.SiteId,
+                SiteCode = sites.GetValueOrDefault(i.SiteId, ""),
+                InspectionTypeId = i.InspectionTypeId,
+                OrderKind = i.OrderKind.ToString(),
+                OrderNo = i.OrderNo,
+                ItemNo = i.ItemNo,
+                ItemName = i.ItemName,
+                SupplierName = i.SupplierId is Guid sid ? suppliers.GetValueOrDefault(sid) : null,
+                CustomerName = i.CustomerName,
+                TemplateName = i.TemplateName,
+                LotSize = i.LotSize,
+                SampleSize = i.SampleSize,
+                InspectorId = i.InspectorId,
+                InspectorName = names.GetValueOrDefault(i.InspectorId, ""),
+                Status = i.Status.ToString(),
+                Result = i.Result.ToString(),
+                DefectCount = defectCounts.GetValueOrDefault(i.Id),
+                CreatedAt = i.CreatedAt,
+                SubmittedAt = i.SubmittedAt,
+                ApprovedAt = i.ApprovedAt
+            }).ToList()
+        };
+    }
+
+    /// <summary>The inspections the user can see, filtered as the register and the CSV export ask.</summary>
+    private IQueryable<Inspection> Filter(InspectionQuery query, AccessProfile profile)
+    {
         var q = _db.Inspections.AsNoTracking();
         if (!profile.SeesAllSites)
         {
@@ -82,48 +130,52 @@ public sealed class InspectionService
             q = q.Where(i => EF.Functions.Like(i.Number, like) || EF.Functions.Like(i.OrderNo, like) || EF.Functions.Like(i.ItemNo, like)
                 || EF.Functions.Like(i.ItemName, like) || EF.Functions.Like(i.TemplateName, like));
         }
-        var page = Math.Max(1, query.Page);
-        var size = Math.Clamp(query.PageSize, 1, 100);
-        var total = await q.CountAsync(ct);
-        var rows = await q.OrderByDescending(i => i.CreatedAt).Skip((page - 1) * size).Take(size).ToListAsync(ct);
-        var ids2 = rows.Select(r => r.Id).ToList();
-        var defectCounts = await _db.Defects.AsNoTracking().Where(d => ids2.Contains(d.InspectionId)).GroupBy(d => d.InspectionId)
-            .Select(g => new { g.Key, Count = g.Count() }).ToDictionaryAsync(x => x.Key, x => x.Count, ct);
+        return q;
+    }
+
+    /// <summary>The register as CSV (semicolon-separated, UTF-8 with BOM, so Excel in DK/PL/IT opens it directly).</summary>
+    public async Task<byte[]> ExportCsvAsync(InspectionQuery query, CancellationToken ct)
+    {
+        const int max = 10_000;
+        var profile = await InternalAsync(ct);
+        var rows = await Filter(query, profile).OrderByDescending(i => i.CreatedAt).Take(max).ToListAsync(ct);
+        var ids = rows.Select(r => r.Id).ToList();
+        var defects = await _db.Defects.AsNoTracking().Where(d => ids.Contains(d.InspectionId)).Select(d => new { d.InspectionId, d.Quantity, d.CostDkk }).ToListAsync(ct);
+        var byInspection = defects.GroupBy(d => d.InspectionId).ToDictionary(g => g.Key, g => (Count: g.Count(), Quantity: g.Sum(x => x.Quantity), Cost: g.Sum(x => x.CostDkk)));
         var sites = await _db.Sites.AsNoTracking().ToDictionaryAsync(s => s.Id, s => s.Code, ct);
-        var names = await UserNamesAsync(rows.Select(r => (Guid?)r.InspectorId), ct);
+        var types = await _db.InspectionTypes.AsNoTracking().ToDictionaryAsync(t => t.Id, t => t.Name, ct);
+        var names = await UserNamesAsync(rows.Select(r => (Guid?)r.InspectorId).Concat(rows.Select(r => r.ApprovedById)), ct);
         var supplierIds = rows.Where(r => r.SupplierId.HasValue).Select(r => r.SupplierId!.Value).Distinct().ToList();
         var suppliers = await _db.Suppliers.AsNoTracking().Where(s => supplierIds.Contains(s.Id)).ToDictionaryAsync(s => s.Id, s => s.Name, ct);
-        return new Paged<InspectionSummaryDto>
+
+        var sb = new System.Text.StringBuilder();
+        static string Cell(string? v)
         {
-            Page = page,
-            PageSize = size,
-            Total = total,
-            Items = rows.Select(i => new InspectionSummaryDto
+            v ??= "";
+            // Neutralise spreadsheet formulas and quote when needed.
+            if (v.Length > 0 && "=+-@\t\r".Contains(v[0]))
             {
-                Id = i.Id,
-                Number = i.Number,
-                SiteId = i.SiteId,
-                SiteCode = sites.GetValueOrDefault(i.SiteId, ""),
-                InspectionTypeId = i.InspectionTypeId,
-                OrderKind = i.OrderKind.ToString(),
-                OrderNo = i.OrderNo,
-                ItemNo = i.ItemNo,
-                ItemName = i.ItemName,
-                SupplierName = i.SupplierId is Guid sid ? suppliers.GetValueOrDefault(sid) : null,
-                CustomerName = i.CustomerName,
-                TemplateName = i.TemplateName,
-                LotSize = i.LotSize,
-                SampleSize = i.SampleSize,
-                InspectorId = i.InspectorId,
-                InspectorName = names.GetValueOrDefault(i.InspectorId, ""),
-                Status = i.Status.ToString(),
-                Result = i.Result.ToString(),
-                DefectCount = defectCounts.GetValueOrDefault(i.Id),
-                CreatedAt = i.CreatedAt,
-                SubmittedAt = i.SubmittedAt,
-                ApprovedAt = i.ApprovedAt
-            }).ToList()
-        };
+                v = "'" + v;
+            }
+            return v.IndexOfAny(new[] { ';', '"', '\n', '\r' }) >= 0 ? "\"" + v.Replace("\"", "\"\"") + "\"" : v;
+        }
+        static string Num(decimal v) => v.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
+        static string Time(DateTime? t) => t?.ToString("yyyy-MM-dd HH:mm", System.Globalization.CultureInfo.InvariantCulture) ?? "";
+        sb.AppendLine(string.Join(';', new[] { "Number", "Site", "Inspection type", "Status", "Result", "Computed result", "Order kind", "Order", "Item no", "Item name", "Supplier", "Customer", "Checklist", "Checklist version", "Lot size", "Sample size", "Defects", "Defect quantity", "Cost of poor quality (DKK)", "Inspector", "Created (UTC)", "Submitted (UTC)", "Approved (UTC)", "Approved by", "Override comment" }));
+        foreach (var i in rows)
+        {
+            var d = byInspection.GetValueOrDefault(i.Id);
+            sb.AppendLine(string.Join(';', new[]
+            {
+                Cell(i.Number), Cell(sites.GetValueOrDefault(i.SiteId)), Cell(types.GetValueOrDefault(i.InspectionTypeId)), i.Status.ToString(), Label(i.Result), Label(i.ComputedResult),
+                i.OrderKind.ToString(), Cell(i.OrderNo), Cell(i.ItemNo), Cell(i.ItemName), Cell(i.SupplierId is Guid sid ? suppliers.GetValueOrDefault(sid) : null), Cell(i.CustomerName),
+                Cell(i.TemplateName), i.TemplateVersion.ToString(System.Globalization.CultureInfo.InvariantCulture), Num(i.LotSize), Num(i.SampleSize),
+                d.Count.ToString(System.Globalization.CultureInfo.InvariantCulture), Num(d.Quantity), Num(Math.Round(d.Cost, 2)),
+                Cell(names.GetValueOrDefault(i.InspectorId)), Time(i.CreatedAt), Time(i.SubmittedAt), Time(i.ApprovedAt), Cell(i.ApprovedById is Guid aid ? names.GetValueOrDefault(aid) : null), Cell(i.OverrideComment)
+            }));
+        }
+        var bom = System.Text.Encoding.UTF8.GetPreamble();
+        return bom.Concat(System.Text.Encoding.UTF8.GetBytes(sb.ToString())).ToArray();
     }
 
     public async Task<InspectionDto> GetAsync(Guid id, CancellationToken ct)

@@ -33,6 +33,13 @@ public class InspectionsController : ApiControllerBase
     [HttpGet]
     public Task<Paged<InspectionSummaryDto>> List([FromQuery] InspectionQuery query, CancellationToken ct) => _service.ListAsync(query, ct);
 
+    [HttpGet("export")]
+    public async Task<IActionResult> Export([FromQuery] InspectionQuery query, CancellationToken ct)
+    {
+        var csv = await _service.ExportCsvAsync(query, ct);
+        return File(csv, "text/csv; charset=utf-8", $"inspections-{DateTime.UtcNow:yyyy-MM-dd}.csv");
+    }
+
     [HttpGet("{id:guid}")]
     public Task<InspectionDto> Get(Guid id, CancellationToken ct) => _service.GetAsync(id, ct);
 

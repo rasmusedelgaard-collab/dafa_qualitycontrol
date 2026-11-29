@@ -142,4 +142,21 @@ public sealed class InspectionTests : IClassFixture<ApiFactory>
         var pl = await piotr.GetFromJsonAsync<Paged<InspectionSummaryDto>>("/api/inspections");
         Assert.All(pl!.Items, x => Assert.Equal("PL", x.SiteCode));
     }
+
+    [Fact]
+    public async Task Register_exports_csv_for_the_users_sites()
+    {
+        var client = await _factory.SignInAsync("Jonas Berg");
+        var i = await StartFinalAsync(client);
+        var response = await client.GetAsync("/api/inspections/export?status=InProgress");
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal("text/csv", response.Content.Headers.ContentType?.MediaType);
+        var bytes = await response.Content.ReadAsByteArrayAsync();
+        Assert.Equal(new byte[] { 0xEF, 0xBB, 0xBF }, bytes.Take(3).ToArray());
+        var text = System.Text.Encoding.UTF8.GetString(bytes, 3, bytes.Length - 3);
+        var lines = text.Split('\n', StringSplitOptions.RemoveEmptyEntries);
+        Assert.StartsWith("Number;Site;Inspection type;Status", lines[0]);
+        Assert.Contains(lines, l => l.StartsWith(i.Number + ";DK;"));
+        Assert.DoesNotContain(lines.Skip(1), l => l.Contains(";PL;"));
+    }
 }

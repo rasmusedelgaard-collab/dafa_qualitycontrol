@@ -28,6 +28,7 @@ public static class ServiceCollectionExtensions
         services.AddScoped<TemplateService>();
         services.AddScoped<InspectionService>();
         services.AddScoped<InspectionMediaService>();
+        services.AddScoped<DefectService>();
         return services;
     }
 }

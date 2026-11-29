@@ -10,12 +10,25 @@ public class InspectionsController : ApiControllerBase
 {
     private readonly InspectionService _service;
     private readonly InspectionMediaService _media;
+    private readonly DefectService _defects;
 
-    public InspectionsController(InspectionService service, InspectionMediaService media)
+    public InspectionsController(InspectionService service, InspectionMediaService media, DefectService defects)
     {
         _service = service;
         _media = media;
+        _defects = defects;
     }
+
+    // ----- Defects (T10) -----
+
+    [HttpPost("{id:guid}/defects")]
+    public Task<InspectionDto> AddDefect(Guid id, [FromBody] DefectInput input, CancellationToken ct) => _defects.CreateAsync(id, input, ct);
+
+    [HttpPut("{id:guid}/defects/{defectId:guid}")]
+    public Task<InspectionDto> UpdateDefect(Guid id, Guid defectId, [FromBody] DefectInput input, CancellationToken ct) => _defects.UpdateAsync(id, defectId, input, ct);
+
+    [HttpDelete("{id:guid}/defects/{defectId:guid}")]
+    public Task<InspectionDto> DeleteDefect(Guid id, Guid defectId, CancellationToken ct) => _defects.DeleteAsync(id, defectId, ct);
 
     [HttpGet]
     public Task<Paged<InspectionSummaryDto>> List([FromQuery] InspectionQuery query, CancellationToken ct) => _service.ListAsync(query, ct);
@@ -92,4 +105,18 @@ public class InspectionsController : ApiControllerBase
         Response.Headers.CacheControl = "private, max-age=86400";
         return File(content, "image/png");
     }
+}
+
+[Route("api/defects")]
+public class DefectsController : ApiControllerBase
+{
+    private readonly DefectService _defects;
+
+    public DefectsController(DefectService defects)
+    {
+        _defects = defects;
+    }
+
+    [HttpGet]
+    public Task<DefectPageDto> List([FromQuery] DefectQuery query, CancellationToken ct) => _defects.ListAsync(query, ct);
 }

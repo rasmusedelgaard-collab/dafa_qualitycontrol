@@ -1,6 +1,7 @@
+import { useState } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { qk, useApi } from '../../app/context';
-import { Button, Card, CardTitle, EmptyState, ErrorState, SkeletonRows, Table, useToast, type Column } from '../../components';
+import { Button, Card, CardTitle, EmptyState, ErrorState, Modal, Segmented, SkeletonRows, Table, useToast, type Column } from '../../components';
 import type { AuditEvent, OutboxMessage } from '../../api/types';
 import { formatDateTime } from '../../lib/dates';
 import { useT } from '../../i18n';
@@ -24,6 +25,7 @@ export function SystemSection() {
   const api = useApi();
   const t = useT();
   const toast = useToast();
+  const [shown, setShown] = useState<OutboxMessage | null>(null);
   const audit = useQuery({ queryKey: qk.admin('audit'), queryFn: () => api.getAudit({ pageSize: 50 }) });
   const outbox = useQuery({ queryKey: qk.admin('outbox'), queryFn: () => api.getOutbox() });
   const jobs = useMutation({
@@ -63,9 +65,51 @@ export function SystemSection() {
         ) : (outbox.data?.length ?? 0) === 0 ? (
           <EmptyState compact title="No e-mails yet" text="On the test site e-mails are kept here instead of being sent." />
         ) : (
-          <Table caption="E-mail outbox" columns={outboxColumns} rows={outbox.data ?? []} rowKey={(m) => m.id} />
+          <>
+            <p className="caption">Open an e-mail to read it.</p>
+            <Table caption="E-mail outbox" columns={outboxColumns} rows={outbox.data ?? []} rowKey={(m) => m.id} onRowClick={setShown} />
+          </>
         )}
       </Card>
+      {shown ? <OutboxPreview message={shown} onClose={() => setShown(null)} /> : null}
     </>
+  );
+}
+
+/**
+ * One outbox e-mail as the recipient would see it. The HTML version is shown in a sandboxed frame
+ * (no scripts, no forms, links do not open), the text version as plain text.
+ */
+function OutboxPreview({ message, onClose }: { message: OutboxMessage; onClose: () => void }) {
+  const [view, setView] = useState<'html' | 'text'>(message.htmlBody ? 'html' : 'text');
+  return (
+    <Modal
+      wide
+      title={message.subject}
+      subtitle={`To ${message.to} · ${formatDateTime(message.createdAt)}`}
+      onClose={onClose}
+      footer={
+        <Button variant="secondary" onClick={onClose}>
+          Close
+        </Button>
+      }
+    >
+      {message.htmlBody ? (
+        <Segmented<'html' | 'text'>
+          ariaLabel="Version"
+          options={[
+            { value: 'html', label: 'HTML' },
+            { value: 'text', label: 'Text' },
+          ]}
+          value={view}
+          onChange={setView}
+        />
+      ) : null}
+      {view === 'html' && message.htmlBody ? (
+        <iframe title={`E-mail: ${message.subject}`} sandbox="" srcDoc={message.htmlBody} className="outbox-frame" />
+      ) : (
+        <pre className="outbox-text">{message.body}</pre>
+      )}
+    </Modal>
   );
 }

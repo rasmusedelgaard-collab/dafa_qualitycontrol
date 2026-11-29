@@ -10,7 +10,7 @@ export function ComingSoon({ area }: { area: MessageKey }) {
         <h1 className="h1">{t(area)}</h1>
       </header>
       <Card pad>
-        <EmptyState icon="wrench" title="Being built" text="This part of DAFA Quality is under construction and arrives in a later build." />
+        <EmptyState icon="wrench" title={t('comingSoon.title')} text={t('comingSoon.text')} />
       </Card>
     </div>
   );

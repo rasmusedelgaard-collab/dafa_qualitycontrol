@@ -110,7 +110,7 @@ export function NewInspection() {
     return (
       <div className="page">
         <Card pad>
-          <EmptyState icon="scan" title={t('inspect.newTitle')} text="Your role cannot start inspections." />
+          <EmptyState icon="scan" title={t('inspect.newTitle')} text={t('inspect.noRole')} />
         </Card>
       </div>
     );

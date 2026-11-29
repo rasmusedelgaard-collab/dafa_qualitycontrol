@@ -1,5 +1,6 @@
 import { ApiError } from '../api/api';
 import { PROBLEM } from '../api/types';
+import type { Translate } from '../i18n';
 
 export const STALE_MESSAGE = 'This was just updated by someone else.';
 export const THROTTLED_MESSAGE = 'Too many attempts. Try again in a few minutes.';
@@ -84,18 +85,21 @@ export function validationMessage(error: unknown): string | undefined {
  * - 409 `stale` has one fixed sentence; the caller refetches.
  * - Every other 409 shows the server's `detail`, which is written for the user.
  * - 429 has one fixed sentence.
+ * With `t`, the app's own fixed sentences are in the user's language; sentences written by the
+ * server (validation, `detail`) stay as the server wrote them (English).
  */
-export function errorMessage(error: unknown, fallback = 'Something went wrong. Try again.'): string {
+export function errorMessage(error: unknown, fallback?: string, t?: Translate): string {
+  const generic = fallback ?? (t ? t('error.generic') : 'Something went wrong. Try again.');
   if (error instanceof ApiError) {
-    if (error.status === 0) return 'The server could not be reached. Check your connection and try again.';
-    if (isStale(error)) return STALE_MESSAGE;
-    if (isThrottled(error)) return THROTTLED_MESSAGE;
-    if (isUnauthorized(error)) return SESSION_ENDED_MESSAGE;
+    if (error.status === 0) return t ? t('error.offline') : 'The server could not be reached. Check your connection and try again.';
+    if (isStale(error)) return t ? t('error.stale') : STALE_MESSAGE;
+    if (isThrottled(error)) return t ? t('error.throttled') : THROTTLED_MESSAGE;
+    if (isUnauthorized(error)) return t ? t('error.sessionEnded') : SESSION_ENDED_MESSAGE;
     if (error.status === 400) {
       const found = validationMessage(error);
       if (found) return found;
     }
-    return error.problem.detail ?? error.problem.title ?? fallback;
+    return error.problem.detail ?? error.problem.title ?? generic;
   }
-  return fallback;
+  return generic;
 }

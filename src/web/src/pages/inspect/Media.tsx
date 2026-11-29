@@ -78,7 +78,7 @@ function PhotoViewer({ inspection, photo, editable, onChange, onClose }: { inspe
         src={api.photoUrl(inspection.id, photo.id)}
         initial={photo.annotationsJson}
         saving={annotate.isPending}
-        labels={{ title: t('inspect.annotate'), pen: t('inspect.pen'), arrow: t('inspect.arrow'), circle: t('inspect.circle'), red: t('inspect.red'), yellow: t('inspect.yellow'), undo: t('inspect.undo'), clear: t('inspect.clear'), save: t('common.save'), cancel: t('common.cancel') }}
+        labels={{ title: t('inspect.annotate'), pen: t('inspect.pen'), arrow: t('inspect.arrow'), circle: t('inspect.circle'), red: t('inspect.red'), yellow: t('inspect.yellow'), colour: t('inspect.colour'), undo: t('inspect.undo'), clear: t('inspect.clear'), save: t('common.save'), cancel: t('common.cancel') }}
         onSave={(image, json) => annotate.mutate({ image, json })}
         onClose={() => setDrawing(false)}
       />

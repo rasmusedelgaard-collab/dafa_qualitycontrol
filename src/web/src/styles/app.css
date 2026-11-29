@@ -4,16 +4,18 @@
 
 .tiles {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
   gap: 14px;
 }
 
 .tile-link {
+  display: flex;
   color: inherit;
   text-decoration: none;
   border-radius: 20px;
 }
 .tile-link .card {
+  flex: 1 1 auto;
   display: flex;
   flex-direction: column;
   gap: 12px;
@@ -971,4 +973,21 @@ td.cell-wide {
   width: 10px;
   height: 10px;
   border-radius: 3px;
+}
+
+/* ----- Settings › System: outbox e-mail preview (T15) ----- */
+.outbox-frame {
+  width: 100%;
+  height: min(60vh, 520px);
+  margin-top: 12px;
+  border: 1px solid var(--hairline);
+  border-radius: 10px;
+  background: #fff;
+}
+.outbox-text {
+  margin: 12px 0 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font: inherit;
+  font-size: 14px;
 }

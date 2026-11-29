@@ -13,6 +13,7 @@ export interface PhotoAnnotatorLabels {
   circle: string;
   red: string;
   yellow: string;
+  colour: string;
   undo: string;
   clear: string;
   save: string;
@@ -112,7 +113,7 @@ export function PhotoAnnotator({ src, initial, labels, saving, onSave, onClose }
         />
         <Segmented<Colour>
           size="sm"
-          ariaLabel="Colour"
+          ariaLabel={labels.colour}
           options={[
             { value: '#e03131', label: labels.red },
             { value: '#fcc419', label: labels.yellow },

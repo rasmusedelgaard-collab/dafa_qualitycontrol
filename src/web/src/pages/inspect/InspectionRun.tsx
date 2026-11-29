@@ -10,7 +10,7 @@ import { formatDateTime } from '../../lib/dates';
 import { isConflict } from '../../lib/errors';
 import { NotFound } from '../NotFound';
 import { ApiError } from '../../api/api';
-import { RESULT_TONE, STATUS_TONE, useDefectLabel, type DefectTarget } from './labels';
+import { missingLines, RESULT_TONE, STATUS_TONE, useDefectLabel, type DefectTarget } from './labels';
 import { DefectDialog, DefectsCard } from './Defects';
 import { PhotoStrip, SignatureBlock } from './Media';
 
@@ -187,7 +187,7 @@ export function InspectionRun() {
         <Card pad className="run-missing">
           <CardTitle>{t('inspect.notReady')}</CardTitle>
           <ul>
-            {i.missing.map((m) => (
+            {missingLines(i, t, text).map((m) => (
               <li key={m}>{m}</li>
             ))}
           </ul>

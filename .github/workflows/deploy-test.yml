@@ -166,9 +166,9 @@ jobs:
             if ($existing -is [hashtable]) { $settings = $existing }
           }
 
-          # Only keys the API reads (see "Configuration keys" in docs/STATUS.md). The provider keys
-          # (Documents, Analyzer, Suppliers, Notifications, Directory, Signature) keep their
-          # test-mode defaults from appsettings.json. Demo data is opt-in and is switched on here.
+          # Only keys the API reads (see "Settings of note" in docs/DEPLOY_TEST.md). The provider keys
+          # (Files, Email, Orders) keep their test-mode defaults from appsettings.json
+          # (Local, Outbox, Demo). Demo data is opt-in and is switched on here.
           $overrides = @{
             Auth              = @{ Mode = 'Dev'; Dev = @{ AccessCode = $env:DEV_ACCESS_CODE.Trim() } }
             Database          = @{ Provider = 'SqlServer'; RecreateOnModelChange = $true }
@@ -229,7 +229,7 @@ jobs:
 
       # Same arguments as monsterasp.net's documented command, plus:
       #  -enableRule:AppOffline  takes the app offline during the sync so files are not locked;
-      #  -skip ... App_Data      keeps files uploaded on the test site (Documents:Provider=Local) across deploys;
+      #  -skip ... App_Data      keeps photos and signatures (Files:Provider=Local) and the sign-in keys across deploys;
       #  -skip ... .well-known   never deletes the host's own folder for HTTPS certificate renewal;
       #  -retryAttempts          rides out short network errors.
       # Run with cmd (as in the vendor's .bat example) because msdeploy's quoting is unreliable from PowerShell.

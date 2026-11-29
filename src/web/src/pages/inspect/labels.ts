@@ -1,7 +1,7 @@
-import type { Defect, InspectionResult, InspectionStatus, Severity } from '../../api/types';
+import type { Defect, Inspection, InspectionResult, InspectionStatus, Severity, Text } from '../../api/types';
 import type { Tone } from '../../lib/format';
 import { useLookups } from '../../app/context';
-import { useText } from '../../i18n';
+import { useText, type Translate } from '../../i18n';
 
 export const STATUS_TONE: Record<InspectionStatus, Tone> = {
   Draft: 'gray',
@@ -41,4 +41,23 @@ export function useDefectLabel(): (d: { defectTypeId: string | null; description
     const name = text(type.name);
     return d.description && d.description !== type.name.en ? `${name}: ${d.description}` : name;
   };
+}
+
+/**
+ * What still blocks submitting, in the user's language. The same rules as the API's `missing`
+ * list (InspectionRules.Missing), which is in English: required items without an answer, and
+ * failed items that need a photo and have none. The API's list stays the source of truth for
+ * whether the inspection can be submitted; if the two ever disagree, the API's lines are shown.
+ */
+export function missingLines(i: Inspection, t: Translate, text: (x: Text) => string): string[] {
+  const items = i.content.sections.flatMap((s) => s.items);
+  const outcome = (id: string) => i.answers.find((a) => a.itemId === id)?.outcome ?? 'None';
+  const out: string[] = [];
+  const unanswered = items.filter((x) => x.required && outcome(x.id) === 'None');
+  if (unanswered.length === 1) out.push(t('inspect.missingAnswer', { text: text(unanswered[0]!.text) }));
+  else if (unanswered.length > 1) out.push(t('inspect.missingAnswers', { n: unanswered.length }));
+  const noPhoto = items.filter((x) => x.photoOnFail && outcome(x.id) === 'Fail' && !i.photos.some((p) => p.itemId === x.id));
+  if (noPhoto.length === 1) out.push(t('inspect.missingPhoto', { text: text(noPhoto[0]!.text) }));
+  else if (noPhoto.length > 1) out.push(t('inspect.missingPhotos', { n: noPhoto.length }));
+  return out.length === i.missing.length ? out : i.missing;
 }

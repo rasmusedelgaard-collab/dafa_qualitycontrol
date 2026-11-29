@@ -76,6 +76,7 @@ function AccessCodeForm({ notice, onAccepted }: { notice?: string; onAccepted: (
   const api = useApi();
   const client = useQueryClient();
   const toast = useToast();
+  const t = useT();
   const [code, setCode] = useState('');
   const [typedError, setError] = useState<string>();
   const [touched, setTouched] = useState(false);
@@ -90,19 +91,19 @@ function AccessCodeForm({ notice, onAccepted }: { notice?: string; onAccepted: (
       onAccepted(value);
     },
     onError: (e) => {
-      if (isThrottled(e)) setError(THROTTLED_MESSAGE);
-      else if (e instanceof ApiError && (e.status === 401 || e.status === 403)) setError('The access code is not correct');
+      if (isThrottled(e)) setError(t('error.throttled'));
+      else if (e instanceof ApiError && (e.status === 401 || e.status === 403)) setError(t('signin.codeWrong'));
       else toast.error(e);
     },
   });
   const submit = () => {
     const value = code.trim();
-    if (!value) setError('Enter the access code');
+    if (!value) setError(t('signin.codeEmpty'));
     else check.mutate(value);
   };
   return (
-    <SignInCard title="Enter the access code">
-      <p className="secondary">This is a test environment with test data only. Enter the access code you were given to continue.</p>
+    <SignInCard title={t('signin.codeTitle')}>
+      <p className="secondary">{t('signin.codeHelp')}</p>
       <form
         className="stack"
         style={{ gap: 14 }}
@@ -112,7 +113,7 @@ function AccessCodeForm({ notice, onAccepted }: { notice?: string; onAccepted: (
           submit();
         }}
       >
-        <Field label="Access code" error={error}>
+        <Field label={t('signin.accessCode')} error={error}>
           {(p) => (
             <TextInput
               {...p}
@@ -129,7 +130,7 @@ function AccessCodeForm({ notice, onAccepted }: { notice?: string; onAccepted: (
           )}
         </Field>
         <Button type="submit" block loading={check.isPending}>
-          Continue
+          {t('signin.continue')}
         </Button>
       </form>
     </SignInCard>

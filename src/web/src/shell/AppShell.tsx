@@ -39,7 +39,7 @@ export function useNavigation(): { inspect: NavItem[]; manage: NavItem[]; tabs: 
   const manage: NavItem[] = [
     ...(perms.canApprove ? [approvals] : []),
     { to: '/defects', label: 'nav.defects', icon: 'flag' },
-    { to: '/capa', label: 'nav.capa', icon: 'wrench' },
+    // CAPA (R2, T17) gets its navigation entry when it is built; /capa shows a placeholder until then.
     ...(perms.canSeeDashboards ? [{ to: '/dashboards', label: 'nav.dashboards' as const, icon: 'chart' as const }] : []),
     ...(perms.canManageTemplates ? [{ to: '/templates', label: 'nav.templates' as const, icon: 'list' as const }] : []),
     ...(perms.canSeeSettings ? [{ to: '/settings', label: 'nav.settings' as const, icon: 'gear' as const }] : []),
@@ -92,7 +92,7 @@ function Sidebar({ inspect, manage, onUser }: { inspect: NavItem[]; manage: NavI
           <Icon name="chevronDown" size={14} stroke={2.4} />
         </span>
       </button>
-      {me.authMode === 'Dev' ? <span className="mode-note">{apiMode === 'mock' ? 'Dev mode · sample data in the browser' : 'Dev mode · test data'}</span> : null}
+      {me.authMode === 'Dev' ? <span className="mode-note">{apiMode === 'mock' ? t('shell.devMock') : t('shell.devTest')}</span> : null}
     </nav>
   );
 }
@@ -135,6 +135,7 @@ function TabBar({ items }: { items: NavItem[] }) {
 /** Sidebar + top bar + routed page; the sidebar becomes a bottom tab bar under 720px. */
 export function AppShell() {
   const nav = useNavigation();
+  const t = useT();
   const [switching, setSwitching] = useState(false);
   const location = useLocation();
   const mainRef = useRef<HTMLElement>(null);
@@ -168,7 +169,7 @@ export function AppShell() {
         <main ref={mainRef} id="main-content" tabIndex={-1} style={{ outline: 'none' }}>
           <Suspense
             fallback={
-              <div className="page" style={{ paddingTop: 10 }} role="status" aria-label="Loading page">
+              <div className="page" style={{ paddingTop: 10 }} role="status" aria-label={t('common.loading')}>
                 <Skeleton width={220} height={30} />
                 <Skeleton height={180} radius={18} />
               </div>

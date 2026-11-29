@@ -1,12 +1,13 @@
 import { useDeferredValue, useState } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { Link, useNavigate } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
 import type { InspectionQuery, InspectionResult, InspectionSummary } from '../../api/types';
 import { permissions, qk, useApi, useLookups, useMe, useSites } from '../../app/context';
 import { Button, ButtonLink, Card, ChipSelect, EmptyState, ErrorState, Pill, Segmented, SkeletonRows, Table, TextInput, useToast, type Column } from '../../components';
 import { useT, useText, type MessageKey } from '../../i18n';
 import { formatDate } from '../../lib/dates';
 import { saveBlob } from '../../lib/format';
+import { InspectionCards } from './InspectionCards';
 import { RESULT_TONE, STATUS_TONE } from './labels';
 
 type View = 'mine' | 'all';
@@ -38,29 +39,7 @@ export function InspectionTable({ rows, caption }: { rows: InspectionSummary[]; 
         <Table caption={caption} columns={columns} rows={rows} rowKey={(x) => x.id} onRowClick={(x) => navigate(`/inspections/${x.id}`)} minWidth={1100} />
       </div>
       {/* Phone: one card per inspection instead of a wide table. */}
-      <ul className="inspection-cards show-phone" aria-label={caption}>
-        {rows.map((x) => (
-          <li key={x.id}>
-            <Link to={`/inspections/${x.id}`} className="inspection-card">
-              <span className="inspection-card__top">
-                <strong>{x.number}</strong>
-                <Pill small tone={STATUS_TONE[x.status]}>
-                  {t(`status.${x.status}` as MessageKey)}
-                </Pill>
-                {x.result !== 'None' ? (
-                  <Pill small tone={RESULT_TONE[x.result]}>
-                    {t(`result.${x.result}` as MessageKey)}
-                  </Pill>
-                ) : null}
-              </span>
-              <span>{[x.orderNo, [x.itemNo, x.itemName].filter(Boolean).join(' ')].filter(Boolean).join(' · ')}</span>
-              <span className="caption">
-                {x.siteCode} · {text(inspectionTypes.find((y) => y.id === x.inspectionTypeId)?.name)} · {x.inspectorName} · {formatDate(x.submittedAt ?? x.createdAt)}
-              </span>
-            </Link>
-          </li>
-        ))}
-      </ul>
+      <InspectionCards className="show-phone" caption={caption} rows={rows} />
     </>
   );
 }

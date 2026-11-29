@@ -27,6 +27,7 @@ public static class ServiceCollectionExtensions
         services.AddScoped<IJob, OrderSyncJob>();
         services.AddScoped<TemplateService>();
         services.AddScoped<InspectionService>();
+        services.AddScoped<InspectionMediaService>();
         return services;
     }
 }

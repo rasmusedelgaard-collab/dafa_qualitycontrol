@@ -216,3 +216,19 @@ public sealed class ReturnInput
     public Guid Version { get; set; }
     public string Comment { get; set; } = "";
 }
+
+public sealed class PhotoUploadInput
+{
+    public string? ItemId { get; set; }
+    public Guid? DefectId { get; set; }
+    public string? Caption { get; set; }
+    public DateTime? DeviceTakenAt { get; set; }
+}
+
+public sealed class SignatureInput
+{
+    public string? ItemId { get; set; }
+    public string? Name { get; set; }
+    /// <summary>The drawn signature as <c>data:image/png;base64,...</c>.</summary>
+    public string? ImageDataUrl { get; set; }
+}

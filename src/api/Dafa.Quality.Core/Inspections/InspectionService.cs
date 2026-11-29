@@ -20,9 +20,11 @@ public sealed class InspectionService
     private readonly AuditService _audit;
     private readonly NotificationService _notifications;
     private readonly IClock _clock;
+    private readonly IFileStore _files;
 
-    public InspectionService(IAppDbContext db, ICurrentUser currentUser, AuditService audit, NotificationService notifications, IClock clock)
+    public InspectionService(IAppDbContext db, ICurrentUser currentUser, AuditService audit, NotificationService notifications, IClock clock, IFileStore files)
     {
+        _files = files;
         _db = db;
         _currentUser = currentUser;
         _audit = audit;
@@ -441,11 +443,25 @@ public sealed class InspectionService
         Guard.Require(CanEdit(inspection, profile) && inspection.SubmittedAt is null, "Only an inspection that was never submitted can be deleted.");
         _db.Answers.RemoveRange(await _db.Answers.Where(a => a.InspectionId == id).ToListAsync(ct));
         _db.Defects.RemoveRange(await _db.Defects.Where(a => a.InspectionId == id).ToListAsync(ct));
-        _db.Photos.RemoveRange(await _db.Photos.Where(a => a.InspectionId == id).ToListAsync(ct));
-        _db.Signatures.RemoveRange(await _db.Signatures.Where(a => a.InspectionId == id).ToListAsync(ct));
+        var photos = await _db.Photos.Where(a => a.InspectionId == id).ToListAsync(ct);
+        var signatures = await _db.Signatures.Where(a => a.InspectionId == id).ToListAsync(ct);
+        _db.Photos.RemoveRange(photos);
+        _db.Signatures.RemoveRange(signatures);
         _db.Inspections.Remove(inspection);
         _audit.Record("Inspection", id, "Deleted", $"Inspection {inspection.Number} deleted before submission.");
         await _db.SaveChangesAsync(ct);
+        var keys = photos.Select(p => p.FileKey).Concat(photos.Where(p => p.AnnotatedFileKey != null).Select(p => p.AnnotatedFileKey!)).Concat(signatures.Select(s => s.FileKey));
+        foreach (var key in keys)
+        {
+            try
+            {
+                await _files.DeleteAsync(key, ct);
+            }
+            catch (Exception) when (!ct.IsCancellationRequested)
+            {
+                // Rows are gone; a stray file is harmless.
+            }
+        }
     }
 
     // ----- Shared -----

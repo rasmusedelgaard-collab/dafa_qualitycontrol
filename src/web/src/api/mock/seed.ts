@@ -64,6 +64,7 @@ export function seedDb(): MockDb {
     ],
     orders: [],
     templates: [],
+    inspections: [],
   };
   db.orders = demoOrders(db.sites);
   const mette = db.users[0]!;

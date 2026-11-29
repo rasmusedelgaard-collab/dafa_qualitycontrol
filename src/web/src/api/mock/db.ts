@@ -1,4 +1,5 @@
 // In-browser mock database. Plain arrays, mutated by mockApi; seeded by seed.ts.
+import type { MockInspection } from './inspections';
 import type { AppNotification, AuditEvent, DefectCategory, FxRate, Id, InspectionType, LanguageCode, Order, OutboxMessage, Template, ProductType, Role, Site, Supplier } from '../types';
 
 export interface MockUser {
@@ -33,6 +34,7 @@ export interface MockDb {
   fxRates: FxRate[];
   orders: Order[];
   templates: Template[];
+  inspections: MockInspection[];
 }
 
 let counter = 0;

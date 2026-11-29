@@ -134,6 +134,16 @@ export function createHttpApi(): Api {
     retireTemplate: (id) => post(`templates/${id}/retire`),
     deleteTemplate: (id) => del(`templates/${id}`),
 
+    getInspections: (query) => get(`inspections${qs(query)}`),
+    getInspection: (id) => get(`inspections/${id}`),
+    createInspection: (input) => post('inspections', input),
+    updateInspection: (id, input) => put(`inspections/${id}`, input),
+    answer: (id, itemId, input) => put(`inspections/${id}/answers/${encodeURIComponent(itemId)}`, input),
+    submitInspection: (id, version) => post(`inspections/${id}/submit`, { version }),
+    approveInspection: (id, input) => post(`inspections/${id}/approve`, input),
+    returnInspection: (id, input) => post(`inspections/${id}/return`, input),
+    deleteInspection: (id) => del(`inspections/${id}`),
+
     getNotifications: () => get('notifications'),
     markNotificationRead: (id) => post(`notifications/${id}/read`),
     markAllNotificationsRead: () => post('notifications/read'),

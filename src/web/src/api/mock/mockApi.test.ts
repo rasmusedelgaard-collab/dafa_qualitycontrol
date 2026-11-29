@@ -138,3 +138,22 @@ describe('mock API checklists', () => {
     expect(r.plans.find((p) => p.severity === 'Major')).toMatchObject({ accept: 5, reject: 6 });
   });
 });
+
+describe('mock API inspections', () => {
+  const FINAL = '1b000000-0000-4000-8000-000000000003';
+  it('runs an inspection from order to approval', async () => {
+    const api = createMockApi();
+    await api.devLogin(USERS.inspectorDk);
+    const order = (await api.searchOrders({ kind: 'Production', pageSize: 1 })).items[0]!;
+    const template = (await api.matchTemplates(FINAL, order.productTypeCode))[0]!;
+    let i = await api.createInspection({ inspectionTypeId: FINAL, templateId: template.id, orderId: order.id, lotSize: 1000 });
+    expect(i.number).toMatch(/^QC-\d{4}-00001$/);
+    expect(i.sampleSize).toBe(80);
+    i = await api.answer(i.id, 'width', { numberValue: 12.5 });
+    expect(i.computedResult).toBe('ConditionalPass');
+    i = await api.answer(i.id, 'shape', { outcome: 'Fail' });
+    expect(i.computedResult).toBe('Fail');
+    await expect(api.submitInspection(i.id, i.version)).rejects.toMatchObject({ status: 400 });
+    await expect(api.approveInspection(i.id, { version: i.version })).rejects.toMatchObject({ status: 403 });
+  });
+});

@@ -7,6 +7,7 @@ import { seedDb } from './seed';
 import { referenceApi } from './reference';
 import { ordersApi } from './orders';
 import { templatesApi } from './templates';
+import { inspectionsApi } from './inspections';
 
 export interface MockOptions {
   latencyMs?: number;
@@ -130,6 +131,7 @@ export function createMockApi(options: MockOptions = {}): Api & { ctx: MockConte
     ...wrap(referenceApi(ctx)),
     ...wrap(ordersApi(ctx)),
     ...wrap(templatesApi(ctx)),
+    ...wrap(inspectionsApi(ctx)),
     getDevConfig: () => delay(() => ({ authMode: 'Dev' as const, accessCodeRequired: !!options.accessCode, httpsRequired: false })),
     getDevUsers: (accessCode) =>
       delay(() => {

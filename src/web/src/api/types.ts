@@ -402,3 +402,176 @@ export interface SamplingResult {
   sampleSize: number | null;
   plans: SamplingPlanRow[];
 }
+
+// ----- Inspections (T07) -----
+
+export type InspectionStatus = 'Draft' | 'InProgress' | 'Submitted' | 'Returned' | 'Approved' | 'Closed';
+export type InspectionResult = 'None' | 'Pass' | 'ConditionalPass' | 'Fail';
+export type AnswerOutcome = 'None' | 'Pass' | 'Fail' | 'NotApplicable';
+export type Disposition = 'Accept' | 'Rework' | 'Hold' | 'Reject' | 'Scrap' | 'ReturnToSupplier';
+
+export interface InspectionSummary {
+  id: Id;
+  number: string;
+  siteId: Id;
+  siteCode: string;
+  inspectionTypeId: Id;
+  orderKind: string;
+  orderNo: string;
+  itemNo: string;
+  itemName: string;
+  supplierName: string | null;
+  customerName: string | null;
+  templateName: string;
+  lotSize: number;
+  sampleSize: number;
+  inspectorId: Id;
+  inspectorName: string;
+  status: InspectionStatus;
+  result: InspectionResult;
+  defectCount: number;
+  createdAt: string;
+  submittedAt: string | null;
+  approvedAt: string | null;
+}
+
+export interface Answer {
+  itemId: string;
+  outcome: AnswerOutcome;
+  numberValue: number | null;
+  textValue: string | null;
+  choices: string[];
+  comment: string | null;
+  answeredAt: string;
+  answeredByName: string;
+}
+
+export interface Defect {
+  id: Id;
+  inspectionId: Id;
+  defectTypeId: Id | null;
+  supplierId: Id | null;
+  itemId: string | null;
+  description: string;
+  severity: Severity;
+  quantity: number;
+  disposition: Disposition;
+  hours: number | null;
+  hourlyRate: number;
+  materialQuantity: number | null;
+  materialUnitPrice: number | null;
+  materialAmount: number | null;
+  currency: string;
+  costTotal: number;
+  costDkk: number;
+  createdAt: string;
+  createdByName: string;
+}
+
+export interface Photo {
+  id: Id;
+  itemId: string | null;
+  defectId: Id | null;
+  caption: string | null;
+  annotated: boolean;
+  annotationsJson: string | null;
+  deviceTakenAt: string | null;
+  uploadedAt: string;
+  uploadedByName: string;
+}
+
+export interface Signature {
+  id: Id;
+  itemId: string | null;
+  name: string;
+  signedAt: string;
+}
+
+export interface SeverityCount {
+  severity: Severity;
+  found: number;
+  accept: number | null;
+  reject: number | null;
+}
+
+export interface Inspection {
+  id: Id;
+  number: string;
+  siteId: Id;
+  siteCode: string;
+  currency: string;
+  inspectionTypeId: Id;
+  requiresApproval: boolean;
+  orderId: Id | null;
+  orderKind: string;
+  orderNo: string;
+  itemNo: string;
+  itemName: string;
+  productTypeId: Id | null;
+  supplierId: Id | null;
+  supplierName: string | null;
+  customerName: string | null;
+  templateId: Id;
+  templateName: string;
+  templateVersion: number;
+  content: TemplateContent;
+  sampling: SamplingResult;
+  lotSize: number;
+  sampleSize: number;
+  inspectorId: Id;
+  inspectorName: string;
+  status: InspectionStatus;
+  computedResult: InspectionResult;
+  result: InspectionResult;
+  overrideComment: string | null;
+  comment: string | null;
+  returnComment: string | null;
+  createdAt: string;
+  submittedAt: string | null;
+  approvedAt: string | null;
+  approvedByName: string | null;
+  version: Id;
+  answers: Answer[];
+  defects: Defect[];
+  photos: Photo[];
+  signatures: Signature[];
+  counts: SeverityCount[];
+  /** Why it cannot be submitted yet; empty when it can. */
+  missing: string[];
+  can: { canEdit: boolean; canSubmit: boolean; canApprove: boolean; canDelete: boolean };
+}
+
+export interface InspectionQuery {
+  q?: string;
+  siteId?: Id;
+  inspectionTypeId?: Id;
+  /** Comma-separated statuses. */
+  status?: string;
+  result?: InspectionResult;
+  mine?: boolean;
+  from?: string;
+  to?: string;
+  page?: number;
+  pageSize?: number;
+}
+
+export interface CreateInspectionInput {
+  inspectionTypeId: Id;
+  templateId: Id;
+  orderId: Id | null;
+  siteId?: Id | null;
+  orderNo?: string | null;
+  itemNo?: string | null;
+  itemName?: string | null;
+  supplierId?: Id | null;
+  customerName?: string | null;
+  lotSize?: number | null;
+}
+
+export interface AnswerInput {
+  outcome?: AnswerOutcome | null;
+  numberValue?: number | null;
+  textValue?: string | null;
+  choices?: string[] | null;
+  comment?: string | null;
+}

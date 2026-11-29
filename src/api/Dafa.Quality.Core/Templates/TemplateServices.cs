@@ -35,7 +35,20 @@ public static class SamplingCalculator
                     var plan = Aql.Plan(Math.Max(lot, 1), s.AqlLevel, value, s.AqlTightened);
                     result.Plans.Add(new SamplingPlanDto { Severity = severity, Aql = value, CodeLetter = plan.CodeLetter, SampleSize = plan.SampleSize, Accept = plan.Accept, Reject = plan.Reject });
                 }
-                // One sample for the whole inspection: the largest the plans ask for.
+                // One sample for the whole inspection: the largest the major/minor plans ask for.
+                // Critical nonconformities are zero-acceptance on that sample (Ac 0, Re 1), so a
+                // small critical AQL does not multiply the sample size.
+                var normal = result.Plans.Where(p => p.Severity != "Critical").ToList();
+                if (normal.Count > 0)
+                {
+                    var n = normal.Max(p => p.SampleSize);
+                    foreach (var p in result.Plans.Where(p => p.Severity == "Critical"))
+                    {
+                        p.SampleSize = n;
+                        p.Accept = 0;
+                        p.Reject = 1;
+                    }
+                }
                 result.SampleSize = result.Plans.Count == 0 ? null : result.Plans.Max(p => p.SampleSize);
                 break;
             default:

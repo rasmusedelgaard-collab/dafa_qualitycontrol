@@ -21,6 +21,12 @@ export function computeSampling(s: SamplingSettings, lotSize: number): SamplingR
       const p = samplingPlan(Math.max(lot, 1), s.aqlLevel, aql, s.aqlTightened);
       result.plans.push({ severity, aql, codeLetter: p.codeLetter, sampleSize: p.sampleSize, accept: p.accept, reject: p.reject });
     }
+    // One sample: the largest major/minor plan; critical is zero-acceptance on that sample.
+    const normal = result.plans.filter((p) => p.severity !== 'Critical');
+    if (normal.length) {
+      const n = Math.max(...normal.map((p) => p.sampleSize));
+      for (const p of result.plans) if (p.severity === 'Critical') Object.assign(p, { sampleSize: n, accept: 0, reject: 1 });
+    }
     result.sampleSize = result.plans.length ? Math.max(...result.plans.map((p) => p.sampleSize)) : null;
   }
   return result;

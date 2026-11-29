@@ -8,6 +8,12 @@ import type {
   InspectionType,
   InspectionTypeInput,
   Lookups,
+  AnswerInput,
+  CreateInspectionInput,
+  Inspection,
+  InspectionQuery,
+  InspectionResult,
+  InspectionSummary,
   Order,
   OrderQuery,
   OrderSourceStatus,
@@ -102,6 +108,18 @@ export interface Api {
   copyTemplate(id: Id): Promise<Template>;
   retireTemplate(id: Id): Promise<Template>;
   deleteTemplate(id: Id): Promise<void>;
+
+  // Inspections
+  getInspections(query?: InspectionQuery): Promise<Paged<InspectionSummary>>;
+  getInspection(id: Id): Promise<Inspection>;
+  createInspection(input: CreateInspectionInput): Promise<Inspection>;
+  updateInspection(id: Id, input: { version: Id; lotSize: number; comment: string | null }): Promise<Inspection>;
+  /** Saves one answer; returns the inspection with outcomes and result recomputed. */
+  answer(id: Id, itemId: string, input: AnswerInput): Promise<Inspection>;
+  submitInspection(id: Id, version: Id): Promise<Inspection>;
+  approveInspection(id: Id, input: { version: Id; result?: InspectionResult | null; comment?: string | null }): Promise<Inspection>;
+  returnInspection(id: Id, input: { version: Id; comment: string }): Promise<Inspection>;
+  deleteInspection(id: Id): Promise<void>;
 
   // Notifications
   getNotifications(): Promise<NotificationList>;

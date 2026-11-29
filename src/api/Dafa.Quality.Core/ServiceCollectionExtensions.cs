@@ -15,6 +15,8 @@ public static class ServiceCollectionExtensions
         services.AddScoped<MeService>();
         services.AddScoped<InboxService>();
         services.AddScoped<SystemAdminService>();
+        services.AddScoped<LookupService>();
+        services.AddScoped<ReferenceAdminService>();
         services.AddScoped<JobRunner>();
         services.AddScoped<IJob, OutboxDispatchJob>();
         return services;

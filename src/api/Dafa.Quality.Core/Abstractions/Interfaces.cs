@@ -15,6 +15,19 @@ public interface IAppDbContext
     DbSet<Notification> Notifications { get; }
     DbSet<JobState> JobStates { get; }
     DbSet<AppSetting> Settings { get; }
+    DbSet<ProductType> ProductTypes { get; }
+    DbSet<InspectionType> InspectionTypes { get; }
+    DbSet<Supplier> Suppliers { get; }
+    DbSet<DefectCategory> DefectCategories { get; }
+    DbSet<DefectType> DefectTypes { get; }
+    DbSet<Order> Orders { get; }
+    DbSet<ChecklistTemplate> Templates { get; }
+    DbSet<Inspection> Inspections { get; }
+    DbSet<InspectionAnswer> Answers { get; }
+    DbSet<InspectionPhoto> Photos { get; }
+    DbSet<InspectionSignature> Signatures { get; }
+    DbSet<Defect> Defects { get; }
+    DbSet<NumberSequence> Sequences { get; }
 
     Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
 

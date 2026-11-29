@@ -10,6 +10,7 @@ import { isConflict } from '../../lib/errors';
 import { NotFound } from '../NotFound';
 import { ApiError } from '../../api/api';
 import { RESULT_TONE, STATUS_TONE } from './labels';
+import { PhotoStrip, SignatureBlock } from './Media';
 
 /** One inspection: answer the checklist, submit, and approve or return (QC managers). */
 export function InspectionRun() {
@@ -122,11 +123,19 @@ export function InspectionRun() {
           <CardTitle>{text(section.title)}</CardTitle>
           <ol className="run-items">
             {section.items.map((item) => (
-              <ItemRow key={item.id} item={item} answer={byItem.get(item.id)} editable={editable} onSave={(patch) => save(item, patch)} />
+              <ItemRow key={item.id} inspection={i} item={item} answer={byItem.get(item.id)} editable={editable} onSave={(patch) => save(item, patch)} onChange={put} />
             ))}
           </ol>
         </Card>
       ))}
+
+      {editable || i.photos.some((p) => !p.itemId && !p.defectId) ? (
+        <Card pad>
+          <CardTitle>{t('inspect.otherPhotos')}</CardTitle>
+          {editable ? <p className="caption">{t('inspect.otherPhotosHelp')}</p> : null}
+          <PhotoStrip inspection={i} photos={i.photos.filter((p) => !p.itemId && !p.defectId)} itemId={null} editable={editable} onChange={put} />
+        </Card>
+      ) : null}
 
       <Card pad>
         <CardTitle>{t('inspect.result')}</CardTitle>
@@ -228,7 +237,7 @@ function limitsText(item: TemplateItem): string {
 }
 
 /** One checklist item with the control for its type. Text and numbers save when the field is left. */
-function ItemRow({ item, answer, editable, onSave }: { item: TemplateItem; answer: Answer | undefined; editable: boolean; onSave: (patch: AnswerInput) => void }) {
+function ItemRow({ inspection, item, answer, editable, onSave, onChange }: { inspection: Inspection; item: TemplateItem; answer: Answer | undefined; editable: boolean; onSave: (patch: AnswerInput) => void; onChange: (next: Inspection) => void }) {
   const t = useT();
   const text = useText();
   const outcome = answer?.outcome ?? 'None';
@@ -238,6 +247,7 @@ function ItemRow({ item, answer, editable, onSave }: { item: TemplateItem; answe
   const [comment, setComment] = useState(answer?.comment ?? '');
   const limits = limitsText(item);
   const help = text(item.help);
+  const photos = inspection.photos.filter((p) => p.itemId === item.id);
 
   let control: React.ReactNode;
   switch (item.type) {
@@ -298,9 +308,15 @@ function ItemRow({ item, answer, editable, onSave }: { item: TemplateItem; answe
         </div>
       );
       break;
-    default:
-      control = <p className="caption">{t('inspect.comingNext')}</p>;
+    case 'Photo':
+      control = <PhotoStrip prominent inspection={inspection} photos={photos} itemId={item.id} editable={editable} onChange={onChange} />;
+      break;
+    case 'Signature':
+      control = <SignatureBlock inspection={inspection} itemId={item.id} editable={editable} onChange={onChange} />;
+      break;
   }
+  const needsPhoto = outcome === 'Fail' && item.photoOnFail && photos.length === 0;
+  const showPhotos = item.type !== 'Photo' && (photos.length > 0 || outcome === 'Fail');
 
   return (
     <li className={`run-item${outcome === 'Fail' ? ' run-item--fail' : outcome === 'Pass' ? ' run-item--pass' : ''}`}>
@@ -332,7 +348,9 @@ function ItemRow({ item, answer, editable, onSave }: { item: TemplateItem; answe
         </p>
       ) : null}
       {control}
-      {item.type === 'Text' ? null : commentOpen || answer?.comment ? (
+      {needsPhoto && editable ? <p className="run-item__need">{t('inspect.photoRequired')}</p> : null}
+      {showPhotos ? <PhotoStrip prominent={needsPhoto} inspection={inspection} photos={photos} itemId={item.id} editable={editable} onChange={onChange} /> : null}
+      {item.type === 'Text' || item.type === 'Photo' || item.type === 'Signature' ? null : commentOpen || answer?.comment ? (
         <Textarea
           aria-label={t('inspect.comment')}
           placeholder={t('inspect.comment')}

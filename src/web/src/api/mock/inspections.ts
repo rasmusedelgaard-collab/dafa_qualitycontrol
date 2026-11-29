@@ -41,7 +41,7 @@ export interface MockInspection {
   version: Id;
   answers: (Answer & { answeredById: Id })[];
   defects: Defect[];
-  photos: (Photo & { dataUrl?: string })[];
+  photos: (Photo & { dataUrl?: string; annotatedDataUrl?: string })[];
   signatures: (Signature & { dataUrl?: string })[];
 }
 
@@ -102,7 +102,7 @@ export function missing(i: MockInspection): string[] {
 }
 
 const label = (r: InspectionResult) => (r === 'ConditionalPass' ? 'Conditional pass' : r);
-const isEditable = (i: MockInspection, u: MockUser) =>
+export const isEditable = (i: MockInspection, u: MockUser) =>
   (i.status === 'InProgress' || i.status === 'Returned' || i.status === 'Draft') && canSeeSite(u, i.siteId) && (i.inspectorId === u.id || u.roles.includes('QcManager') || u.roles.includes('Admin'));
 const isApprover = (i: MockInspection, u: MockUser) => i.status === 'Submitted' && canSeeSite(u, i.siteId) && (u.roles.includes('QcManager') || u.roles.includes('Admin'));
 
@@ -121,7 +121,7 @@ export function toDto(db: MockDb, i: MockInspection, u: MockUser): Inspection {
     inspectorName: name(i.inspectorId),
     approvedByName: approvedById ? name(approvedById) : null,
     answers: answers.map(({ answeredById: _a, ...a }) => (void _a, a)),
-    photos: photos.map(({ dataUrl: _d, ...p }) => (void _d, p)),
+    photos: photos.map(({ dataUrl: _d, annotatedDataUrl: _a, ...p }) => (void _d, void _a, p)),
     signatures: signatures.map(({ dataUrl: _d, ...s }) => (void _d, s)),
     counts: counts(i),
     missing: missing(i),

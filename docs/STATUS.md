@@ -19,7 +19,7 @@ Working branch: `claude/project-thread-k3i8kx`. Pull request into `main` is merg
 - [x] T06 Template editor UI (Manage): sections, items, answer types, translations, sampling, publish.
 - [x] T07 Inspections API: create from order, template matching, answers, result computation, submit, approve/return, numbering, access filter.
 - [x] T08 Inspect UI (mobile-first): my inspections, start (search + barcode/QR scan), checklist step-through, auto-save, submit.
-- [ ] T09 Photos: upload via `IFileStore` (Local + AzureBlob), camera capture, annotation editor, flattened copy, timestamps.
+- [x] T09 Photos: upload via `IFileStore` (Local + AzureBlob), camera capture, annotation editor, flattened copy, timestamps.
 - [ ] T10 Defects: log defects with severity, disposition, photos and cost (hours × rate, materials) in Inspect; defect list in Manage.
 - [ ] T11 Approvals UI for QC managers + inspection register (filters, CSV export) + inspection detail.
 - [ ] T12 PDF report in EN/DA/PL/IT (MigraDoc) incl. annotated photos; generate on approval; download.
@@ -39,6 +39,7 @@ Working branch: `claude/project-thread-k3i8kx`. Pull request into `main` is merg
 - [ ] T22 Final review pass: accessibility, phone layouts at 360px, translations complete, security review.
 
 ## Log
+- 2026-11-29: T09 done. Photos on items and on the inspection (camera or file, shrunk to 1600 px, device and server time), viewer, drawing on photos (circle, arrow, pen; red/yellow; undo) stored as JSON plus flattened image, signature pad with name. Photo/Signature items and photo-on-fail are satisfied by these. API endpoints with access checks and tests; demo mode keeps files in memory.
 - 2026-11-29: T08 done. Inspect screens: new inspection (type, order search or camera scan via BarcodeDetector/ZXing, entry by hand, checklist match, lot size), run screen (answers save per item, progress, limits, severity on fail, AQL counts and computed result, missing list, submit, approve with override/return for QC managers, delete), My open / All list. All screens in EN/DA/PL/IT. Photo and signature capture follow in T09.
 - 2026-11-29: T07 done. Inspections API and demo mode: start from order or by hand, answers with per-type judging, AQL counts and result, missing list, submit/approve (override with comment)/return, version concurrency, QC-YYYY-NNNNN numbers. Critical AQL is zero-acceptance on the main sample.
 - 2026-11-29: T06 done. Checklists list and editor (Manage): general, inspection/product types, sampling with live ISO preview, sections and items (8 answer types, limits, choices, help, photo on fail, severity), translations per text, publish/new version/copy/retire/delete draft. Read-only view for published versions.

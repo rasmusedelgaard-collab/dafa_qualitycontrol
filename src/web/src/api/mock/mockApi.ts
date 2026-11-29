@@ -8,6 +8,7 @@ import { referenceApi } from './reference';
 import { ordersApi } from './orders';
 import { templatesApi } from './templates';
 import { inspectionsApi } from './inspections';
+import { mediaApi } from './media';
 
 export interface MockOptions {
   latencyMs?: number;
@@ -132,6 +133,14 @@ export function createMockApi(options: MockOptions = {}): Api & { ctx: MockConte
     ...wrap(ordersApi(ctx)),
     ...wrap(templatesApi(ctx)),
     ...wrap(inspectionsApi(ctx)),
+    ...wrap(mediaApi(ctx)),
+    // Synchronous: the data URL itself is the address (empty when the photo is unknown or hidden).
+    photoUrl: (id, photoId, annotated) => {
+      const i = db.inspections.find((x) => x.id === id);
+      const p = i?.photos.find((x) => x.id === photoId);
+      return (annotated && p?.annotatedDataUrl) || p?.dataUrl || '';
+    },
+    signatureUrl: (id, signatureId) => db.inspections.find((x) => x.id === id)?.signatures.find((x) => x.id === signatureId)?.dataUrl ?? '',
     getDevConfig: () => delay(() => ({ authMode: 'Dev' as const, accessCodeRequired: !!options.accessCode, httpsRequired: false })),
     getDevUsers: (accessCode) =>
       delay(() => {

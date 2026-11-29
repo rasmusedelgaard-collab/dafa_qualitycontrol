@@ -575,3 +575,20 @@ export interface AnswerInput {
   choices?: string[] | null;
   comment?: string | null;
 }
+
+// ----- Photos and signatures (T09) -----
+
+export interface PhotoUploadInput {
+  itemId?: string | null;
+  defectId?: Id | null;
+  caption?: string | null;
+  /** ISO time on the device when the photo was taken. */
+  deviceTakenAt?: string | null;
+}
+
+export interface SignatureInput {
+  itemId?: string | null;
+  name?: string | null;
+  /** `data:image/png;base64,...` */
+  imageDataUrl: string;
+}

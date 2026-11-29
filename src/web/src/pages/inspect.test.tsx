@@ -1,4 +1,4 @@
-import { screen, waitFor } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import { renderApp } from '../test/renderApp';
@@ -35,5 +35,27 @@ describe('inspect', () => {
     await user.click(await screen.findByRole('button', { name: /Li Wei/ }));
     expect(await screen.findByText('No inspections yet.')).toBeInTheDocument();
     expect(screen.getAllByRole('link', { name: 'New inspection' }).length).toBeGreaterThan(1);
+  });
+
+  it('adds a photo to a photo item and opens the signature pad', async () => {
+    renderApp('/inspect/new');
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: /Li Wei/ }));
+    await user.click(await screen.findByRole('radio', { name: 'Final inspection' }));
+    const orders = await screen.findByRole('list', { name: 'Order' });
+    await user.click(orders.querySelector('button')!);
+    await user.click(await screen.findByRole('button', { name: 'Start inspection' }));
+    await screen.findByText(/Inspect \d+ of/);
+
+    const before = screen.getByText(/of \d+ answered/).textContent;
+    const file = new File([new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0, 0])], 'goods.jpg', { type: 'image/jpeg' });
+    await user.upload(screen.getByTestId('photo-input-photo'), file);
+    expect(await screen.findByRole('button', { name: /^Photo / })).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByText(/of \d+ answered/).textContent).not.toBe(before));
+
+    await user.click(screen.getByRole('button', { name: 'Sign' }));
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByRole('button', { name: 'Save' })).toBeDisabled();
+    expect(within(dialog).getByLabelText('Name')).toHaveValue('Li Wei');
   });
 });

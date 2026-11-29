@@ -17,7 +17,7 @@ Working branch: `claude/project-thread-k3i8kx`. Pull request into `main` is merg
 - [x] T04 Order source: `IOrderSource` Demo + Sql (per-site connection + query), sync job, orders API, order search/scan lookup.
 - [x] T05 Checklist templates: model, versioning (draft/publish/retire), sampling incl. ISO 2859-1 AQL tables with unit tests, admin API.
 - [x] T06 Template editor UI (Manage): sections, items, answer types, translations, sampling, publish.
-- [ ] T07 Inspections API: create from order, template matching, answers, result computation, submit, approve/return, numbering, access filter.
+- [x] T07 Inspections API: create from order, template matching, answers, result computation, submit, approve/return, numbering, access filter.
 - [x] T08 Inspect UI (mobile-first): my inspections, start (search + barcode/QR scan), checklist step-through, auto-save, submit.
 - [ ] T09 Photos: upload via `IFileStore` (Local + AzureBlob), camera capture, annotation editor, flattened copy, timestamps.
 - [ ] T10 Defects: log defects with severity, disposition, photos and cost (hours × rate, materials) in Inspect; defect list in Manage.

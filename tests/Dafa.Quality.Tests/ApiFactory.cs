@@ -2,7 +2,6 @@ using System.Net.Http.Json;
 using Dafa.Quality.Core.Dtos;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
-using Microsoft.Extensions.Configuration;
 
 namespace Dafa.Quality.Tests;
 
@@ -15,20 +14,21 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
     {
         Directory.CreateDirectory(_dir);
         builder.UseEnvironment("Development");
-        builder.UseContentRoot(_dir);
-        builder.ConfigureAppConfiguration((_, config) =>
+        // UseSetting, not ConfigureAppConfiguration: Program.cs reads Auth:Mode before Build(), and
+        // only host settings reach it that early. They are per factory, so tests can run in parallel.
+        var settings = new Dictionary<string, string>
         {
-            config.AddInMemoryCollection(new Dictionary<string, string?>
-            {
-                ["Auth:Mode"] = "Dev",
-                ["Seed:DemoData"] = "true",
-                ["Database:Provider"] = "Sqlite",
-                ["ConnectionStrings:Default"] = "Data Source=" + Path.Combine(_dir, "test.db"),
-                ["Files:LocalPath"] = Path.Combine(_dir, "files"),
-                ["DataProtection:KeysPath"] = Path.Combine(_dir, "keys"),
-                ["Jobs:Enabled"] = "false"
-            });
-        });
+            ["Auth:Mode"] = "Dev",
+            ["Seed:DemoData"] = "true",
+            ["Database:Provider"] = "Sqlite",
+            ["ConnectionStrings:Default"] = "Data Source=" + Path.Combine(_dir, "test.db"),
+            ["Files:Provider"] = "Local",
+            ["Files:LocalPath"] = Path.Combine(_dir, "files"),
+            ["Email:Provider"] = "Outbox",
+            ["DataProtection:KeysPath"] = Path.Combine(_dir, "keys"),
+            ["Jobs:Enabled"] = "false"
+        };
+        foreach (var (key, value) in settings) builder.UseSetting(key, value);
     }
 
     /// <summary>A client signed in as the demo user with the given name.</summary>

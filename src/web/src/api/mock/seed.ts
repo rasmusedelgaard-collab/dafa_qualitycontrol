@@ -1,6 +1,7 @@
 // Demo data for the in-browser mock. Same people and sites as the .NET seeder (fictional names).
 import type { Site } from '../types';
 import { initials, type MockDb, type MockUser } from './db';
+import { demoOrders } from './orders';
 import { seedDefectCatalogue, seedInspectionTypes, seedProductTypes, seedSuppliers } from './seedReference';
 
 export const SITE_IDS = {
@@ -60,7 +61,9 @@ export function seedDb(): MockDb {
       { currency: 'EUR', rateToDkk: 7.46 },
       { currency: 'PLN', rateToDkk: 1.74 },
     ],
+    orders: [],
   };
+  db.orders = demoOrders(db.sites);
   const mette = db.users[0]!;
   db.suppliers = seedSuppliers(mette.id, mette.name);
   return db;

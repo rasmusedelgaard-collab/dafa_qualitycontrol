@@ -116,6 +116,12 @@ export function createHttpApi(): Api {
     updateSite: (id, input) => put(`admin/reference/sites/${id}`, input),
     saveFxRates: (rates) => put('admin/reference/fx-rates', { rates }),
 
+    searchOrders: (query) => get(`orders${qs(query)}`),
+    lookupOrder: (code) => get(`orders/lookup${qs({ code })}`),
+    getOrder: (id) => get(`orders/${id}`),
+    getOrderSourceStatus: () => get('admin/orders/status'),
+    syncOrders: () => post('admin/orders/sync'),
+
     getNotifications: () => get('notifications'),
     markNotificationRead: (id) => post(`notifications/${id}/read`),
     markAllNotificationsRead: () => post('notifications/read'),

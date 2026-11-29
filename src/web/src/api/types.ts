@@ -256,3 +256,53 @@ export interface SiteInput {
   hourlyRate: number;
   isActive: boolean;
 }
+
+// ----- Orders (T04) -----
+
+export type OrderKindFilter = 'Production' | 'Purchase';
+
+/** A production or purchase order, read from the site's ERP data (never written back). */
+export interface Order {
+  id: Id;
+  siteId: Id;
+  siteCode: string;
+  kind: OrderKindFilter;
+  orderNo: string;
+  itemNo: string;
+  itemName: string;
+  productTypeCode: string | null;
+  quantity: number;
+  unit: string;
+  customerName: string | null;
+  supplierNumber: string | null;
+  supplierName: string | null;
+  /** yyyy-MM-dd */
+  plannedStart: string | null;
+  plannedEnd: string | null;
+  status: string | null;
+  syncedAt: string;
+}
+
+export interface OrderQuery {
+  q?: string;
+  siteId?: Id;
+  kind?: OrderKindFilter;
+  page?: number;
+  pageSize?: number;
+}
+
+export interface OrderSourceStatus {
+  siteId: Id;
+  siteCode: string;
+  siteName: string;
+  /** 'Demo', 'Sql' or 'Not configured'. */
+  source: string;
+  productionOrders: number;
+  purchaseOrders: number;
+  lastSyncedAt: string | null;
+}
+
+export interface OrderSyncResult {
+  summary: string;
+  sites: OrderSourceStatus[];
+}

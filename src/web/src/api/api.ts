@@ -8,6 +8,10 @@ import type {
   InspectionType,
   InspectionTypeInput,
   Lookups,
+  Order,
+  OrderQuery,
+  OrderSourceStatus,
+  OrderSyncResult,
   ProductType,
   ProductTypeInput,
   SiteInput,
@@ -71,6 +75,15 @@ export interface Api {
   saveDefectType(id: Id | null, input: DefectTypeInput): Promise<DefectType>;
   updateSite(id: Id, input: SiteInput): Promise<Site>;
   saveFxRates(rates: FxRate[]): Promise<FxRate[]>;
+
+  // Orders
+  searchOrders(query?: OrderQuery): Promise<Paged<Order>>;
+  /** Orders matching a scanned barcode or QR code (prefixes such as "PO:" are allowed). */
+  lookupOrder(code: string): Promise<Order[]>;
+  getOrder(id: Id): Promise<Order>;
+  /** Admin. */
+  getOrderSourceStatus(): Promise<OrderSourceStatus[]>;
+  syncOrders(): Promise<OrderSyncResult>;
 
   // Notifications
   getNotifications(): Promise<NotificationList>;

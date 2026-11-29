@@ -74,3 +74,27 @@ describe('mock API reference data', () => {
     expect(lookups.fxRates.find((r) => r.currency === 'EUR')?.rateToDkk).toBe(7.5);
   });
 });
+
+describe('mock API orders', () => {
+  it('shows orders of the user\'s own site and finds a scanned code', async () => {
+    const api = createMockApi();
+    await api.devLogin(USERS.inspectorDk);
+    const page = await api.searchOrders({ pageSize: 100 });
+    expect(page.items.length).toBeGreaterThan(0);
+    expect(page.items.every((o) => o.siteCode === 'DK')).toBe(true);
+    const order = page.items[0]!;
+    expect(await api.lookupOrder(`PO:${order.orderNo.toLowerCase()}`)).toHaveLength(1);
+    await api.devLogin(USERS.inspectorPl);
+    expect(await api.lookupOrder(order.orderNo)).toHaveLength(0);
+  });
+
+  it('lets only administrators sync', async () => {
+    const api = createMockApi();
+    await api.devLogin(USERS.inspectorDk);
+    await expect(api.syncOrders()).rejects.toMatchObject({ status: 403 });
+    await api.devLogin(USERS.admin);
+    const result = await api.syncOrders();
+    expect(result.sites).toHaveLength(4);
+    expect(result.summary).toContain('0 new');
+  });
+});

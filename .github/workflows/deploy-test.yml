@@ -207,6 +207,12 @@ jobs:
             $url = "$($url.TrimEnd('/'))/msdeploy.axd?site=$($env:WEBDEPLOY_SITE.Trim())"
           }
           Write-Host "::add-mask::$url"
+          # Shape check without printing the secret: monsterasp's Web Deploy endpoint is
+          # https://siteNNNNN.siteasp.net:8172/msdeploy.axd?site=siteNNNNN, not the runasp.net web address.
+          $u = [Uri]$url
+          $hostKind = if ($u.Host -like '*.siteasp.net') { 'siteasp.net (Web Deploy server)' } elseif ($u.Host -like '*.runasp.net') { 'runasp.net (the website address, wrong for Web Deploy)' } else { 'other host' }
+          Write-Host "Web Deploy endpoint: host is $hostKind, port $($u.Port), site name set: $(-not [string]::IsNullOrWhiteSpace($env:WEBDEPLOY_SITE))"
+          if ($u.Host -like '*.runasp.net') { Write-Host "::warning::MONSTERASP_WEBDEPLOY_URL points at the website. Use the Web Deploy server from the monsterasp panel (siteNNNNN.siteasp.net:8172)." }
 
           $untrusted = if ($env:ALLOW_UNTRUSTED_CERT -eq 'false') { '' } else { '-allowUntrusted' }
 

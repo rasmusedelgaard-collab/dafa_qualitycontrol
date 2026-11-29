@@ -1,4 +1,7 @@
+using Dafa.Quality.Core.Abstractions;
 using Dafa.Quality.Core.Domain;
+using Dafa.Quality.Core.Orders;
+using Dafa.Quality.Infrastructure.Providers;
 using Microsoft.EntityFrameworkCore;
 
 namespace Dafa.Quality.Infrastructure.Seed;
@@ -20,11 +23,23 @@ public sealed partial class DatabaseInitializer
     partial void SeedDomainDemoPartial(List<Func<CancellationToken, Task>> steps)
     {
         steps.Add(SeedSuppliersAsync);
-        AddDemoSteps(steps);
+        steps.Add(SeedDemoOrdersAsync);
     }
 
-    /// <summary>Demo data of later tasks (orders, templates, inspections).</summary>
-    partial void AddDemoSteps(List<Func<CancellationToken, Task>> steps);
+    /// <summary>
+    /// Demo orders right away, so the app is usable before the first sync job runs (and in tests,
+    /// where jobs are off). Only with the Demo order source.
+    /// </summary>
+    private async Task SeedDemoOrdersAsync(CancellationToken cancellationToken)
+    {
+        var provider = (_configuration["Orders:Provider"] ?? "Demo").Trim();
+        if (!string.Equals(provider, "Demo", StringComparison.OrdinalIgnoreCase) || await _db.Orders.AnyAsync(cancellationToken))
+        {
+            return;
+        }
+        var clock = new SystemClock();
+        await new OrderSyncService(_db, new DemoOrderSource(clock), clock).SyncAsync(cancellationToken);
+    }
 
     private async Task SeedInspectionTypesAsync(CancellationToken cancellationToken)
     {

@@ -234,6 +234,8 @@ public sealed class Inspection
     public string? OverrideComment { get; set; }
     public string? Comment { get; set; }
     public string? ReturnComment { get; set; }
+    /// <summary>How often a QC manager returned the inspection (first-pass yield counts only 0).</summary>
+    public int ReturnCount { get; set; }
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
     public DateTime? SubmittedAt { get; set; }
     public DateTime? ApprovedAt { get; set; }

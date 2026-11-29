@@ -1,0 +1,245 @@
+using System.Net;
+using System.Net.Http.Json;
+using Dafa.Quality.Core.Dashboards;
+using Dafa.Quality.Core.Domain;
+using Dafa.Quality.Core.Dtos;
+
+namespace Dafa.Quality.Tests;
+
+/// <summary>Reference cases of the KPI maths; src/web/src/lib/kpi.test.ts checks the same cases.</summary>
+public sealed class DashboardMathTests
+{
+    private static readonly DateTime T0 = new(2026, 11, 2, 8, 0, 0, DateTimeKind.Utc);
+
+    private static KpiInput Row(InspectionResult result, bool returned, double submitted, double completed, bool byPerson, decimal units, decimal defects) =>
+        new(result, returned, T0, T0.AddHours(submitted), T0.AddHours(completed), byPerson, units, defects);
+
+    [Fact]
+    public void No_data_gives_nulls_not_zero_percent()
+    {
+        var k = DashboardMath.Compute(Array.Empty<KpiInput>());
+        Assert.Equal(0, k.Completed);
+        Assert.Null(k.PassRate);
+        Assert.Null(k.FirstPassYield);
+        Assert.Null(k.DefectsPer100);
+        Assert.Null(k.AvgLeadTimeHours);
+        Assert.Null(k.AvgApprovalWaitHours);
+    }
+
+    [Fact]
+    public void Reference_case()
+    {
+        var k = DashboardMath.Compute(new[]
+        {
+            Row(InspectionResult.Pass, false, 2, 4, true, 50, 0),
+            Row(InspectionResult.ConditionalPass, true, 10, 12, true, 50, 2),
+            Row(InspectionResult.Fail, false, 1, 7, true, 50, 1),
+            Row(InspectionResult.Pass, false, 3, 3, false, 5, 0)
+        });
+        Assert.Equal(4, k.Completed);
+        Assert.Equal(3, k.Passed);
+        Assert.Equal(2, k.FirstPass);
+        Assert.Equal(75.0, k.PassRate);
+        Assert.Equal(50.0, k.FirstPassYield);
+        Assert.Equal(155m, k.UnitsInspected);
+        Assert.Equal(3m, k.DefectQuantity);
+        Assert.Equal(1.94, k.DefectsPer100);
+        Assert.Equal(6.5, k.AvgLeadTimeHours);
+        Assert.Equal(3.3, k.AvgApprovalWaitHours);
+    }
+
+    [Fact]
+    public void Inspections_without_units_are_left_out_of_defects_per_100_and_rates_round_to_one_decimal()
+    {
+        var k = DashboardMath.Compute(new[]
+        {
+            Row(InspectionResult.Pass, true, 1, 2, true, 0, 3),
+            Row(InspectionResult.Fail, false, 1, 2, true, 0, 0),
+            Row(InspectionResult.Pass, false, 1, 2, true, 0, 0)
+        });
+        Assert.Equal(66.7, k.PassRate);
+        Assert.Equal(33.3, k.FirstPassYield);
+        Assert.Equal(0m, k.UnitsInspected);
+        Assert.Equal(0m, k.DefectQuantity);
+        Assert.Null(k.DefectsPer100);
+    }
+}
+
+public sealed class DashboardTests : IClassFixture<ApiFactory>
+{
+    private static readonly Guid IncomingType = new("1b000000-0000-4000-8000-000000000001");
+    private static readonly Guid InLineType = new("1b000000-0000-4000-8000-000000000002");
+    private static readonly Guid SitePl = new("5a000000-0000-4000-8000-000000000002");
+    private readonly ApiFactory _factory;
+
+    public DashboardTests(ApiFactory factory)
+    {
+        _factory = factory;
+    }
+
+    private static async Task<InspectionDto> ReadAsync(HttpResponseMessage response)
+    {
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        return (await response.Content.ReadFromJsonAsync<InspectionDto>())!;
+    }
+
+    private static async Task<InspectionDto> StartAsync(HttpClient client, Guid typeId, string kind, decimal lot)
+    {
+        var order = (await client.GetFromJsonAsync<Paged<OrderDto>>($"/api/orders?kind={kind}&pageSize=1"))!.Items.Single();
+        var template = (await client.GetFromJsonAsync<List<TemplateSummaryDto>>($"/api/templates/match?inspectionTypeId={typeId}"))!.First();
+        return await ReadAsync(await client.PostAsJsonAsync("/api/inspections", new CreateInspectionInput { InspectionTypeId = typeId, TemplateId = template.Id, OrderId = order.Id, LotSize = lot }));
+    }
+
+    private static async Task<InspectionDto> AnswerAsync(HttpClient client, InspectionDto i, string itemId, AnswerInput input) =>
+        await ReadAsync(await client.PutAsJsonAsync($"/api/inspections/{i.Id}/answers/{itemId}", input));
+
+    /// <summary>An incoming inspection (lot 500: AQL sample 50) with every item passed.</summary>
+    private static async Task<InspectionDto> IncomingAsync(HttpClient client)
+    {
+        var i = await StartAsync(client, IncomingType, "Purchase", 500);
+        Assert.Equal(50, i.SampleSize);
+        i = await AnswerAsync(client, i, "coa", new AnswerInput { Outcome = "Pass" });
+        i = await AnswerAsync(client, i, "label", new AnswerInput { Outcome = "Pass" });
+        i = await AnswerAsync(client, i, "packaging", new AnswerInput { Outcome = "Pass" });
+        return await AnswerAsync(client, i, "hardness", new AnswerInput { NumberValue = 70 });
+    }
+
+    private static async Task<InspectionDto> DefectAsync(HttpClient client, InspectionDto i, Guid typeId, string severity, decimal quantity) =>
+        await ReadAsync(await client.PostAsJsonAsync($"/api/inspections/{i.Id}/defects", new DefectInput { DefectTypeId = typeId, Severity = severity, Quantity = quantity, Disposition = "Hold" }));
+
+    private static async Task<InspectionDto> SubmitAsync(HttpClient client, InspectionDto i) =>
+        await ReadAsync(await client.PostAsJsonAsync($"/api/inspections/{i.Id}/submit", new VersionInput { Version = i.Version }));
+
+    private static async Task<InspectionDto> ApproveAsync(HttpClient client, InspectionDto i) =>
+        await ReadAsync(await client.PostAsJsonAsync($"/api/inspections/{i.Id}/approve", new ApproveInput { Version = i.Version }));
+
+    private static string Today => DateTime.UtcNow.ToString("yyyy-MM-dd");
+
+    private static string WeekAgo => DateTime.UtcNow.AddDays(-6).ToString("yyyy-MM-dd");
+
+    [Fact]
+    public async Task Kpis_are_computed_from_completed_inspections_and_limited_to_the_users_sites()
+    {
+        var mette = await _factory.SignInAsync("Mette Holm");
+        var lookups = (await mette.GetFromJsonAsync<LookupsDto>("/api/lookups"))!;
+        var defectTypes = lookups.DefectCategories.SelectMany(c => c.Types).Where(t => t.IsActive).ToList();
+        var typeX = defectTypes[0];
+        var typeY = defectTypes[1];
+
+        // A: pass, first time.
+        await ApproveAsync(mette, await SubmitAsync(mette, await IncomingAsync(mette)));
+        // B: two major defects (within Ac 3): conditional pass, returned once.
+        var b = await DefectAsync(mette, await IncomingAsync(mette), typeX.Id, "Major", 2);
+        Assert.Equal("ConditionalPass", b.ComputedResult);
+        b = await SubmitAsync(mette, b);
+        b = await ReadAsync(await mette.PostAsJsonAsync($"/api/inspections/{b.Id}/return", new ReturnInput { Version = b.Version, Comment = "Photo missing." }));
+        await ApproveAsync(mette, await SubmitAsync(mette, b));
+        // C: one critical defect: fail.
+        var c = await DefectAsync(mette, await IncomingAsync(mette), typeY.Id, "Critical", 1);
+        Assert.Equal("Fail", c.ComputedResult);
+        await ApproveAsync(mette, await SubmitAsync(mette, c));
+        // D: in-line (fixed sample 5, no approval step): pass on submit.
+        var d = await StartAsync(mette, InLineType, "Production", 100);
+        Assert.Equal(5, d.SampleSize);
+        d = await AnswerAsync(mette, d, "setup", new AnswerInput { Outcome = "Pass" });
+        d = await AnswerAsync(mette, d, "temp", new AnswerInput { NumberValue = 200 });
+        Assert.Equal("Approved", (await SubmitAsync(mette, d)).Status);
+        // E: still open.
+        await IncomingAsync(mette);
+        // F: Poland, pass.
+        var anna = await _factory.SignInAsync("Anna Kowalska");
+        await ApproveAsync(anna, await SubmitAsync(anna, await IncomingAsync(anna)));
+
+        var url = $"/api/dashboards/quality?from={WeekAgo}&to={Today}";
+        var dk = (await mette.GetFromJsonAsync<QualityDashboardDto>(url))!;
+        Assert.Equal(4, dk.Current.Completed);
+        Assert.Equal(75.0, dk.Current.PassRate);
+        Assert.Equal(50.0, dk.Current.FirstPassYield);
+        Assert.Equal(155m, dk.Current.UnitsInspected);
+        Assert.Equal(3m, dk.Current.DefectQuantity);
+        Assert.Equal(1.94, dk.Current.DefectsPer100);
+        Assert.NotNull(dk.Current.AvgLeadTimeHours);
+        Assert.NotNull(dk.Current.AvgApprovalWaitHours);
+        Assert.Equal(0, dk.Previous.Completed);
+        Assert.Null(dk.Previous.PassRate);
+        Assert.Equal(DateOnly.FromDateTime(DateTime.UtcNow.AddDays(-7)), dk.PreviousTo);
+        Assert.Equal(DateOnly.FromDateTime(DateTime.UtcNow.AddDays(-13)), dk.PreviousFrom);
+        Assert.Equal(1, dk.Open.InProgress);
+        Assert.Equal(1, dk.Open.Total);
+        Assert.Equal(2, dk.Results.Pass);
+        Assert.Equal(1, dk.Results.ConditionalPass);
+        Assert.Equal(1, dk.Results.Fail);
+        Assert.Equal(1m, dk.Severity.Single(s => s.Severity == "Critical").Quantity);
+        Assert.Equal(2m, dk.Severity.Single(s => s.Severity == "Major").Quantity);
+        Assert.Equal(0, dk.Severity.Single(s => s.Severity == "Minor").Count);
+        Assert.Collection(dk.Pareto,
+            r =>
+            {
+                Assert.Equal(typeX.Id, r.DefectTypeId);
+                Assert.Equal(2m, r.Quantity);
+                Assert.Equal(66.7, r.CumulativePercent);
+            },
+            r =>
+            {
+                Assert.Equal(typeY.Id, r.DefectTypeId);
+                Assert.Equal(100.0, r.CumulativePercent);
+            });
+        Assert.Equal(4, dk.Trend.Single(p => p.Month == DateTime.UtcNow.ToString("yyyy-MM")).Kpis.Completed);
+        var site = Assert.Single(dk.Sites);
+        Assert.Equal("DK", site.SiteCode);
+        Assert.Equal(4, site.Kpis.Completed);
+        var me = Assert.Single(dk.Inspectors);
+        Assert.Equal("Mette Holm", me.Name);
+        Assert.Equal(4, me.Completed);
+        Assert.Equal(1, me.InProgress);
+
+        // The admin sees both sites; the type filter narrows to in-line.
+        var sara = await _factory.SignInAsync("Sara Dahl");
+        var all = (await sara.GetFromJsonAsync<QualityDashboardDto>(url))!;
+        Assert.Equal(5, all.Current.Completed);
+        Assert.Equal(4, all.Sites.Single(s => s.SiteCode == "DK").Kpis.Completed);
+        Assert.Equal(1, all.Sites.Single(s => s.SiteCode == "PL").Kpis.Completed);
+        Assert.Equal(0, all.Sites.Single(s => s.SiteCode == "IT").Kpis.Completed);
+        Assert.Null(all.Sites.Single(s => s.SiteCode == "IT").Kpis.PassRate);
+        var inLine = (await sara.GetFromJsonAsync<QualityDashboardDto>($"{url}&inspectionTypeId={InLineType}"))!;
+        Assert.Equal(1, inLine.Current.Completed);
+        Assert.Null(inLine.Current.AvgApprovalWaitHours);
+        var pl = (await sara.GetFromJsonAsync<QualityDashboardDto>($"{url}&siteId={SitePl}"))!;
+        Assert.Equal(1, pl.Current.Completed);
+        Assert.Equal("PL", Assert.Single(pl.Sites).SiteCode);
+
+        // A QC manager cannot ask for another site.
+        Assert.Equal(HttpStatusCode.Forbidden, (await mette.GetAsync($"{url}&siteId={SitePl}")).StatusCode);
+    }
+
+    [Fact]
+    public async Task Only_qc_managers_and_management_see_dashboards()
+    {
+        var jonas = await _factory.SignInAsync("Jonas Berg");
+        Assert.Equal(HttpStatusCode.Forbidden, (await jonas.GetAsync("/api/dashboards/quality")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await jonas.GetAsync("/api/dashboards/quality/export")).StatusCode);
+        var henrik = await _factory.SignInAsync("Henrik Vang");
+        var d = (await henrik.GetFromJsonAsync<QualityDashboardDto>("/api/dashboards/quality"))!;
+        Assert.Equal(4, d.Sites.Count);
+        Assert.Equal(89, d.To.DayNumber - d.From.DayNumber);
+        Assert.Equal(HttpStatusCode.BadRequest, (await henrik.GetAsync("/api/dashboards/quality?from=2026-05-01&to=2026-04-01")).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await henrik.GetAsync("/api/dashboards/quality?from=2023-01-01&to=2026-04-01")).StatusCode);
+    }
+
+    [Fact]
+    public async Task Export_is_csv_with_the_registers_conventions()
+    {
+        var mette = await _factory.SignInAsync("Mette Holm");
+        var response = await mette.GetAsync("/api/dashboards/quality/export");
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal("text/csv", response.Content.Headers.ContentType?.MediaType);
+        var bytes = await response.Content.ReadAsByteArrayAsync();
+        Assert.Equal(new byte[] { 0xEF, 0xBB, 0xBF }, bytes.Take(3).ToArray());
+        var lines = System.Text.Encoding.UTF8.GetString(bytes, 3, bytes.Length - 3).Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(l => l.TrimEnd('\r')).ToList();
+        Assert.Equal("Table;Month or site;Inspections completed;Pass rate (%);First-pass yield (%);Defects per 100 units;Units inspected;Defect quantity;Avg lead time (h);Avg approval wait (h);Open now", lines[0]);
+        Assert.Contains(lines, l => l.StartsWith("Month;"));
+        Assert.Contains(lines, l => l.StartsWith("Site;DK;"));
+        Assert.DoesNotContain(lines, l => l.StartsWith("Site;PL;"));
+        Assert.Contains(lines, l => l.StartsWith("Total;"));
+    }
+}

@@ -480,6 +480,7 @@ public sealed class InspectionService
         v.ThrowIfInvalid();
         inspection.Status = InspectionStatus.Returned;
         inspection.ReturnComment = input.Comment.Trim();
+        inspection.ReturnCount++;
         inspection.UpdatedAt = _clock.UtcNow;
         _audit.Record("Inspection", inspection.Id, "Returned", $"Inspection {inspection.Number} returned: {inspection.ReturnComment}");
         await _notifier.ReturnedAsync(inspection, profile, ct);

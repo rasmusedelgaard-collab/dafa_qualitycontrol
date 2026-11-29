@@ -173,7 +173,7 @@ jobs:
             Auth              = @{ Mode = 'Dev'; Dev = @{ AccessCode = $env:DEV_ACCESS_CODE.Trim() } }
             Database          = @{ Provider = 'SqlServer'; RecreateOnModelChange = $true }
             ConnectionStrings = @{ Default = $env:DB_CONNECTION_STRING }
-            Seed              = @{ DemoData = $true }
+            Seed              = @{ DemoData = $true; DemoHistory = $true }
           }
           # Links in notification e-mails point at the test site (repository variable MONSTERASP_SITE_URL).
           if (-not [string]::IsNullOrWhiteSpace($env:SITE_URL)) {
@@ -296,7 +296,7 @@ jobs:
             ''
             "- CI run: ``$($env:CI_RUN_ID)``"
             "- Commit: ``$($env:CI_SHA)``"
-            '- Mode: `Auth:Mode=Dev` with the shared access code, `Database:Provider=SqlServer`, `Seed:DemoData=true`'
+            '- Mode: `Auth:Mode=Dev` with the shared access code, `Database:Provider=SqlServer`, `Seed:DemoData=true`, `Seed:DemoHistory=true`'
             ''
             '**Test data only.** Dev sign-in is protected only by the shared access code - never upload real production data to this site.'
           ) | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8

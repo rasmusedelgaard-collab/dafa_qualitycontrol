@@ -1,4 +1,5 @@
 using Dafa.Quality.Core.Abstractions;
+using Dafa.Quality.Core.Dashboards;
 using Dafa.Quality.Core.Inspections;
 using Dafa.Quality.Core.Notifications;
 using Dafa.Quality.Core.Orders;
@@ -33,6 +34,7 @@ public static class ServiceCollectionExtensions
         services.AddScoped<InspectionMediaService>();
         services.AddScoped<DefectService>();
         services.AddScoped<InspectionReportService>();
+        services.AddScoped<DashboardService>();
         return services;
     }
 }

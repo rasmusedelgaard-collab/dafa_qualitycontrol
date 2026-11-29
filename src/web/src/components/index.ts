@@ -15,3 +15,6 @@ export type { Column } from './Table';
 export { ToastProvider, useToast } from './Toast';
 export { RouteErrorBoundary } from './RouteErrorBoundary';
 export { NumberInput, NumberValueInput } from './NumberInput';
+export { Scanner } from './Scanner';
+export { PhotoAnnotator } from './PhotoAnnotator';
+export { SignaturePad } from './SignaturePad';

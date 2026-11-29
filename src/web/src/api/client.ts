@@ -87,12 +87,16 @@ export async function download(path: string, fallbackName: string): Promise<File
   return { blob: await res.blob(), fileName: fileNameFrom(res, fallbackName) };
 }
 
-export function multipart<T>(path: string, file: Blob, fileName: string, extra?: Record<string, string>): Promise<T> {
+export function multipart<T>(path: string, file: Blob | null, fileName: string, extra?: Record<string, string>, method = 'POST'): Promise<T> {
   const form = new FormData();
-  form.append('file', file, fileName);
+  if (file) form.append('file', file, fileName);
   for (const [k, v] of Object.entries(extra ?? {})) form.append(k, v);
-  return json<T>(path, { method: 'POST', body: form });
+  return json<T>(path, { method, body: form });
 }
+
+/** Form fields without the empty ones. */
+const formFields = (fields: Record<string, string | null | undefined>): Record<string, string> =>
+  Object.fromEntries(Object.entries(fields).filter((e): e is [string, string] => typeof e[1] === 'string' && e[1] !== ''));
 
 const codeHeader = (code?: string): Record<string, string> => (code ? { 'X-Dev-Access-Code': code } : {});
 
@@ -143,6 +147,20 @@ export function createHttpApi(): Api {
     approveInspection: (id, input) => post(`inspections/${id}/approve`, input),
     returnInspection: (id, input) => post(`inspections/${id}/return`, input),
     deleteInspection: (id) => del(`inspections/${id}`),
+    exportInspections: (query) => download(`inspections/export${qs(query)}`, 'inspections.csv'),
+
+    addPhoto: (id, file, input) =>
+      multipart(`inspections/${id}/photos`, file, file.type === 'image/png' ? 'photo.png' : 'photo.jpg', formFields({ itemId: input.itemId, defectId: input.defectId, caption: input.caption, deviceTakenAt: input.deviceTakenAt })),
+    annotatePhoto: (id, photoId, file, annotationsJson) => multipart(`inspections/${id}/photos/${photoId}/annotation`, file, 'annotated.jpg', formFields({ annotationsJson }), 'PUT'),
+    deletePhoto: (id, photoId) => json(`inspections/${id}/photos/${photoId}`, { method: 'DELETE' }),
+    photoUrl: (id, photoId, annotated) => `${BASE}/inspections/${id}/photos/${photoId}${annotated ? '?annotated=true' : ''}`,
+    addSignature: (id, input) => post(`inspections/${id}/signatures`, input),
+    deleteSignature: (id, signatureId) => json(`inspections/${id}/signatures/${signatureId}`, { method: 'DELETE' }),
+    addDefect: (id, input) => post(`inspections/${id}/defects`, input),
+    updateDefect: (id, defectId, input) => put(`inspections/${id}/defects/${defectId}`, input),
+    deleteDefect: (id, defectId) => json(`inspections/${id}/defects/${defectId}`, { method: 'DELETE' }),
+    getDefects: (query) => get(`defects${qs(query)}`),
+    signatureUrl: (id, signatureId) => `${BASE}/inspections/${id}/signatures/${signatureId}`,
 
     getNotifications: () => get('notifications'),
     markNotificationRead: (id) => post(`notifications/${id}/read`),

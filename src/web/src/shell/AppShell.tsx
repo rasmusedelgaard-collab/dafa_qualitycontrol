@@ -2,7 +2,8 @@
 import { Suspense, useEffect, useRef, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
 import { apiMode } from '../api';
-import { permissions, primaryRole, useMe } from '../app/context';
+import { useQuery } from '@tanstack/react-query';
+import { permissions, primaryRole, qk, useApi, useMe } from '../app/context';
 import { Avatar, Icon, RouteErrorBoundary, Skeleton, type IconName } from '../components';
 import { useT, type MessageKey } from '../i18n';
 import { NotificationBell } from './NotificationBell';
@@ -20,14 +21,23 @@ export interface NavItem {
 /** Navigation for the signed-in user: the mobile-first Inspect area and the desktop Manage area. */
 export function useNavigation(): { inspect: NavItem[]; manage: NavItem[]; tabs: NavItem[] } {
   const me = useMe();
+  const api = useApi();
   const perms = permissions(me);
+  // Waiting approvals, shown as a badge; refreshed every minute and after each approval.
+  const waiting = useQuery({
+    queryKey: qk.inspections('approvals-count'),
+    queryFn: () => api.getInspections({ status: 'Submitted', pageSize: 1 }),
+    enabled: perms.canApprove,
+    refetchInterval: 60_000,
+  }).data?.total;
+  const approvals: NavItem = { to: '/approvals', label: 'nav.approvals', icon: 'check', badge: waiting || undefined };
   const inspect: NavItem[] = [
     { to: '/', label: 'nav.home', icon: 'home', end: true },
     ...(perms.canInspect ? [{ to: '/inspect/new', label: 'nav.newInspection' as const, icon: 'scan' as const }] : []),
     { to: '/inspections', label: 'nav.inspections', icon: 'clipboard' },
   ];
   const manage: NavItem[] = [
-    ...(perms.canApprove ? [{ to: '/approvals', label: 'nav.approvals' as const, icon: 'check' as const }] : []),
+    ...(perms.canApprove ? [approvals] : []),
     { to: '/defects', label: 'nav.defects', icon: 'flag' },
     { to: '/capa', label: 'nav.capa', icon: 'wrench' },
     ...(perms.canSeeDashboards ? [{ to: '/dashboards', label: 'nav.dashboards' as const, icon: 'chart' as const }] : []),
@@ -38,7 +48,7 @@ export function useNavigation(): { inspect: NavItem[]; manage: NavItem[]; tabs: 
     inspect[0]!,
     ...(perms.canInspect ? [{ to: '/inspect/new', label: 'nav.newInspection' as const, icon: 'scan' as const }] : []),
     { to: '/inspections', label: 'nav.inspections', icon: 'clipboard' },
-    ...(perms.canApprove ? [{ to: '/approvals', label: 'nav.approvals' as const, icon: 'check' as const }] : [{ to: '/defects', label: 'nav.defects' as const, icon: 'flag' as const }]),
+    ...(perms.canApprove ? [approvals] : [{ to: '/defects', label: 'nav.defects' as const, icon: 'flag' as const }]),
   ];
   return { inspect, manage, tabs };
 }

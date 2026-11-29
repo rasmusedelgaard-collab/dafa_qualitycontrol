@@ -1,0 +1,120 @@
+import { screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { describe, expect, it } from 'vitest';
+import { renderApp } from '../test/renderApp';
+
+describe('inspect', () => {
+  it('starts an in-line check from an order, answers it and submits', async () => {
+    const { api } = renderApp('/inspect/new');
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: /Li Wei/ }));
+    await user.click(await screen.findByRole('radio', { name: 'In-line' }));
+    const orders = await screen.findByRole('list', { name: 'Order' });
+    await user.click(orders.querySelector('button')!);
+    expect(await screen.findByText('In-line check (v1)')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Start inspection' }));
+
+    expect(await screen.findByText(/Inspect 5 of/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Submit' })).toBeDisabled();
+    await user.click(screen.getByRole('radio', { name: 'Pass' }));
+    await user.type(screen.getByLabelText('Vulcanisation temperature'), '215');
+    await user.tab();
+    expect(await screen.findByText('2 of 3 answered')).toBeInTheDocument();
+    expect(screen.getByText('Computed result: Fail')).toBeInTheDocument();
+
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Submit' })).toBeEnabled());
+    await user.click(screen.getByRole('button', { name: 'Submit' }));
+    expect(await screen.findByText('Approved')).toBeInTheDocument();
+    const list = await api.getInspections();
+    expect(list.items[0]).toMatchObject({ status: 'Approved', result: 'Fail' });
+  });
+
+  it('lists my open inspections', async () => {
+    renderApp('/inspections');
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: /Li Wei/ }));
+    expect(await screen.findByText('No inspections yet.')).toBeInTheDocument();
+    expect(screen.getAllByRole('link', { name: 'New inspection' }).length).toBeGreaterThan(1);
+  });
+
+  it('adds a photo to a photo item and opens the signature pad', async () => {
+    renderApp('/inspect/new');
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: /Li Wei/ }));
+    await user.click(await screen.findByRole('radio', { name: 'Final inspection' }));
+    const orders = await screen.findByRole('list', { name: 'Order' });
+    await user.click(orders.querySelector('button')!);
+    await user.click(await screen.findByRole('button', { name: 'Start inspection' }));
+    await screen.findByText(/Inspect \d+ of/);
+
+    const before = screen.getByText(/of \d+ answered/).textContent;
+    const file = new File([new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0, 0])], 'goods.jpg', { type: 'image/jpeg' });
+    await user.upload(screen.getByTestId('photo-input-photo'), file);
+    expect(await screen.findByRole('button', { name: /^Photo / })).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByText(/of \d+ answered/).textContent).not.toBe(before));
+
+    await user.click(screen.getByRole('button', { name: 'Sign' }));
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByRole('button', { name: 'Save' })).toBeDisabled();
+    expect(within(dialog).getByLabelText('Name')).toHaveValue('Li Wei');
+  });
+
+  it('logs a defect with cost on a failed item and lists it under Defects', async () => {
+    const { api, unmount } = renderApp('/inspect/new');
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: /Li Wei/ }));
+    await user.click(await screen.findByRole('radio', { name: 'In-line' }));
+    const orders = await screen.findByRole('list', { name: 'Order' });
+    await user.click(orders.querySelector('button')!);
+    await user.click(await screen.findByRole('button', { name: 'Start inspection' }));
+    await screen.findByText(/Inspect 5 of/);
+
+    await user.click(screen.getByRole('radio', { name: 'Fail' }));
+    await user.click((await screen.findAllByRole('button', { name: 'Log defect' }))[0]!);
+    const dialog = await screen.findByRole('dialog');
+    await user.type(within(dialog).getByLabelText('Description'), 'Wrong die set-up');
+    await user.selectOptions(within(dialog).getByLabelText('Disposition'), 'Rework');
+    await user.type(within(dialog).getByLabelText(/^Hours/), '1.5');
+    expect(within(dialog).getByText('CNY 240')).toBeInTheDocument();
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+
+    expect(await screen.findByText('Defect logged: Wrong die set-up (1)')).toBeInTheDocument();
+    expect(screen.getByText('Rework', { exact: false })).toBeInTheDocument();
+    const page = await api.getDefects();
+    expect(page.items[0]).toMatchObject({ description: 'Wrong die set-up', costTotal: 240, costDkk: 228, disposition: 'Rework', severity: 'Major' });
+
+    unmount();
+    renderApp('/defects', api);
+    expect(await screen.findByText(/1 defects · 1 pcs · DKK 228/)).toBeInTheDocument();
+  });
+
+  it('shows submitted inspections under Approvals with a badge, and exports the register', async () => {
+    const { api, unmount } = renderApp('/inspect/new');
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: /Li Wei/ }));
+    // Final inspection requires approval: answer everything through the API, then submit.
+    const types = (await api.getLookups()).inspectionTypes;
+    const finalType = types.find((x) => x.code === 'Final')!;
+    const order = (await api.searchOrders({ kind: 'Production', pageSize: 1 })).items[0]!;
+    const template = (await api.matchTemplates(finalType.id, order.productTypeCode))[0]!;
+    let i = await api.createInspection({ inspectionTypeId: finalType.id, templateId: template.id, orderId: order.id, lotSize: 100 });
+    for (const item of i.content.sections.flatMap((s) => s.items)) {
+      if (item.type === 'PassFail') i = await api.answer(i.id, item.id, { outcome: 'Pass' });
+      if (item.type === 'Measurement') i = await api.answer(i.id, item.id, { numberValue: item.nominal });
+      if (item.type === 'SingleChoice') i = await api.answer(i.id, item.id, { choices: [item.choices[0]!.id] });
+      if (item.type === 'Signature') i = await api.addSignature(i.id, { itemId: item.id, imageDataUrl: 'data:image/png;base64,iVBORw0KGgo=' });
+    }
+    expect(i.missing).toEqual([]);
+    await api.submitInspection(i.id, i.version);
+    unmount();
+
+    renderApp('/approvals', api);
+    expect((await screen.findAllByText(i.number)).length).toBeGreaterThan(0);
+    expect((await screen.findAllByText('1')).some((el) => el.className.includes('badge'))).toBe(true);
+
+    const csv = await api.exportInspections({ status: 'Submitted' });
+    const text = await csv.blob.text();
+    expect(text.split('\r\n')[0]).toContain('Number;Site;Inspection type');
+    expect(text).toContain(`${i.number};CN;`);
+  });
+});

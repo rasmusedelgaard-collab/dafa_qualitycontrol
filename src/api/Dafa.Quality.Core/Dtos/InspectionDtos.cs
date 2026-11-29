@@ -216,3 +216,89 @@ public sealed class ReturnInput
     public Guid Version { get; set; }
     public string Comment { get; set; } = "";
 }
+
+public sealed class PhotoUploadInput
+{
+    public string? ItemId { get; set; }
+    public Guid? DefectId { get; set; }
+    public string? Caption { get; set; }
+    public DateTime? DeviceTakenAt { get; set; }
+}
+
+public sealed class SignatureInput
+{
+    public string? ItemId { get; set; }
+    public string? Name { get; set; }
+    /// <summary>The drawn signature as <c>data:image/png;base64,...</c>.</summary>
+    public string? ImageDataUrl { get; set; }
+}
+
+// ----- Defects (T10) -----
+
+public sealed class DefectInput
+{
+    public Guid? DefectTypeId { get; set; }
+    public string? ItemId { get; set; }
+    public string? Description { get; set; }
+    /// <summary>Critical, Major or Minor; empty takes the defect type's or the item's severity.</summary>
+    public string? Severity { get; set; }
+    public decimal? Quantity { get; set; }
+    public string? Disposition { get; set; }
+    public decimal? Hours { get; set; }
+    public decimal? MaterialQuantity { get; set; }
+    public decimal? MaterialUnitPrice { get; set; }
+    public decimal? MaterialAmount { get; set; }
+    /// <summary>Empty takes the inspection's supplier.</summary>
+    public Guid? SupplierId { get; set; }
+}
+
+public sealed class DefectQuery
+{
+    public string? Q { get; set; }
+    public Guid? SiteId { get; set; }
+    public string? Severity { get; set; }
+    public string? Disposition { get; set; }
+    public Guid? DefectTypeId { get; set; }
+    public Guid? SupplierId { get; set; }
+    public DateOnly? From { get; set; }
+    public DateOnly? To { get; set; }
+    public int Page { get; set; } = 1;
+    public int PageSize { get; set; } = 50;
+}
+
+public sealed class DefectListItemDto
+{
+    public Guid Id { get; set; }
+    public Guid InspectionId { get; set; }
+    public string InspectionNumber { get; set; } = "";
+    public string InspectionStatus { get; set; } = "";
+    public Guid SiteId { get; set; }
+    public string SiteCode { get; set; } = "";
+    public string OrderNo { get; set; } = "";
+    public string ItemNo { get; set; } = "";
+    public string ItemName { get; set; } = "";
+    public Guid? DefectTypeId { get; set; }
+    public Guid? SupplierId { get; set; }
+    public string? SupplierName { get; set; }
+    public string Description { get; set; } = "";
+    public string Severity { get; set; } = "";
+    public decimal Quantity { get; set; }
+    public string Disposition { get; set; } = "";
+    public string Currency { get; set; } = "";
+    public decimal CostTotal { get; set; }
+    public decimal CostDkk { get; set; }
+    public int PhotoCount { get; set; }
+    public DateTime CreatedAt { get; set; }
+    public string CreatedByName { get; set; } = "";
+}
+
+public sealed class DefectPageDto
+{
+    public List<DefectListItemDto> Items { get; set; } = new();
+    public int Total { get; set; }
+    public int Page { get; set; }
+    public int PageSize { get; set; }
+    /// <summary>Totals over every matching defect, not only this page.</summary>
+    public decimal TotalQuantity { get; set; }
+    public decimal TotalCostDkk { get; set; }
+}

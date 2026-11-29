@@ -255,3 +255,456 @@
     padding: 10px;
   }
 }
+
+/* ----- Inspect (T08) ----- */
+.page--narrow {
+  max-width: 760px;
+  margin-inline: auto;
+  width: 100%;
+}
+.scanner__video {
+  width: 100%;
+  max-height: 60vh;
+  border-radius: 10px;
+  background: #000;
+  object-fit: cover;
+  display: block;
+  margin-bottom: 8px;
+}
+.order-finder {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  align-items: flex-start;
+}
+.order-finder__bar {
+  display: flex;
+  gap: 8px;
+  width: 100%;
+}
+.order-finder__bar .input {
+  flex: 1;
+  min-width: 0;
+}
+.pick-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  border: 1px solid var(--border-soft);
+  border-radius: 10px;
+  overflow: hidden;
+}
+.pick-list li + li {
+  border-top: 1px solid var(--hairline);
+}
+.pick-list__row {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 100%;
+  text-align: left;
+  padding: 10px 12px;
+  background: var(--surface);
+  border: 0;
+  cursor: pointer;
+  color: var(--text);
+  font: inherit;
+  min-height: 48px;
+}
+.pick-list__row:hover,
+.pick-list__row:focus-visible {
+  background: var(--row-hover);
+}
+.pick-list__meta {
+  font-size: 12px;
+  color: var(--text-2);
+}
+.facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 10px 16px;
+  margin: 0;
+}
+.facts dt {
+  font-size: 12px;
+  color: var(--label);
+}
+.facts dd {
+  margin: 2px 0 0;
+}
+.sticky-actions {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+  padding: 12px 0 calc(12px + env(safe-area-inset-bottom));
+  background: linear-gradient(to bottom, transparent, var(--page) 24%);
+}
+.sticky-actions__pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.run-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.run-summary__row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  align-items: baseline;
+  margin-bottom: 8px;
+}
+.progress {
+  height: 6px;
+  border-radius: 3px;
+  background: var(--track);
+  overflow: hidden;
+}
+.progress > span {
+  display: block;
+  height: 100%;
+  background: var(--primary);
+  transition: width 0.2s;
+}
+.run-banner--red {
+  background: var(--red-bg);
+  color: var(--red-fg);
+}
+.run-items {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.run-item {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 14px 0 14px 12px;
+  border-left: 3px solid transparent;
+  margin-left: -12px;
+}
+.run-item + .run-item {
+  border-top: 1px solid var(--hairline);
+}
+.run-item--fail {
+  border-left-color: var(--dot-red);
+}
+.run-item--pass {
+  border-left-color: var(--dot-green);
+}
+.run-item__head {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  align-items: flex-start;
+}
+.run-item__text {
+  font-weight: 600;
+}
+.run-item__req {
+  color: var(--red-fg);
+}
+.run-item .caption {
+  margin: 0;
+}
+.run-number {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 240px;
+}
+.run-checks {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.link-button {
+  align-self: flex-start;
+  background: none;
+  border: 0;
+  padding: 0;
+  color: var(--primary);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+.counts {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+.counts th,
+.counts td {
+  text-align: left;
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--hairline);
+}
+.counts thead th {
+  font-size: 12px;
+  color: var(--label);
+  font-weight: 500;
+}
+.counts__over th,
+.counts__over td {
+  color: var(--red-fg);
+  font-weight: 600;
+}
+.run-result {
+  margin: 10px 0 0;
+}
+.run-missing ul {
+  margin: 0;
+  padding-left: 18px;
+  color: var(--amber-fg);
+}
+@media (max-width: 720px) {
+  /* Above the fixed tab bar. */
+  .sticky-actions {
+    bottom: calc(62px + env(safe-area-inset-bottom));
+    padding-bottom: 8px;
+  }
+}
+
+/* ----- Photos and signatures (T09) ----- */
+.photo-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.photo-strip__thumb {
+  position: relative;
+  width: 72px;
+  height: 72px;
+  padding: 0;
+  border: 1px solid var(--border-soft);
+  border-radius: 8px;
+  overflow: hidden;
+  background: var(--track);
+  cursor: pointer;
+}
+.photo-strip__thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.photo-strip__badge {
+  position: absolute;
+  right: 3px;
+  bottom: 3px;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--surface);
+  color: var(--red-fg);
+}
+.photo-viewer__img {
+  display: block;
+  max-width: 100%;
+  max-height: 70vh;
+  margin: 0 auto;
+  border-radius: 8px;
+}
+.run-item__need {
+  margin: 0;
+  font-size: 13px;
+  color: var(--red-fg);
+}
+.annotator__tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin-bottom: 10px;
+}
+.annotator__canvas {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: 65vh;
+  object-fit: contain;
+  touch-action: none;
+  border-radius: 8px;
+  background: var(--track);
+  cursor: crosshair;
+}
+.signature-pad {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+  margin-bottom: 12px;
+}
+.signature-pad__canvas {
+  width: 100%;
+  aspect-ratio: 3 / 1;
+  border: 1px dashed var(--border);
+  border-radius: 8px;
+  background: #fff;
+  touch-action: none;
+  cursor: crosshair;
+}
+.signature-block {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  align-items: flex-start;
+}
+.signature-block__sig {
+  margin: 0;
+}
+.signature-block__sig img {
+  display: block;
+  width: 240px;
+  max-width: 100%;
+  border: 1px solid var(--border-soft);
+  border-radius: 8px;
+  background: #fff;
+}
+.signature-block__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+/* ----- Defects (T10) ----- */
+.defect-rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.defect-rows li + li {
+  border-top: 1px solid var(--hairline);
+}
+.defect-row {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: 100%;
+  padding: 10px 0;
+  border: 0;
+  background: none;
+  text-align: left;
+  font: inherit;
+  color: var(--text);
+  cursor: pointer;
+}
+.defect-row__main {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.defect-row__meta {
+  font-size: 13px;
+  color: var(--text-2);
+}
+.defect-total {
+  margin: 8px 0 0;
+}
+.defect-form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  border: 0;
+  padding: 0;
+  margin: 0 0 14px;
+  min-width: 0;
+}
+.defect-form .h3 {
+  margin: 6px 0 0;
+  font-size: 14px;
+  font-weight: 600;
+}
+.form-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+.form-row--3 {
+  grid-template-columns: repeat(3, 1fr);
+}
+@media (max-width: 560px) {
+  .form-row--3 {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+.defect-cost {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+.run-item__defect {
+  color: var(--red-fg);
+}
+td.num,
+th.num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ----- Register (T11) ----- */
+.toolbar__search {
+  flex: 1 1 220px;
+  min-width: 0;
+}
+.date-filter {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--text-2);
+}
+.date-filter .input {
+  width: auto;
+  height: 34px;
+  padding: 0 10px;
+}
+td.nowrap {
+  white-space: nowrap;
+}
+.show-phone {
+  display: none;
+}
+@media (max-width: 720px) {
+  .show-phone {
+    display: block;
+  }
+}
+.inspection-cards {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.inspection-cards li + li {
+  border-top: 1px solid var(--hairline);
+}
+.inspection-card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px 0;
+  color: var(--text);
+  text-decoration: none;
+}
+.inspection-card__top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.inspection-card .caption {
+  margin: 0;
+}
+td.cell-wide {
+  min-width: 220px;
+}

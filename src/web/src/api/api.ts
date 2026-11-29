@@ -2,8 +2,12 @@ import type {
   AuditEvent,
   DefectCategory,
   DefectCategoryInput,
+  DefectInput,
+  DefectPage,
+  DefectQuery,
   DefectType,
   DefectTypeInput,
+  FileDownload,
   FxRate,
   InspectionType,
   InspectionTypeInput,
@@ -37,7 +41,9 @@ import type {
   NotificationList,
   OutboxMessage,
   Paged,
+  PhotoUploadInput,
   ProblemDetails,
+  SignatureInput,
   Site,
 } from './types';
 
@@ -120,6 +126,25 @@ export interface Api {
   approveInspection(id: Id, input: { version: Id; result?: InspectionResult | null; comment?: string | null }): Promise<Inspection>;
   returnInspection(id: Id, input: { version: Id; comment: string }): Promise<Inspection>;
   deleteInspection(id: Id): Promise<void>;
+  /** The register as CSV (same filters as getInspections). */
+  exportInspections(query?: InspectionQuery): Promise<FileDownload>;
+
+  // Photos and signatures
+  addPhoto(id: Id, file: Blob, input: PhotoUploadInput): Promise<Inspection>;
+  /** Saves the drawing and the flattened image; `file` null removes the annotation. */
+  annotatePhoto(id: Id, photoId: Id, file: Blob | null, annotationsJson: string | null): Promise<Inspection>;
+  deletePhoto(id: Id, photoId: Id): Promise<Inspection>;
+  /** Address of the photo for an <img>; `annotated` gives the drawn-on version when there is one. */
+  photoUrl(id: Id, photoId: Id, annotated?: boolean): string;
+  addSignature(id: Id, input: SignatureInput): Promise<Inspection>;
+  deleteSignature(id: Id, signatureId: Id): Promise<Inspection>;
+  signatureUrl(id: Id, signatureId: Id): string;
+
+  // Defects
+  addDefect(id: Id, input: DefectInput): Promise<Inspection>;
+  updateDefect(id: Id, defectId: Id, input: DefectInput): Promise<Inspection>;
+  deleteDefect(id: Id, defectId: Id): Promise<Inspection>;
+  getDefects(query?: DefectQuery): Promise<DefectPage>;
 
   // Notifications
   getNotifications(): Promise<NotificationList>;

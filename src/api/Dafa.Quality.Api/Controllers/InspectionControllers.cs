@@ -1,3 +1,4 @@
+using Dafa.Quality.Core.Common;
 using Dafa.Quality.Core.Dtos;
 using Dafa.Quality.Core.Inspections;
 using Microsoft.AspNetCore.Mvc;
@@ -8,14 +9,36 @@ namespace Dafa.Quality.Api.Controllers;
 public class InspectionsController : ApiControllerBase
 {
     private readonly InspectionService _service;
+    private readonly InspectionMediaService _media;
+    private readonly DefectService _defects;
 
-    public InspectionsController(InspectionService service)
+    public InspectionsController(InspectionService service, InspectionMediaService media, DefectService defects)
     {
         _service = service;
+        _media = media;
+        _defects = defects;
     }
+
+    // ----- Defects (T10) -----
+
+    [HttpPost("{id:guid}/defects")]
+    public Task<InspectionDto> AddDefect(Guid id, [FromBody] DefectInput input, CancellationToken ct) => _defects.CreateAsync(id, input, ct);
+
+    [HttpPut("{id:guid}/defects/{defectId:guid}")]
+    public Task<InspectionDto> UpdateDefect(Guid id, Guid defectId, [FromBody] DefectInput input, CancellationToken ct) => _defects.UpdateAsync(id, defectId, input, ct);
+
+    [HttpDelete("{id:guid}/defects/{defectId:guid}")]
+    public Task<InspectionDto> DeleteDefect(Guid id, Guid defectId, CancellationToken ct) => _defects.DeleteAsync(id, defectId, ct);
 
     [HttpGet]
     public Task<Paged<InspectionSummaryDto>> List([FromQuery] InspectionQuery query, CancellationToken ct) => _service.ListAsync(query, ct);
+
+    [HttpGet("export")]
+    public async Task<IActionResult> Export([FromQuery] InspectionQuery query, CancellationToken ct)
+    {
+        var csv = await _service.ExportCsvAsync(query, ct);
+        return File(csv, "text/csv; charset=utf-8", $"inspections-{DateTime.UtcNow:yyyy-MM-dd}.csv");
+    }
 
     [HttpGet("{id:guid}")]
     public Task<InspectionDto> Get(Guid id, CancellationToken ct) => _service.GetAsync(id, ct);
@@ -44,4 +67,63 @@ public class InspectionsController : ApiControllerBase
         await _service.DeleteAsync(id, ct);
         return NoContent();
     }
+
+    // ----- Photos and signatures (T09) -----
+
+    [HttpPost("{id:guid}/photos")]
+    [RequestSizeLimit(InspectionMediaService.MaxPhotoBytes + 1024 * 1024)]
+    [RequestFormLimits(MultipartBodyLengthLimit = InspectionMediaService.MaxPhotoBytes + 1024 * 1024)]
+    public Task<InspectionDto> AddPhoto(Guid id, IFormFile? file, [FromForm] PhotoUploadInput input, CancellationToken ct)
+    {
+        if (file is null)
+        {
+            throw new InputValidationException("file", "Choose a photo.");
+        }
+        return _media.AddPhotoAsync(id, input, new UploadedFile(file.OpenReadStream(), file.ContentType, file.Length), ct);
+    }
+
+    [HttpPut("{id:guid}/photos/{photoId:guid}/annotation")]
+    [RequestSizeLimit(InspectionMediaService.MaxPhotoBytes + 1024 * 1024)]
+    [RequestFormLimits(MultipartBodyLengthLimit = InspectionMediaService.MaxPhotoBytes + 1024 * 1024)]
+    public Task<InspectionDto> Annotate(Guid id, Guid photoId, IFormFile? file, [FromForm] string? annotationsJson, CancellationToken ct) =>
+        _media.AnnotatePhotoAsync(id, photoId, annotationsJson, file is null ? null : new UploadedFile(file.OpenReadStream(), file.ContentType, file.Length), ct);
+
+    [HttpDelete("{id:guid}/photos/{photoId:guid}")]
+    public Task<InspectionDto> DeletePhoto(Guid id, Guid photoId, CancellationToken ct) => _media.DeletePhotoAsync(id, photoId, ct);
+
+    [HttpGet("{id:guid}/photos/{photoId:guid}")]
+    public async Task<IActionResult> Photo(Guid id, Guid photoId, [FromQuery] bool annotated, CancellationToken ct)
+    {
+        var (content, type) = await _media.OpenPhotoAsync(id, photoId, annotated, ct);
+        Response.Headers.CacheControl = "private, max-age=86400";
+        return File(content, type);
+    }
+
+    [HttpPost("{id:guid}/signatures")]
+    public Task<InspectionDto> AddSignature(Guid id, [FromBody] SignatureInput input, CancellationToken ct) => _media.AddSignatureAsync(id, input, ct);
+
+    [HttpDelete("{id:guid}/signatures/{signatureId:guid}")]
+    public Task<InspectionDto> DeleteSignature(Guid id, Guid signatureId, CancellationToken ct) => _media.DeleteSignatureAsync(id, signatureId, ct);
+
+    [HttpGet("{id:guid}/signatures/{signatureId:guid}")]
+    public async Task<IActionResult> Signature(Guid id, Guid signatureId, CancellationToken ct)
+    {
+        var content = await _media.OpenSignatureAsync(id, signatureId, ct);
+        Response.Headers.CacheControl = "private, max-age=86400";
+        return File(content, "image/png");
+    }
+}
+
+[Route("api/defects")]
+public class DefectsController : ApiControllerBase
+{
+    private readonly DefectService _defects;
+
+    public DefectsController(DefectService defects)
+    {
+        _defects = defects;
+    }
+
+    [HttpGet]
+    public Task<DefectPageDto> List([FromQuery] DefectQuery query, CancellationToken ct) => _defects.ListAsync(query, ct);
 }

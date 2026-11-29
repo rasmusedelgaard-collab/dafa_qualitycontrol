@@ -8,6 +8,8 @@ import { referenceApi } from './reference';
 import { ordersApi } from './orders';
 import { templatesApi } from './templates';
 import { inspectionsApi } from './inspections';
+import { mediaApi } from './media';
+import { defectsApi } from './defects';
 
 export interface MockOptions {
   latencyMs?: number;
@@ -104,8 +106,8 @@ export function createMockApi(options: MockOptions = {}): Api & { ctx: MockConte
       const run = () => {
         Promise.resolve()
           .then(fn)
-          // Deep copy so the UI can never mutate the mock's state by accident (Blobs pass through).
-          .then((value) => resolve(value === undefined || value instanceof Blob ? value : (JSON.parse(JSON.stringify(value)) as T)), reject);
+          // Deep copy so the UI can never mutate the mock's state by accident (Blobs and downloads pass through).
+          .then((value) => resolve(value === undefined || value instanceof Blob || (value as { blob?: unknown }).blob instanceof Blob ? value : (JSON.parse(JSON.stringify(value)) as T)), reject);
       };
       if (latency > 0) setTimeout(run, latency);
       else queueMicrotask(run);
@@ -132,6 +134,15 @@ export function createMockApi(options: MockOptions = {}): Api & { ctx: MockConte
     ...wrap(ordersApi(ctx)),
     ...wrap(templatesApi(ctx)),
     ...wrap(inspectionsApi(ctx)),
+    ...wrap(mediaApi(ctx)),
+    ...wrap(defectsApi(ctx)),
+    // Synchronous: the data URL itself is the address (empty when the photo is unknown or hidden).
+    photoUrl: (id, photoId, annotated) => {
+      const i = db.inspections.find((x) => x.id === id);
+      const p = i?.photos.find((x) => x.id === photoId);
+      return (annotated && p?.annotatedDataUrl) || p?.dataUrl || '';
+    },
+    signatureUrl: (id, signatureId) => db.inspections.find((x) => x.id === id)?.signatures.find((x) => x.id === signatureId)?.dataUrl ?? '',
     getDevConfig: () => delay(() => ({ authMode: 'Dev' as const, accessCodeRequired: !!options.accessCode, httpsRequired: false })),
     getDevUsers: (accessCode) =>
       delay(() => {

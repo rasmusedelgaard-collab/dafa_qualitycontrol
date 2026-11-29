@@ -27,3 +27,21 @@
 ## Checklists and sampling (2026-11-29, T05)
 - A checklist family has at most one draft and one published version; publishing retires the previous version. Inspections keep a copy of the version they used.
 - AQL sampling follows ISO 2859-1 single sampling (Table I, II-A normal, II-B tightened) for AQL 0.010 to 10. One sample per inspection: the largest sample size of the major/minor plans; each is judged on its own accept/reject numbers. Critical nonconformities are zero-acceptance (Ac 0, Re 1) on that sample, so a small critical AQL does not multiply the sample size; a critical-only template uses the critical plan's sample. Switching rules (normal/tightened/reduced) are not automated; the template chooses normal or tightened. The QC department should spot-check the plans against their copy of the standard before go-live.
+
+## Inspections, photos and signatures (2026-11-29, T07–T09)
+- "Can submit" is a permission; readiness is the `missing` list. The Submit button is disabled while anything is missing.
+- Photos are shrunk in the browser to at most 1600 px (JPEG) before upload: phone photos drop from 3–8 MB to ~300 KB, which matters on weak warehouse Wi-Fi. The server accepts JPEG, PNG and WebP by their first bytes, max 15 MB, max 200 per inspection.
+- Two time stamps per photo: the device time (as the browser reports it) and the server upload time. Only the server time is trusted.
+- Drawing on a photo never changes the original. The drawing is kept as JSON (so it can be edited) plus a flattened JPEG for reports.
+- One signature per signature item; signing again replaces it. The signer's name defaults to the signed-in user and can be changed (e.g. a supplier's driver signing on the inspector's phone).
+- A Photo or Signature item is answered by having a photo or signature; removing the last one un-answers it.
+
+## Defects and cost (2026-11-29, T10)
+- Cost of poor quality per defect = hours × the site's hourly rate + materials (quantity × unit price, or an amount). The rate is fixed when the defect is logged, so later rate changes do not rewrite history.
+- Amounts are kept in the site currency and in DKK (FX from Settings at the time of saving). A currency without an FX rate gives DKK 0 until an admin adds it.
+- A logged defect replaces the implicit count of the failed item it belongs to (no double counting).
+- The inspector changes defects while the inspection is open; the QC manager can still change them (e.g. the disposition) while approving. Deleting a defect keeps its photos on the inspection.
+
+## Register and approvals (2026-11-29, T11)
+- CSV export is semicolon-separated UTF-8 with BOM so Excel in Denmark, Poland and Italy opens it without the import wizard. Cells starting with = + - @ are prefixed with ' (formula injection). Max 10,000 rows per export; times in UTC.
+- A QC manager can approve inspections they performed themselves. Segregation of duties can be switched on later if audit requires it.

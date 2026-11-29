@@ -25,11 +25,11 @@ Working branch: `claude/project-thread-k3i8kx`. Pull request into `main` is merg
 - [x] T12 PDF report in EN/DA/PL/IT (MigraDoc) incl. annotated photos; generate on approval; download.
 - [x] T13 Notifications: in-app bell + e-mail outbox, events per brief §4.
 - [x] T14 Dashboards R1: pass rate / first-pass yield, defects per 100, Pareto, severity, lead time, workload; site/period/type filters; CSV export.
-- [ ] T15 Test deployment ready: deploy-test workflow green, `docs/DEPLOY_TEST.md` for monsterasp.net, demo walkthrough in README.
+- [x] T15 Test deployment ready: deploy-test workflow green, `docs/DEPLOY_TEST.md` for monsterasp.net, demo walkthrough in README.
 
 ### R2 Follow-up
 - [ ] T16 CAPA model + API (actions, owners, due dates, statuses, escalation job, supplier escalation process text).
-- [ ] T17 CAPA UI (list, detail, from defect, my actions on phone).
+- [ ] T17 CAPA UI (list, detail, from defect, my actions on phone; put CAPA back in the navigation).
 - [ ] T18 Cost of poor quality analytics + supplier scorecard + advanced filters.
 
 ### R3 External and compliance
@@ -38,7 +38,30 @@ Working branch: `claude/project-thread-k3i8kx`. Pull request into `main` is merg
 - [ ] T21 Azure production Bicep (App Service, Azure SQL Entra-only, Blob, Key Vault, App Insights) + `docs/RUNBOOK.md`.
 - [ ] T22 Final review pass: accessibility, phone layouts at 360px, translations complete, security review.
 
+## Known gaps after Release 1
+
+Checked against the R1 scope in `docs/BUILD_BRIEF.md` and the code at the end of T15.
+
+- Dashboards: no product type or supplier filter, no on-time completion (inspections have no due
+  date), no cost of poor quality on the dashboard (T18). The CSV export holds the monthly trend, the
+  sites and the totals; Pareto, severity, results and workload are on screen only.
+- No IndexedDB safety net for drafts (brief §6): answers save to the server item by item (text and
+  numbers when the field is left); an answer given while the connection is down is not saved (the
+  app shows an error).
+- Drawing on photos has circle, arrow and pen; the brief also names rectangle and text.
+- Audit log: sign-ins and photo/signature changes are not recorded (inspections, defects,
+  checklists, reference data and order sync are).
+- Internal users: no screen to give roles and sites, and no mapping from Entra groups. With
+  `Auth:Mode=Entra` only `Auth:BootstrapAdmins` get a role (Admin); everyone else is signed in with
+  no access. Needed before go-live (with T21 at the latest).
+- Language: sentences written by the API (validation messages in forms, conflict details) are in
+  English for every user; the app's own texts on the Inspect side are translated. Sign-in screens
+  other than the access code (Entra, "no access", start-up errors) are English. Admin screens
+  (Settings, checklist editor) are English by decision.
+- Production infrastructure (`infra/main.bicep`) is still the dafa-contracts skeleton (T21).
+
 ## Log
+- 2026-11-29: T15 done. `docs/DEPLOY_TEST.md` (test site for the owner and the developer: what it is, secrets and variables, deploy and re-run, diagnostics incl. the Web Deploy endpoint mix-up and .NET 10/bitness, when test data is wiped, settings of note, files, go-live pointer). README describes Release 1, local run and a 15-minute demo walkthrough. My work lists the user's open inspections (in progress and returned) and, for QC managers, the number waiting for approval. Inspect side translated where it was not: the "before you can submit" list (worded in the browser from the inspection), toasts and error states, dialogs, photo colour, access-code form. CAPA left the navigation until T17. Outbox e-mails can be opened (HTML in a sandboxed frame or text). Known gaps listed above. Merging this branch recreates the test database (schema changes in T13/T14).
 - 2026-11-29: T14 done. Manage › Dashboards (QC managers: their sites; Management and Admin: all): KPI tiles with change against the previous period of equal length and the good direction coloured (inspections completed, pass rate, first-pass yield, defects per 100 units, lead time, approval wait, open now), monthly trend (metric switch, table view), defect Pareto (top 10 + other, cumulative %), result and severity splits, site comparison, inspector workload; filters period (30/90 days, 6/12 months, year to date), site, inspection type; CSV export (trend + sites + totals). API `GET api/dashboards/quality` (+ `/export`) with the KPI maths as one pure function mirrored in TS with the same reference cases. New `Inspection.ReturnCount` (schema change: the test site is recreated). Demo history (~110 inspections over six months) in the demo build and, with `Seed:DemoHistory=true`, on the test site. Gaps: product type and supplier filters, on-time completion (no due dates yet) and cost of poor quality follow in T18.
 - 2026-11-29: T13 done. Inspection notifications in-app and as outbox e-mails, in each recipient's language (EN/DA/PL/IT), never to the person who acted: submitted for approval (site QC managers), returned (inspector, with the comment), approved (inspector, with the result), failed (site QC managers other than the approver and the inspector; also on submit for types without approval). E-mails have a text body and an HTML alternative (order, item, site, type, supplier, inspector, result, comment, button to the inspection, approvals link), links from `App:BaseUrl` (deploy-test sets it from MONSTERASP_SITE_URL). Bell icons per kind, notifications refresh after submit/approve/return; demo mode behaves the same. CAPA events follow with T16.
 - 2026-11-29: T12 done. PDF inspection report (A4, PDFsharp-MigraDoc 6.2, embedded Liberation Sans) in EN/DA/PL/IT, chosen per download (default: the reader's language): facts, result with AQL counts, checklist per section with answers by type, defects with cost and total, annotated photos two per row, signatures, page x of y, times in the site's time zone. Generated on request for any status; drafts are marked "Draft, not approved". Unreadable/WebP images are skipped. Download button with language choice on the inspection screen; demo mode returns a placeholder PDF.

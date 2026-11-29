@@ -1,8 +1,128 @@
-# DAFA Quality Control
+# DAFA Quality
 
-Quality control and inspection app for DAFA production sites (DK, PL, IT, CN): configurable
-checklists, inspections on phone, tablet or PC, photos with annotation, defects with cost of poor
-quality, approvals, PDF reports in four languages, CAPA and dashboards.
+Quality control and inspection app for the DAFA production sites in Denmark, Poland, Italy and
+China. One browser app (installable on phones) with two areas:
 
-Status: under construction. See `docs/BUILD_BRIEF.md` (scope and architecture) and
-`docs/STATUS.md` (progress and backlog).
+- **Inspect** (phone first): start an inspection from a production or purchase order (search or scan
+  the barcode/QR code), step through the checklist, take photos and draw on them, log defects with
+  their cost, sign and submit.
+- **Manage** (desktop first): approvals for QC managers, the inspection register with CSV export,
+  defects, dashboards, checklists and settings.
+
+## Release 1 (current)
+
+What is built:
+
+- Checklists with versions (draft, publish, retire), eight answer types, four languages and
+  sampling, including ISO 2859-1 AQL plans.
+- Orders read from each site's ERP database (read-only), or demo orders on the test site.
+- Inspections end to end: start from an order, answers saved item by item, photos with drawing,
+  signatures, defects with severity, disposition and cost of poor quality (hours × site rate +
+  materials, in site currency and DKK), computed result, submit, approve (with override) or return.
+- PDF report in English, Danish, Polish or Italian with the annotated photos.
+- Notifications in the app (bell) and as e-mails (kept in an outbox on the test site).
+- Dashboards: pass rate, first-pass yield, defects per 100 units, lead time, approval wait, top
+  defects, severity and results, sites compared, inspector workload, CSV export.
+- Sign-in with demo users and an access code (test site) or Microsoft Entra ID (production).
+
+Next: CAPA, cost of poor quality analytics and supplier scorecard (Release 2); supplier access,
+retention, audit reports and Azure production (Release 3). See `docs/STATUS.md` for the backlog and the
+known gaps after Release 1.
+
+## Documents
+
+- `docs/BUILD_BRIEF.md`: scope and architecture.
+- `docs/STATUS.md`: backlog, progress log, known gaps.
+- `docs/DECISIONS.md`: decisions and how the numbers are calculated.
+- `docs/DEPLOY_TEST.md`: the monsterasp.net test site (deploys, secrets, troubleshooting).
+- `docs/ORDER_SOURCE.md`: connecting each site's ERP orders.
+
+## Run it locally
+
+Needs Node 22; for the API also the .NET 10 SDK.
+
+**Web app only, demo data in the browser** (no server needed):
+
+```bash
+cd src/web
+npm ci
+npm run dev            # http://localhost:5173, demo users and data live in the browser tab
+```
+
+**API and web app together:**
+
+```bash
+dotnet run --project src/api/Dafa.Quality.Api     # http://localhost:5080, SQLite in App_Data, demo users
+cd src/web && npm run dev:real                     # http://localhost:5173, /api goes to :5080
+```
+
+In Development the API signs in with demo users without an access code and seeds demo data. For the
+six months of dashboard history as well, start it with `Seed__DemoHistory=true` on an empty database.
+
+Checks before a push: `npm run lint`, `npm test`, `npm run build` in `src/web`; `dotnet test` at the
+repository root (CI runs both).
+
+## Demo walkthrough (test site, about 15 minutes)
+
+Open <https://dafaquality.runasp.net> (phone or PC). Test data only: do not enter real data.
+
+**Demo users**
+
+| User | Role | Sites | Language |
+|---|---|---|---|
+| Jonas Berg | QC inspector | Denmark | Danish |
+| Mette Holm | QC manager (also inspects) | Denmark | Danish |
+| Piotr Nowak / Anna Kowalska | QC inspector / QC manager | Poland | Polish |
+| Giulia Rossi, Li Wei | Inspector and QC manager | Italy, China | Italian, English |
+| Freja Lund | Production operator | Denmark | Danish |
+| Sara Dahl | Group quality manager (administrator) | All | English |
+| Henrik Vang | Group management (dashboards, read only) | All | English |
+
+Jonas and Mette work in Danish. The button names below are the English ones; to follow along in
+English, open the avatar › **My settings** › Language. Switch back later to see Danish screens.
+
+**1. Sign in (1 min).** Enter the access code, then pick **Jonas Berg**. You land on **My work**:
+his open inspections (in progress or returned) and the tiles to start one.
+
+**2. Inspect as Jonas (6 min).**
+1. **New inspection** › inspection type **Final inspection**.
+2. Under **Order**, type part of an item name (for example `profile`) and pick a production order,
+   or tap **Scan** and point the camera at a barcode with the order number.
+3. The **Checklist** is chosen from the product type (*Final inspection – extruded profiles*) and the
+   **Lot size** comes from the order. **Start inspection**. The top shows how many units to inspect
+   (from the AQL plan) and the progress.
+4. **Width** (limits 11.7–12.3 mm): enter `12.6`. The item turns red as a Major failure and asks to
+   **Add photo**. Take or choose a photo, tap it, **Draw on photo**, circle the fault, **Save**.
+5. **Log defect** under the item: defect type *Out of tolerance*, quantity, disposition (for example
+   *Rework*), **Hours** `1.5` (costed at the Danish rate of DKK 450 per hour) and material if any.
+   The total cost shows in DKK. **Save**. The **Result** card shows the defects found against the
+   accept and reject numbers and the **Computed result**.
+6. Answer the rest: Height `8.0`, Profile shape **Pass**, Surface *Smooth, no marks*, Packed **Pass**.
+   At **Inspector signature** tap **Sign**, sign with your finger or mouse, **Save**.
+7. The **Before you can submit** list disappears. **Submit for approval**.
+
+**3. Approve as Mette (3 min).** Avatar › **Switch demo user** › **Mette Holm**.
+1. The bell shows a new notification for Jonas's inspection; **Approvals** shows a badge, and My work
+   shows how many inspections are waiting for her approval.
+2. Open the inspection from the bell or **Approvals**. Either **Approve** (keep the computed result, or
+   choose another and give the reason) or **Return** with what should be changed. A returned
+   inspection appears on Jonas's My work with Mette's comment; Jonas gets a notification and an e-mail.
+3. **Report (PDF)**: choose a **Report language** (for example Polski) and **Download report (PDF)**.
+   The report includes the annotated photo and the defect cost. Before approval it is marked
+   "Draft, not approved".
+4. **Inspections** › **All**: filter by type, status, result or dates, then **Export CSV** (opens in
+   Excel).
+
+**4. Look around as Sara (5 min).** Switch to **Sara Dahl**.
+1. **Dashboards**: six months of demo history. Change the **Period** (for example *12 months*), the
+   site and the inspection type; switch the trend metric; **Show as table**; **Export CSV**.
+2. **Checklists**: open *Final inspection – extruded profiles*. Under **Sampling**, **Try a lot size**
+   (for example 500, then 5,000) to see the sample size and the accept/reject numbers per severity.
+   **New version** would create a draft to edit and publish.
+3. **Settings**: **Sites and rates** (hourly rate and currency per site), **Defect catalogue** (names
+   in four languages), **Orders** (order source per site, **Sync now**), **Exchange rates**, and
+   **System**: the audit log, **Run jobs now** and the **E-mail outbox**. Click an e-mail to read
+   what Mette and Jonas were sent.
+
+Henrik Vang (management) sees the dashboards and the register for all sites but cannot inspect or
+approve. Freja Lund (production) can run in-line checks.

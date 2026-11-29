@@ -81,3 +81,10 @@
 - Demo history: the demo build and, with the new setting `Seed:DemoHistory=true` (set by the deploy-test workflow; off in appsettings and in tests), the API seed six months of finished inspections (about 110 across the four sites, with defects, overrides, returns and some open work) while the inspection table is empty. Numbers continue the yearly sequence.
 - Not in R1: product type and supplier filters, on-time completion (inspections have no due date yet), open/overdue CAPAs (T16–T17), cost of poor quality and supplier scorecard (T18).
 
+
+## Release 1 wrap-up (2026-11-29, T15)
+- My work shows the user's own open inspections (in progress and returned, latest five) and, for QC managers, the number waiting for approval, reusing the register and Approvals-badge queries. No new API.
+- The "before you can submit" lines are worded in the browser, in the user's language, from the inspection (same rules as `InspectionRules.Missing`). The API's English list stays the source of truth for whether Submit is enabled; if the two disagree, the API's lines are shown.
+- Fixed error sentences of the app (offline, stale, throttled, session ended, generic) are translated where the toast is raised; sentences written by the API stay English (translating them needs message codes in the API; a T22 item if inspectors ask for it).
+- CAPA is removed from the navigation until T17 builds it; `/capa` keeps a translated placeholder so old links do not break.
+- Admins can open an outbox e-mail: the HTML version in a sandboxed iframe (no scripts, forms or navigation), or the text version.

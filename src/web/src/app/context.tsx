@@ -26,6 +26,7 @@ export const qk = {
   lookups: ['lookups'] as const,
   notifications: ['notifications'] as const,
   orders: (...rest: unknown[]) => ['orders', ...rest] as const,
+  templates: (...rest: unknown[]) => ['templates', ...rest] as const,
   admin: (resource: string, ...rest: unknown[]) => ['admin', resource, ...rest] as const,
 };
 

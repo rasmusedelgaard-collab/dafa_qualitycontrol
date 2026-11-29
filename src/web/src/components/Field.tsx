@@ -1,3 +1,4 @@
+import { useT } from '../i18n';
 import { useId, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from 'react';
 
 export interface FieldRenderProps {
@@ -23,6 +24,7 @@ export interface FieldProps {
 /** Label + control + hint/error, wired with ids so screen readers announce the error. */
 export function Field({ label, optional, error, hint, tag, after, className, children }: FieldProps) {
   const id = useId();
+  const t = useT();
   const errorId = `${id}-error`;
   const hintId = `${id}-hint`;
   const describedBy = [error && errorId, hint && hintId].filter(Boolean).join(' ') || undefined;
@@ -31,7 +33,7 @@ export function Field({ label, optional, error, hint, tag, after, className, chi
       <div className="field__top">
         <label className="field__label" htmlFor={id}>
           {label}
-          {optional ? <span className="field__optional"> (optional)</span> : null}
+          {optional ? <span className="field__optional"> ({t('common.optional')})</span> : null}
         </label>
         {tag}
       </div>

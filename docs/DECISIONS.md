@@ -35,3 +35,9 @@
 - Drawing on a photo never changes the original. The drawing is kept as JSON (so it can be edited) plus a flattened JPEG for reports.
 - One signature per signature item; signing again replaces it. The signer's name defaults to the signed-in user and can be changed (e.g. a supplier's driver signing on the inspector's phone).
 - A Photo or Signature item is answered by having a photo or signature; removing the last one un-answers it.
+
+## Defects and cost (2026-11-29, T10)
+- Cost of poor quality per defect = hours × the site's hourly rate + materials (quantity × unit price, or an amount). The rate is fixed when the defect is logged, so later rate changes do not rewrite history.
+- Amounts are kept in the site currency and in DKK (FX from Settings at the time of saving). A currency without an FX rate gives DKK 0 until an admin adds it.
+- A logged defect replaces the implicit count of the failed item it belongs to (no double counting).
+- The inspector changes defects while the inspection is open; the QC manager can still change them (e.g. the disposition) while approving. Deleting a defect keeps its photos on the inspection.

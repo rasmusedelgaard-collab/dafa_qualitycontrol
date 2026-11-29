@@ -58,4 +58,33 @@ describe('inspect', () => {
     expect(within(dialog).getByRole('button', { name: 'Save' })).toBeDisabled();
     expect(within(dialog).getByLabelText('Name')).toHaveValue('Li Wei');
   });
+
+  it('logs a defect with cost on a failed item and lists it under Defects', async () => {
+    const { api, unmount } = renderApp('/inspect/new');
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: /Li Wei/ }));
+    await user.click(await screen.findByRole('radio', { name: 'In-line' }));
+    const orders = await screen.findByRole('list', { name: 'Order' });
+    await user.click(orders.querySelector('button')!);
+    await user.click(await screen.findByRole('button', { name: 'Start inspection' }));
+    await screen.findByText(/Inspect 5 of/);
+
+    await user.click(screen.getByRole('radio', { name: 'Fail' }));
+    await user.click((await screen.findAllByRole('button', { name: 'Log defect' }))[0]!);
+    const dialog = await screen.findByRole('dialog');
+    await user.type(within(dialog).getByLabelText('Description'), 'Wrong die set-up');
+    await user.selectOptions(within(dialog).getByLabelText('Disposition'), 'Rework');
+    await user.type(within(dialog).getByLabelText(/^Hours/), '1.5');
+    expect(within(dialog).getByText('CNY 240')).toBeInTheDocument();
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+
+    expect(await screen.findByText('Defect logged: Wrong die set-up (1)')).toBeInTheDocument();
+    expect(screen.getByText('Rework', { exact: false })).toBeInTheDocument();
+    const page = await api.getDefects();
+    expect(page.items[0]).toMatchObject({ description: 'Wrong die set-up', costTotal: 240, costDkk: 228, disposition: 'Rework', severity: 'Major' });
+
+    unmount();
+    renderApp('/defects', api);
+    expect(await screen.findByText(/1 defects · 1 pcs · DKK 228/)).toBeInTheDocument();
+  });
 });

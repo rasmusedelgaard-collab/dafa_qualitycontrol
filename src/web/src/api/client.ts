@@ -155,6 +155,10 @@ export function createHttpApi(): Api {
     photoUrl: (id, photoId, annotated) => `${BASE}/inspections/${id}/photos/${photoId}${annotated ? '?annotated=true' : ''}`,
     addSignature: (id, input) => post(`inspections/${id}/signatures`, input),
     deleteSignature: (id, signatureId) => json(`inspections/${id}/signatures/${signatureId}`, { method: 'DELETE' }),
+    addDefect: (id, input) => post(`inspections/${id}/defects`, input),
+    updateDefect: (id, defectId, input) => put(`inspections/${id}/defects/${defectId}`, input),
+    deleteDefect: (id, defectId) => json(`inspections/${id}/defects/${defectId}`, { method: 'DELETE' }),
+    getDefects: (query) => get(`defects${qs(query)}`),
     signatureUrl: (id, signatureId) => `${BASE}/inspections/${id}/signatures/${signatureId}`,
 
     getNotifications: () => get('notifications'),

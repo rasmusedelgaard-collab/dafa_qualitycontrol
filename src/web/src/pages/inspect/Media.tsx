@@ -10,14 +10,14 @@ import { compressImage, takenAt } from '../../lib/images';
 type Put = (next: Inspection) => void;
 
 /** Thumbnails of the photos of one item (or of the inspection), with "Add photo" when editable. */
-export function PhotoStrip({ inspection, photos, itemId, editable, onChange, prominent }: { inspection: Inspection; photos: Photo[]; itemId: string | null; editable: boolean; onChange: Put; prominent?: boolean }) {
+export function PhotoStrip({ inspection, photos, itemId, defectId = null, editable, onChange, prominent }: { inspection: Inspection; photos: Photo[]; itemId: string | null; defectId?: string | null; editable: boolean; onChange: Put; prominent?: boolean }) {
   const api = useApi();
   const t = useT();
   const toast = useToast();
   const input = useRef<HTMLInputElement>(null);
   const [open, setOpen] = useState<Photo | null>(null);
   const upload = useMutation({
-    mutationFn: async (file: File) => api.addPhoto(inspection.id, await compressImage(file), { itemId, deviceTakenAt: takenAt(file) }),
+    mutationFn: async (file: File) => api.addPhoto(inspection.id, await compressImage(file), { itemId, defectId, deviceTakenAt: takenAt(file) }),
     onSuccess: onChange,
     onError: (e) => toast.error(e),
   });
@@ -46,7 +46,7 @@ export function PhotoStrip({ inspection, photos, itemId, editable, onChange, pro
             accept="image/*"
             capture="environment"
             hidden
-            data-testid={`photo-input-${itemId ?? 'general'}`}
+            data-testid={`photo-input-${defectId ? 'defect' : (itemId ?? 'general')}`}
             onChange={(e) => {
               const file = e.target.files?.[0];
               e.target.value = '';

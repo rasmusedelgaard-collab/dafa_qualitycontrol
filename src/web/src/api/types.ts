@@ -592,3 +592,64 @@ export interface SignatureInput {
   /** `data:image/png;base64,...` */
   imageDataUrl: string;
 }
+
+// ----- Defects (T10) -----
+
+export const DISPOSITIONS: Disposition[] = ['Hold', 'Accept', 'Rework', 'Reject', 'Scrap', 'ReturnToSupplier'];
+
+export interface DefectInput {
+  defectTypeId?: Id | null;
+  itemId?: string | null;
+  description?: string | null;
+  severity?: Severity | null;
+  quantity?: number | null;
+  disposition?: Disposition | null;
+  hours?: number | null;
+  materialQuantity?: number | null;
+  materialUnitPrice?: number | null;
+  materialAmount?: number | null;
+  supplierId?: Id | null;
+}
+
+export interface DefectQuery {
+  q?: string;
+  siteId?: Id;
+  severity?: Severity;
+  disposition?: Disposition;
+  defectTypeId?: Id;
+  supplierId?: Id;
+  from?: string;
+  to?: string;
+  page?: number;
+  pageSize?: number;
+}
+
+export interface DefectListItem {
+  id: Id;
+  inspectionId: Id;
+  inspectionNumber: string;
+  inspectionStatus: InspectionStatus;
+  siteId: Id;
+  siteCode: string;
+  orderNo: string;
+  itemNo: string;
+  itemName: string;
+  defectTypeId: Id | null;
+  supplierId: Id | null;
+  supplierName: string | null;
+  description: string;
+  severity: Severity;
+  quantity: number;
+  disposition: Disposition;
+  currency: string;
+  costTotal: number;
+  costDkk: number;
+  photoCount: number;
+  createdAt: string;
+  createdByName: string;
+}
+
+export interface DefectPage extends Paged<DefectListItem> {
+  totalQuantity: number;
+  totalCostDkk: number;
+}

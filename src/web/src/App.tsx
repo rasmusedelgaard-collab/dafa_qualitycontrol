@@ -21,6 +21,7 @@ const ComingSoon = lazyPage(() => import('./pages/ComingSoon').then((m) => m.Com
 const NewInspection = lazyPage(() => import('./pages/inspect/NewInspection').then((m) => m.NewInspection));
 const InspectionList = lazyPage(() => import('./pages/inspect/InspectionList').then((m) => m.InspectionList));
 const InspectionRun = lazyPage(() => import('./pages/inspect/InspectionRun').then((m) => m.InspectionRun));
+const DefectList = lazyPage(() => import('./pages/defects/DefectList').then((m) => m.DefectList));
 const Settings = lazyPage(() => import('./pages/settings/Settings').then((m) => m.Settings));
 
 function SignedOutApp() {
@@ -64,7 +65,7 @@ function SignedOutApp() {
                 <Route path="/inspections" element={<InspectionList />} />
                 <Route path="/inspections/:id" element={<InspectionRun />} />
                 <Route path="/approvals" element={<ComingSoon area="nav.approvals" />} />
-                <Route path="/defects" element={<ComingSoon area="nav.defects" />} />
+                <Route path="/defects" element={<DefectList />} />
                 <Route path="/capa" element={<ComingSoon area="nav.capa" />} />
                 <Route path="/dashboards" element={<ComingSoon area="nav.dashboards" />} />
                 <Route path="/templates" element={<TemplateList />} />

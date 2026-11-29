@@ -9,7 +9,8 @@ import { formatDateTime } from '../../lib/dates';
 import { isConflict } from '../../lib/errors';
 import { NotFound } from '../NotFound';
 import { ApiError } from '../../api/api';
-import { RESULT_TONE, STATUS_TONE } from './labels';
+import { RESULT_TONE, STATUS_TONE, useDefectLabel, type DefectTarget } from './labels';
+import { DefectDialog, DefectsCard } from './Defects';
 import { PhotoStrip, SignatureBlock } from './Media';
 
 /** One inspection: answer the checklist, submit, and approve or return (QC managers). */
@@ -24,6 +25,7 @@ export function InspectionRun() {
   const key = qk.inspections(id);
   const query = useQuery({ queryKey: key, queryFn: () => api.getInspection(id) });
   const [dialog, setDialog] = useState<'approve' | 'return' | 'delete' | null>(null);
+  const [defect, setDefect] = useState<DefectTarget | null>(null);
 
   const put = (next: Inspection) => {
     client.setQueryData(key, next);
@@ -70,6 +72,7 @@ export function InspectionRun() {
   const byItem = new Map(i.answers.map((a) => [a.itemId, a]));
   const done = items.filter((x) => (byItem.get(x.id)?.outcome ?? 'None') !== 'None').length;
   const editable = i.can.canEdit;
+  const canChangeDefects = i.can.canEdit || i.can.canApprove;
   const sample = i.sampling.method === 'None' || i.sampleSize <= 0 ? t('inspect.noSampling') : i.sampleSize >= i.lotSize ? t('inspect.sampleAll', { lot: i.lotSize }) : t('inspect.sample', { n: i.sampleSize, lot: i.lotSize });
   const save = (item: TemplateItem, patch: AnswerInput) => {
     const current = byItem.get(item.id);
@@ -123,11 +126,13 @@ export function InspectionRun() {
           <CardTitle>{text(section.title)}</CardTitle>
           <ol className="run-items">
             {section.items.map((item) => (
-              <ItemRow key={item.id} inspection={i} item={item} answer={byItem.get(item.id)} editable={editable} onSave={(patch) => save(item, patch)} onChange={put} />
+              <ItemRow key={item.id} inspection={i} item={item} answer={byItem.get(item.id)} editable={editable} onSave={(patch) => save(item, patch)} onChange={put} onDefect={setDefect} />
             ))}
           </ol>
         </Card>
       ))}
+
+      <DefectsCard inspection={i} canChange={canChangeDefects} onOpen={setDefect} />
 
       {editable || i.photos.some((p) => !p.itemId && !p.defectId) ? (
         <Card pad>
@@ -204,6 +209,7 @@ export function InspectionRun() {
         ) : null}
       </div>
 
+      {defect ? <DefectDialog inspection={i} target={defect} canChange={canChangeDefects} onDone={put} onClose={() => setDefect(null)} /> : null}
       {dialog === 'approve' ? <ApproveDialog inspection={i} onDone={(x) => (put(x), setDialog(null))} onError={onError} onClose={() => setDialog(null)} /> : null}
       {dialog === 'return' ? <ReturnDialog inspection={i} onDone={(x) => (put(x), setDialog(null))} onError={onError} onClose={() => setDialog(null)} /> : null}
       {dialog === 'delete' ? (
@@ -237,7 +243,7 @@ function limitsText(item: TemplateItem): string {
 }
 
 /** One checklist item with the control for its type. Text and numbers save when the field is left. */
-function ItemRow({ inspection, item, answer, editable, onSave, onChange }: { inspection: Inspection; item: TemplateItem; answer: Answer | undefined; editable: boolean; onSave: (patch: AnswerInput) => void; onChange: (next: Inspection) => void }) {
+function ItemRow({ inspection, item, answer, editable, onSave, onChange, onDefect }: { inspection: Inspection; item: TemplateItem; answer: Answer | undefined; editable: boolean; onSave: (patch: AnswerInput) => void; onChange: (next: Inspection) => void; onDefect: (target: DefectTarget) => void }) {
   const t = useT();
   const text = useText();
   const outcome = answer?.outcome ?? 'None';
@@ -248,6 +254,8 @@ function ItemRow({ inspection, item, answer, editable, onSave, onChange }: { ins
   const limits = limitsText(item);
   const help = text(item.help);
   const photos = inspection.photos.filter((p) => p.itemId === item.id);
+  const defects = inspection.defects.filter((d) => d.itemId === item.id);
+  const defectLabel = useDefectLabel();
 
   let control: React.ReactNode;
   switch (item.type) {
@@ -350,6 +358,16 @@ function ItemRow({ inspection, item, answer, editable, onSave, onChange }: { ins
       {control}
       {needsPhoto && editable ? <p className="run-item__need">{t('inspect.photoRequired')}</p> : null}
       {showPhotos ? <PhotoStrip prominent={needsPhoto} inspection={inspection} photos={photos} itemId={item.id} editable={editable} onChange={onChange} /> : null}
+      {defects.map((d) => (
+        <button key={d.id} type="button" className="link-button run-item__defect" onClick={() => onDefect({ defect: d })}>
+          {t('defect.onItem', { text: `${defectLabel(d)} (${d.quantity})` })}
+        </button>
+      ))}
+      {outcome === 'Fail' && editable && defects.length === 0 ? (
+        <button type="button" className="link-button" onClick={() => onDefect({ itemId: item.id })}>
+          {t('defect.log')}
+        </button>
+      ) : null}
       {item.type === 'Text' || item.type === 'Photo' || item.type === 'Signature' ? null : commentOpen || answer?.comment ? (
         <Textarea
           aria-label={t('inspect.comment')}

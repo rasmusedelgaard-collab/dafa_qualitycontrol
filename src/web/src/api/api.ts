@@ -2,6 +2,9 @@ import type {
   AuditEvent,
   DefectCategory,
   DefectCategoryInput,
+  DefectInput,
+  DefectPage,
+  DefectQuery,
   DefectType,
   DefectTypeInput,
   FxRate,
@@ -133,6 +136,12 @@ export interface Api {
   addSignature(id: Id, input: SignatureInput): Promise<Inspection>;
   deleteSignature(id: Id, signatureId: Id): Promise<Inspection>;
   signatureUrl(id: Id, signatureId: Id): string;
+
+  // Defects
+  addDefect(id: Id, input: DefectInput): Promise<Inspection>;
+  updateDefect(id: Id, defectId: Id, input: DefectInput): Promise<Inspection>;
+  deleteDefect(id: Id, defectId: Id): Promise<Inspection>;
+  getDefects(query?: DefectQuery): Promise<DefectPage>;
 
   // Notifications
   getNotifications(): Promise<NotificationList>;

@@ -9,6 +9,7 @@ import { ordersApi } from './orders';
 import { templatesApi } from './templates';
 import { inspectionsApi } from './inspections';
 import { mediaApi } from './media';
+import { defectsApi } from './defects';
 
 export interface MockOptions {
   latencyMs?: number;
@@ -134,6 +135,7 @@ export function createMockApi(options: MockOptions = {}): Api & { ctx: MockConte
     ...wrap(templatesApi(ctx)),
     ...wrap(inspectionsApi(ctx)),
     ...wrap(mediaApi(ctx)),
+    ...wrap(defectsApi(ctx)),
     // Synchronous: the data URL itself is the address (empty when the photo is unknown or hidden).
     photoUrl: (id, photoId, annotated) => {
       const i = db.inspections.find((x) => x.id === id);

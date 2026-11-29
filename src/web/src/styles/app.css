@@ -577,3 +577,77 @@
   flex-wrap: wrap;
   gap: 8px;
 }
+
+/* ----- Defects (T10) ----- */
+.defect-rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.defect-rows li + li {
+  border-top: 1px solid var(--hairline);
+}
+.defect-row {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: 100%;
+  padding: 10px 0;
+  border: 0;
+  background: none;
+  text-align: left;
+  font: inherit;
+  color: var(--text);
+  cursor: pointer;
+}
+.defect-row__main {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.defect-row__meta {
+  font-size: 13px;
+  color: var(--text-2);
+}
+.defect-total {
+  margin: 8px 0 0;
+}
+.defect-form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  border: 0;
+  padding: 0;
+  margin: 0 0 14px;
+  min-width: 0;
+}
+.defect-form .h3 {
+  margin: 6px 0 0;
+  font-size: 14px;
+  font-weight: 600;
+}
+.form-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+.form-row--3 {
+  grid-template-columns: repeat(3, 1fr);
+}
+@media (max-width: 560px) {
+  .form-row--3 {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+.defect-cost {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+.run-item__defect {
+  color: var(--red-fg);
+}
+td.num,
+th.num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}

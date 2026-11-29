@@ -78,7 +78,23 @@ public sealed class AuditService
     }
 }
 
-/// <summary>Creates in-app notifications and queues e-mails. Saved by the caller.</summary>
+/// <summary>One notification for one recipient: the in-app text and the e-mail (text and optional HTML).</summary>
+public sealed class NotificationMessage
+{
+    public string Title { get; init; } = "";
+    public string Text { get; init; } = "";
+    /// <summary>Relative SPA link, e.g. /inspections/{id}.</summary>
+    public string Link { get; init; } = "";
+    public string EmailSubject { get; init; } = "";
+    public string EmailText { get; init; } = "";
+    public string? EmailHtml { get; init; }
+}
+
+/// <summary>
+/// Creates in-app notifications and queues e-mails in the outbox. Saved by the caller, so the
+/// notification is stored with the change that caused it. Event-specific wording lives in the
+/// notifiers (e.g. <c>InspectionNotifier</c>); later events (CAPA) add their own notifier.
+/// </summary>
 public sealed class NotificationService
 {
     private readonly IAppDbContext _db;
@@ -94,7 +110,22 @@ public sealed class NotificationService
     /// Notifies each user once per dedup key (when given): in-app always, e-mail when the user has an
     /// address. Returns the number of users notified.
     /// </summary>
-    public async Task<int> NotifyAsync(IEnumerable<Guid> userIds, string kind, string title, string text, string link,
+    public Task<int> NotifyAsync(IEnumerable<Guid> userIds, string kind, string title, string text, string link,
+        string? dedupKey, CancellationToken cancellationToken) =>
+        NotifyEachAsync(userIds, kind, _ => new NotificationMessage
+        {
+            Title = title,
+            Text = text,
+            Link = link,
+            EmailSubject = "DAFA Quality: " + title,
+            EmailText = text + "\n\nOpen: " + link
+        }, dedupKey, cancellationToken);
+
+    /// <summary>
+    /// Like <see cref="NotifyAsync"/>, with the message built per recipient (e.g. in the recipient's
+    /// language). Inactive users are skipped.
+    /// </summary>
+    public async Task<int> NotifyEachAsync(IEnumerable<Guid> userIds, string kind, Func<AppUser, NotificationMessage> build,
         string? dedupKey, CancellationToken cancellationToken)
     {
         var ids = userIds.Distinct().ToList();
@@ -106,27 +137,24 @@ public sealed class NotificationService
         var count = 0;
         foreach (var user in users)
         {
+            string? key = null;
             if (dedupKey is not null)
             {
-                var key = dedupKey + ":" + user.Id.ToString("N");
-                var exists = await _db.Notifications.AnyAsync(n => n.DedupKey == key, cancellationToken)
-                    || _db.Notifications.Local.Any(n => n.DedupKey == key);
+                key = dedupKey + ":" + user.Id.ToString("N");
+                var exists = _db.Notifications.Local.Any(n => n.DedupKey == key)
+                    || await _db.Notifications.AnyAsync(n => n.DedupKey == key, cancellationToken);
                 if (exists)
                 {
                     continue;
                 }
-                AddFor(user, kind, title, text, link, key);
             }
-            else
-            {
-                AddFor(user, kind, title, text, link, null);
-            }
+            AddFor(user, kind, build(user), key);
             count++;
         }
         return count;
     }
 
-    private void AddFor(AppUser user, string kind, string title, string text, string link, string? key)
+    private void AddFor(AppUser user, string kind, NotificationMessage message, string? key)
     {
         _db.Notifications.Add(new Notification
         {
@@ -134,9 +162,9 @@ public sealed class NotificationService
             UserId = user.Id,
             CreatedAt = _clock.UtcNow,
             Kind = kind,
-            Title = title,
-            Text = text,
-            Link = link,
+            Title = Cut(message.Title, 300),
+            Text = message.Text,
+            Link = Cut(message.Link, 300),
             DedupKey = key
         });
         if (!string.IsNullOrWhiteSpace(user.Email))
@@ -146,11 +174,14 @@ public sealed class NotificationService
                 Id = Guid.NewGuid(),
                 CreatedAt = _clock.UtcNow,
                 To = user.Email,
-                Subject = "DAFA Quality: " + title,
-                Body = text + "\n\nOpen: " + link
+                Subject = Cut(message.EmailSubject, 300),
+                Body = message.EmailText,
+                HtmlBody = message.EmailHtml
             });
         }
     }
+
+    private static string Cut(string value, int max) => value.Length > max ? value.Substring(0, max) : value;
 }
 
 /// <summary>A background job. Jobs run hourly from the host and on demand from the admin page.</summary>

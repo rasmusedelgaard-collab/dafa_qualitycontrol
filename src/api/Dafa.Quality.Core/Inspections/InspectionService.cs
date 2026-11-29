@@ -3,6 +3,7 @@ using Dafa.Quality.Core.Abstractions;
 using Dafa.Quality.Core.Common;
 using Dafa.Quality.Core.Domain;
 using Dafa.Quality.Core.Dtos;
+using Dafa.Quality.Core.Notifications;
 using Dafa.Quality.Core.Services;
 using Dafa.Quality.Core.Templates;
 using Microsoft.EntityFrameworkCore;
@@ -18,17 +19,17 @@ public sealed class InspectionService
     private readonly IAppDbContext _db;
     private readonly ICurrentUser _currentUser;
     private readonly AuditService _audit;
-    private readonly NotificationService _notifications;
+    private readonly InspectionNotifier _notifier;
     private readonly IClock _clock;
     private readonly IFileStore _files;
 
-    public InspectionService(IAppDbContext db, ICurrentUser currentUser, AuditService audit, NotificationService notifications, IClock clock, IFileStore files)
+    public InspectionService(IAppDbContext db, ICurrentUser currentUser, AuditService audit, InspectionNotifier notifier, IClock clock, IFileStore files)
     {
         _files = files;
         _db = db;
         _currentUser = currentUser;
         _audit = audit;
-        _notifications = notifications;
+        _notifier = notifier;
         _clock = clock;
     }
 
@@ -421,15 +422,16 @@ public sealed class InspectionService
         if (type.RequiresApproval)
         {
             inspection.Status = InspectionStatus.Submitted;
-            var managers = await SiteManagersAsync(inspection.SiteId, ct);
-            await _notifications.NotifyAsync(managers.Where(m => m != profile.UserId), "approval", $"{inspection.Number} waits for approval",
-                $"{inspection.TemplateName} · {inspection.OrderNo} {inspection.ItemName} · result {Label(inspection.Result)}", $"/inspections/{inspection.Id}",
-                $"submit:{inspection.Id:N}:{now.Ticks}", ct);
+            await _notifier.SubmittedAsync(inspection, profile, ct);
         }
         else
         {
             inspection.Status = InspectionStatus.Approved;
             inspection.ApprovedAt = now;
+            if (inspection.Result == InspectionResult.Fail)
+            {
+                await _notifier.FailedAsync(inspection, profile, ct);
+            }
         }
         _audit.Record("Inspection", inspection.Id, "Submitted", $"Inspection {inspection.Number} submitted, result {Label(inspection.Result)}.");
         await _db.SaveChangesAsync(ct);
@@ -462,10 +464,7 @@ public sealed class InspectionService
         inspection.UpdatedAt = now;
         var overridden = result != inspection.ComputedResult ? $" (computed {Label(inspection.ComputedResult)})" : "";
         _audit.Record("Inspection", inspection.Id, "Approved", $"Inspection {inspection.Number} approved as {Label(result)}{overridden}.");
-        if (inspection.InspectorId != profile.UserId)
-        {
-            await _notifications.NotifyAsync(new[] { inspection.InspectorId }, "approved", $"{inspection.Number} approved", $"Result {Label(result)}.", $"/inspections/{inspection.Id}", null, ct);
-        }
+        await _notifier.ApprovedAsync(inspection, profile, ct);
         await _db.SaveChangesAsync(ct);
         return await ToDtoAsync(inspection, profile, ct);
     }
@@ -483,7 +482,7 @@ public sealed class InspectionService
         inspection.ReturnComment = input.Comment.Trim();
         inspection.UpdatedAt = _clock.UtcNow;
         _audit.Record("Inspection", inspection.Id, "Returned", $"Inspection {inspection.Number} returned: {inspection.ReturnComment}");
-        await _notifications.NotifyAsync(new[] { inspection.InspectorId }, "returned", $"{inspection.Number} returned", inspection.ReturnComment, $"/inspections/{inspection.Id}", null, ct);
+        await _notifier.ReturnedAsync(inspection, profile, ct);
         await _db.SaveChangesAsync(ct);
         return await ToDtoAsync(inspection, profile, ct);
     }
@@ -578,13 +577,6 @@ public sealed class InspectionService
         {
             throw new ConflictException("Someone else changed this inspection. Reload to see the latest version.", ProblemTypes.Stale);
         }
-    }
-
-    private async Task<List<Guid>> SiteManagersAsync(Guid siteId, CancellationToken ct)
-    {
-        var siteUsers = await _db.UserSites.AsNoTracking().Where(us => us.SiteId == siteId).Select(us => us.UserId).ToListAsync(ct);
-        var users = await _db.Users.AsNoTracking().Where(u => u.IsActive && !u.IsExternal && siteUsers.Contains(u.Id)).ToListAsync(ct);
-        return users.Where(u => u.Roles.Has(AppRole.QcManager)).Select(u => u.Id).ToList();
     }
 
     private async Task<Dictionary<Guid, string>> UserNamesAsync(IEnumerable<Guid?> ids, CancellationToken ct)

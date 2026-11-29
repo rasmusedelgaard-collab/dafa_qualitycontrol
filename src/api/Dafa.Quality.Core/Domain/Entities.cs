@@ -124,7 +124,10 @@ public sealed class OutboxMessage
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
     public string To { get; set; } = "";
     public string Subject { get; set; } = "";
+    /// <summary>Plain-text body (always set; the fallback for mail clients without HTML).</summary>
     public string Body { get; set; } = "";
+    /// <summary>Optional HTML body, sent as an alternative view next to the text.</summary>
+    public string? HtmlBody { get; set; }
     public DateTime? SentAt { get; set; }
     public int Attempts { get; set; }
     public string? LastError { get; set; }

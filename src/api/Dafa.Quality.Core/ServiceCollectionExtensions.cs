@@ -1,5 +1,6 @@
 using Dafa.Quality.Core.Abstractions;
 using Dafa.Quality.Core.Inspections;
+using Dafa.Quality.Core.Notifications;
 using Dafa.Quality.Core.Orders;
 using Dafa.Quality.Core.Reports;
 using Dafa.Quality.Core.Services;
@@ -16,6 +17,7 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<IClock, SystemClock>();
         services.AddScoped<AuditService>();
         services.AddScoped<NotificationService>();
+        services.AddScoped<InspectionNotifier>();
         services.AddScoped<MeService>();
         services.AddScoped<InboxService>();
         services.AddScoped<SystemAdminService>();

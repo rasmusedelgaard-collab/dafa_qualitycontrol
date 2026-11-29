@@ -13,3 +13,9 @@
 - Admins = QC department; internal users maintained by IT, external users by Quality.
 - PDF library: PDFsharp-MigraDoc (MIT) instead of QuestPDF (commercial licence required above USD 1m revenue).
 - Delivery in three releases R1/R2/R3, all in scope; DK is the first site to test.
+
+## Foundation (2026-11-29)
+- UI strings live in typed TS dictionaries `src/web/src/i18n/{en,da,pl,it}.ts` (not JSON) so a missing or misspelled key fails the type check; English is the fallback.
+- Test site schema: EnsureCreated + a stored fingerprint of the create script. With `Database:RecreateOnModelChange=true` (set only by deploy-test) all tables are dropped and recreated when the model changes, so test data is reset on such deploys. Production needs real migrations (T21).
+- Roles are a flags enum stored as int; a new Entra user gets no roles until IT/admin assigns them.
+- Supplier users and site scope are part of AppUser from the start (IsExternal, SupplierId, UserSites) so R3 needs no reshaping.

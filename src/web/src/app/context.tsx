@@ -1,0 +1,105 @@
+/* eslint-disable react-refresh/only-export-components */
+import { createContext, useContext, useMemo, type ReactNode } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import type { Api } from '../api/api';
+import type { Me, Role, Site } from '../api/types';
+
+// ----- API -----
+const ApiContext = createContext<Api | null>(null);
+
+export function ApiProvider({ api, children }: { api: Api; children: ReactNode }) {
+  return <ApiContext.Provider value={api}>{children}</ApiContext.Provider>;
+}
+
+export function useApi(): Api {
+  const api = useContext(ApiContext);
+  if (!api) throw new Error('useApi must be used inside ApiProvider');
+  return api;
+}
+
+// ----- Query keys (one place, so invalidation stays consistent) -----
+export const qk = {
+  me: ['me'] as const,
+  devConfig: ['dev-config'] as const,
+  devUsers: ['dev-users'] as const,
+  sites: ['sites'] as const,
+  notifications: ['notifications'] as const,
+  admin: (resource: string, ...rest: unknown[]) => ['admin', resource, ...rest] as const,
+};
+
+/** Query keys that are not tied to the signed-in user. */
+const isSessionFree = (key: readonly unknown[]) => key[0] === qk.devConfig[0];
+
+/**
+ * Sign-in, user switch and sign-out, in one place. `signedIn(me)` drops every cached answer of
+ * the previous user and sets `me`; `App` keys the shell on the user id so it is rebuilt.
+ */
+export function useSessionActions() {
+  const client = useQueryClient();
+  return useMemo(
+    () => ({
+      signedIn(me: Me): void {
+        client.removeQueries({ predicate: (q) => !isSessionFree(q.queryKey) && q.queryKey[0] !== qk.me[0] });
+        client.setQueryData(qk.me, me);
+      },
+      async signedOut(): Promise<void> {
+        client.removeQueries({ predicate: (q) => !isSessionFree(q.queryKey) && q.queryKey[0] !== qk.me[0] });
+        await client.resetQueries({ queryKey: qk.me });
+      },
+    }),
+    [client],
+  );
+}
+
+// ----- Session -----
+interface Session {
+  me: Me;
+  sites: Site[];
+}
+const SessionContext = createContext<Session | null>(null);
+
+export function SessionProvider({ me, sites, children }: Session & { children: ReactNode }) {
+  const value = useMemo(() => ({ me, sites }), [me, sites]);
+  return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;
+}
+
+function useSession(): Session {
+  const s = useContext(SessionContext);
+  if (!s) throw new Error('Session is not loaded');
+  return s;
+}
+
+export const useMe = (): Me => useSession().me;
+/** Sites the signed-in user can see. */
+export const useSites = (): Site[] => useSession().sites;
+
+export function useMeQuery() {
+  const api = useApi();
+  return useQuery({ queryKey: qk.me, queryFn: () => api.getMe(), retry: false, staleTime: Infinity, networkMode: 'always' });
+}
+
+export function useSitesQuery(enabled: boolean) {
+  const api = useApi();
+  return useQuery({ queryKey: qk.sites, queryFn: () => api.getSites(), enabled, staleTime: 5 * 60_000 });
+}
+
+/** What the signed-in user may do, derived from `me`. The API enforces the same rules. */
+export function permissions(me: Me) {
+  const has = (role: Role) => me.roles.includes(role);
+  const isAdmin = has('Admin');
+  return {
+    isAdmin,
+    canInspect: has('Inspector') || has('ProductionUser') || has('QcManager'),
+    canApprove: has('QcManager') || isAdmin,
+    canSeeDashboards: has('QcManager') || has('Management') || isAdmin,
+    canManageTemplates: isAdmin,
+    canSeeSettings: isAdmin,
+    isSupplier: has('Supplier'),
+  };
+}
+
+/** Short label of the user's main role, for the sidebar user card. */
+export function primaryRole(me: Me): Role | null {
+  const order: Role[] = ['Admin', 'Management', 'QcManager', 'Inspector', 'ProductionUser', 'Supplier'];
+  return order.find((r) => me.roles.includes(r)) ?? null;
+}

@@ -1,0 +1,22 @@
+using Dafa.Quality.Core.Abstractions;
+using Dafa.Quality.Core.Services;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace Dafa.Quality.Core;
+
+public static class ServiceCollectionExtensions
+{
+    /// <summary>Registers the application services. Providers are registered by Infrastructure.</summary>
+    public static IServiceCollection AddDafaCore(this IServiceCollection services)
+    {
+        services.AddSingleton<IClock, SystemClock>();
+        services.AddScoped<AuditService>();
+        services.AddScoped<NotificationService>();
+        services.AddScoped<MeService>();
+        services.AddScoped<InboxService>();
+        services.AddScoped<SystemAdminService>();
+        services.AddScoped<JobRunner>();
+        services.AddScoped<IJob, OutboxDispatchJob>();
+        return services;
+    }
+}

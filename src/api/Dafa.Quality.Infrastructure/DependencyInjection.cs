@@ -1,0 +1,87 @@
+using Dafa.Quality.Core.Abstractions;
+using Dafa.Quality.Infrastructure.Data;
+using Dafa.Quality.Infrastructure.Providers;
+using Dafa.Quality.Infrastructure.Seed;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace Dafa.Quality.Infrastructure;
+
+public static class DependencyInjection
+{
+    /// <summary>
+    /// Database and providers, chosen by configuration:
+    /// Database:Provider (Sqlite | SqlServer), Files:Provider (Local | AzureBlob),
+    /// Email:Provider (Outbox | Smtp), Orders:Provider (Demo | Sql).
+    /// </summary>
+    public static IServiceCollection AddDafaInfrastructure(this IServiceCollection services, IConfiguration configuration, string contentRoot)
+    {
+        var provider = (configuration["Database:Provider"] ?? "Sqlite").Trim();
+        var connectionString = configuration.GetConnectionString("Default");
+        services.AddDbContext<AppDbContext>(options =>
+        {
+            if (string.Equals(provider, "SqlServer", StringComparison.OrdinalIgnoreCase))
+            {
+                if (string.IsNullOrWhiteSpace(connectionString))
+                {
+                    throw new InvalidOperationException("Database:Provider=SqlServer requires ConnectionStrings:Default.");
+                }
+                options.UseSqlServer(connectionString, sql => sql.EnableRetryOnFailure(3));
+            }
+            else if (string.Equals(provider, "Sqlite", StringComparison.OrdinalIgnoreCase))
+            {
+                if (string.IsNullOrWhiteSpace(connectionString))
+                {
+                    var dataDir = Path.Combine(contentRoot, "App_Data");
+                    Directory.CreateDirectory(dataDir);
+                    connectionString = "Data Source=" + Path.Combine(dataDir, "quality.db");
+                }
+                options.UseSqlite(connectionString);
+            }
+            else
+            {
+                throw new InvalidOperationException("Database:Provider must be Sqlite or SqlServer (found '" + provider + "').");
+            }
+        });
+        services.AddScoped<IAppDbContext>(sp => sp.GetRequiredService<AppDbContext>());
+
+        var emailProvider = (configuration["Email:Provider"] ?? "Outbox").Trim();
+        if (string.Equals(emailProvider, "Smtp", StringComparison.OrdinalIgnoreCase))
+        {
+            services.AddSingleton<IEmailSender, SmtpEmailSender>();
+        }
+        else
+        {
+            services.AddSingleton<IEmailSender, OutboxEmailSender>();
+        }
+
+        var filesProvider = (configuration["Files:Provider"] ?? "Local").Trim();
+        if (string.Equals(filesProvider, "AzureBlob", StringComparison.OrdinalIgnoreCase))
+        {
+            services.AddSingleton<IFileStore>(_ => new AzureBlobFileStore(configuration));
+        }
+        else
+        {
+            var localPath = configuration["Files:LocalPath"];
+            if (string.IsNullOrWhiteSpace(localPath))
+            {
+                localPath = Path.Combine("App_Data", "files");
+            }
+            if (!Path.IsPathRooted(localPath))
+            {
+                localPath = Path.Combine(contentRoot, localPath);
+            }
+            services.AddSingleton<IFileStore>(_ => new LocalFileStore(localPath));
+        }
+
+        services.AddScoped<DatabaseInitializer>();
+        AddDomainProviders(services, configuration);
+        return services;
+    }
+
+    /// <summary>Providers of the domain features (orders, PDF renderer) register here.</summary>
+    private static void AddDomainProviders(IServiceCollection services, IConfiguration configuration)
+    {
+    }
+}

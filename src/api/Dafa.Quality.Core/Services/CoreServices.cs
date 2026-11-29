@@ -1,0 +1,293 @@
+using Dafa.Quality.Core.Abstractions;
+using Dafa.Quality.Core.Common;
+using Dafa.Quality.Core.Domain;
+using Microsoft.EntityFrameworkCore;
+
+namespace Dafa.Quality.Core.Services;
+
+public static class AccessProfileLoader
+{
+    /// <summary>Loads the profile of an active user, or null when the user is unknown or inactive.</summary>
+    public static async Task<AccessProfile?> LoadAsync(IAppDbContext db, Guid userId, CancellationToken cancellationToken)
+    {
+        var user = await db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == userId && u.IsActive, cancellationToken);
+        if (user is null)
+        {
+            return null;
+        }
+        var siteIds = await db.UserSites.AsNoTracking()
+            .Where(s => s.UserId == userId)
+            .Select(s => s.SiteId)
+            .ToListAsync(cancellationToken);
+        return new AccessProfile
+        {
+            UserId = user.Id,
+            Name = user.Name,
+            Email = user.Email,
+            Initials = user.Initials,
+            Roles = user.Roles,
+            IsExternal = user.IsExternal,
+            SupplierId = user.SupplierId,
+            Language = user.Language,
+            SiteIds = siteIds
+        };
+    }
+
+    public static string MakeInitials(string name)
+    {
+        var parts = name.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        if (parts.Length == 0)
+        {
+            return "?";
+        }
+        if (parts.Length == 1)
+        {
+            return parts[0].Substring(0, Math.Min(2, parts[0].Length)).ToUpperInvariant();
+        }
+        return (parts[0].Substring(0, 1) + parts[parts.Length - 1].Substring(0, 1)).ToUpperInvariant();
+    }
+}
+
+/// <summary>Writes audit events. Call before SaveChanges so the event is saved with the change.</summary>
+public sealed class AuditService
+{
+    private readonly IAppDbContext _db;
+    private readonly ICurrentUser _currentUser;
+    private readonly IClock _clock;
+
+    public AuditService(IAppDbContext db, ICurrentUser currentUser, IClock clock)
+    {
+        _db = db;
+        _currentUser = currentUser;
+        _clock = clock;
+    }
+
+    public void Record(string entityType, Guid? entityId, string action, string text)
+    {
+        _db.AuditEvents.Add(new AuditEvent
+        {
+            Id = Guid.NewGuid(),
+            At = _clock.UtcNow,
+            UserId = _currentUser.UserId,
+            UserName = _currentUser.UserName ?? "System",
+            EntityType = entityType,
+            EntityId = entityId,
+            Action = action,
+            Text = text.Length > 1000 ? text.Substring(0, 1000) : text
+        });
+    }
+}
+
+/// <summary>Creates in-app notifications and queues e-mails. Saved by the caller.</summary>
+public sealed class NotificationService
+{
+    private readonly IAppDbContext _db;
+    private readonly IClock _clock;
+
+    public NotificationService(IAppDbContext db, IClock clock)
+    {
+        _db = db;
+        _clock = clock;
+    }
+
+    /// <summary>
+    /// Notifies each user once per dedup key (when given): in-app always, e-mail when the user has an
+    /// address. Returns the number of users notified.
+    /// </summary>
+    public async Task<int> NotifyAsync(IEnumerable<Guid> userIds, string kind, string title, string text, string link,
+        string? dedupKey, CancellationToken cancellationToken)
+    {
+        var ids = userIds.Distinct().ToList();
+        if (ids.Count == 0)
+        {
+            return 0;
+        }
+        var users = await _db.Users.AsNoTracking().Where(u => ids.Contains(u.Id) && u.IsActive).ToListAsync(cancellationToken);
+        var count = 0;
+        foreach (var user in users)
+        {
+            if (dedupKey is not null)
+            {
+                var key = dedupKey + ":" + user.Id.ToString("N");
+                var exists = await _db.Notifications.AnyAsync(n => n.DedupKey == key, cancellationToken)
+                    || _db.Notifications.Local.Any(n => n.DedupKey == key);
+                if (exists)
+                {
+                    continue;
+                }
+                AddFor(user, kind, title, text, link, key);
+            }
+            else
+            {
+                AddFor(user, kind, title, text, link, null);
+            }
+            count++;
+        }
+        return count;
+    }
+
+    private void AddFor(AppUser user, string kind, string title, string text, string link, string? key)
+    {
+        _db.Notifications.Add(new Notification
+        {
+            Id = Guid.NewGuid(),
+            UserId = user.Id,
+            CreatedAt = _clock.UtcNow,
+            Kind = kind,
+            Title = title,
+            Text = text,
+            Link = link,
+            DedupKey = key
+        });
+        if (!string.IsNullOrWhiteSpace(user.Email))
+        {
+            _db.Outbox.Add(new OutboxMessage
+            {
+                Id = Guid.NewGuid(),
+                CreatedAt = _clock.UtcNow,
+                To = user.Email,
+                Subject = "DAFA Quality: " + title,
+                Body = text + "\n\nOpen: " + link
+            });
+        }
+    }
+}
+
+/// <summary>A background job. Jobs run hourly from the host and on demand from the admin page.</summary>
+public interface IJob
+{
+    string Name { get; }
+    TimeSpan Interval { get; }
+    Task<string> RunAsync(CancellationToken cancellationToken);
+}
+
+public sealed class JobRunner
+{
+    private readonly IEnumerable<IJob> _jobs;
+    private readonly IAppDbContext _db;
+    private readonly IClock _clock;
+
+    public JobRunner(IEnumerable<IJob> jobs, IAppDbContext db, IClock clock)
+    {
+        _jobs = jobs;
+        _db = db;
+        _clock = clock;
+    }
+
+    public IReadOnlyList<string> JobNames => _jobs.Select(j => j.Name).ToList();
+
+    /// <summary>Runs jobs whose interval has passed. Returns how many ran.</summary>
+    public async Task<int> RunDueAsync(CancellationToken cancellationToken)
+    {
+        var ran = 0;
+        foreach (var job in _jobs)
+        {
+            var state = await _db.JobStates.FirstOrDefaultAsync(s => s.Name == job.Name, cancellationToken);
+            if (state?.LastRunAt is not null && _clock.UtcNow - state.LastRunAt.Value < job.Interval)
+            {
+                continue;
+            }
+            await RunOneAsync(job, cancellationToken);
+            ran++;
+        }
+        return ran;
+    }
+
+    /// <summary>Runs every job now (admin "run jobs now").</summary>
+    public async Task<List<JobResult>> RunAllAsync(CancellationToken cancellationToken)
+    {
+        var results = new List<JobResult>();
+        foreach (var job in _jobs)
+        {
+            results.Add(await RunOneAsync(job, cancellationToken));
+        }
+        return results;
+    }
+
+    private async Task<JobResult> RunOneAsync(IJob job, CancellationToken cancellationToken)
+    {
+        string result;
+        try
+        {
+            result = await job.RunAsync(cancellationToken);
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            _db.DiscardChanges();
+            result = "Failed: " + ex.Message;
+        }
+        var state = await _db.JobStates.FirstOrDefaultAsync(s => s.Name == job.Name, cancellationToken);
+        if (state is null)
+        {
+            state = new JobState { Id = Guid.NewGuid(), Name = job.Name };
+            _db.JobStates.Add(state);
+        }
+        state.LastRunAt = _clock.UtcNow;
+        state.LastResult = result.Length > 500 ? result.Substring(0, 500) : result;
+        await _db.SaveChangesAsync(cancellationToken);
+        return new JobResult(job.Name, state.LastResult);
+    }
+}
+
+public sealed record JobResult(string Name, string Result);
+
+/// <summary>Sends queued e-mails through the configured sender.</summary>
+public sealed class OutboxDispatchJob : IJob
+{
+    private readonly IAppDbContext _db;
+    private readonly IEmailSender _sender;
+    private readonly IClock _clock;
+
+    public OutboxDispatchJob(IAppDbContext db, IEmailSender sender, IClock clock)
+    {
+        _db = db;
+        _sender = sender;
+        _clock = clock;
+    }
+
+    public string Name => "Send e-mails";
+    public TimeSpan Interval => TimeSpan.FromMinutes(5);
+
+    public async Task<string> RunAsync(CancellationToken cancellationToken)
+    {
+        if (_sender.Name == "Outbox")
+        {
+            return "Test mode: e-mails stay in the outbox.";
+        }
+        var pending = await _db.Outbox.Where(m => m.SentAt == null && m.Attempts < 5)
+            .OrderBy(m => m.CreatedAt).Take(100).ToListAsync(cancellationToken);
+        var sent = 0;
+        foreach (var message in pending)
+        {
+            message.Attempts++;
+            try
+            {
+                await _sender.SendAsync(message, cancellationToken);
+                message.SentAt = _clock.UtcNow;
+                message.LastError = null;
+                sent++;
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                message.LastError = ex.Message;
+            }
+        }
+        await _db.SaveChangesAsync(cancellationToken);
+        return "Sent " + sent + " of " + pending.Count + ".";
+    }
+}
+
+public static class Guard
+{
+    public static void Require(bool condition, string message = "You do not have access to this.")
+    {
+        if (!condition)
+        {
+            throw new ForbiddenException(message);
+        }
+    }
+}

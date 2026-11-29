@@ -1,0 +1,128 @@
+/* Notification bell and sign-in help, from dafa-contracts r3.css. */
+/* ---------- Notification bell ---------- */
+.bell {
+  position: relative;
+}
+
+.bell__btn {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border: 1px solid var(--border-soft);
+  border-radius: var(--r-control);
+  background: var(--surface);
+  color: var(--text);
+  cursor: pointer;
+  transition: background-color var(--ease);
+}
+
+.bell__btn:hover {
+  background: var(--tint-2);
+}
+
+.bell__badge {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 5px;
+  border-radius: var(--r-pill);
+  background: var(--red-fg);
+  color: var(--on-danger);
+  font-size: 12px;
+  font-weight: 700;
+  display: grid;
+  place-items: center;
+  box-shadow: 0 0 0 2px var(--page);
+}
+
+.bell__panel {
+  position: absolute;
+  z-index: 40;
+  right: 0;
+  top: calc(100% + 8px);
+  width: min(420px, calc(100vw - 24px));
+  max-height: min(560px, calc(100vh - 100px));
+  display: flex;
+  flex-direction: column;
+  background: var(--surface);
+  border-radius: var(--r-card);
+  box-shadow: var(--shadow-pop);
+  overflow: hidden;
+}
+
+.bell__head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 16px 10px;
+}
+
+.bell__list {
+  overflow-y: auto;
+}
+
+.bell__list li {
+  list-style: none;
+}
+
+.bell__item {
+  display: flex;
+  gap: 10px;
+  width: 100%;
+  padding: 10px 16px;
+  border: 0;
+  border-top: 1px solid var(--hairline);
+  background: transparent;
+  font: inherit;
+  text-align: left;
+  color: var(--text);
+  cursor: pointer;
+}
+
+.bell__item:hover {
+  background: var(--row-hover);
+}
+
+.bell__item--unread {
+  background: var(--tint-2);
+  box-shadow: inset 3px 0 0 var(--primary);
+}
+
+.bell__title {
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.bell__body {
+  font-size: 13px;
+  color: var(--text-3);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.bell__empty {
+  padding: 8px 16px 18px;
+}
+
+.bell__foot {
+  padding: 10px 16px;
+  border-top: 1px solid var(--hairline);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+@media (max-width: 720px) {
+  .bell__panel {
+    position: fixed;
+    left: 12px;
+    right: 12px;
+    top: 68px;
+    width: auto;
+  }
+}

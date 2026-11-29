@@ -1,0 +1,81 @@
+import { Suspense, useEffect } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { Route, Routes } from 'react-router-dom';
+import { ApiError } from './api/api';
+import type { DevConfig } from './api/types';
+import { qk, SessionProvider, useApi, useMeQuery, useSitesQuery } from './app/context';
+import { browser, isInsecurePage, secureUrl } from './app/signin';
+import { DevSignIn, EntraSignIn, NoAccess, Splash, StartError } from './app/SignIn';
+import { RouteErrorBoundary } from './components';
+import { browserLanguage, I18nProvider } from './i18n';
+import { lazyPage } from './lib/lazyPage';
+import { Home } from './pages/Home';
+import { NotFound } from './pages/NotFound';
+import { AppShell } from './shell/AppShell';
+
+// Split by route: Home loads with the shell, everything else on demand.
+const Profile = lazyPage(() => import('./pages/Profile').then((m) => m.Profile));
+const ComingSoon = lazyPage(() => import('./pages/ComingSoon').then((m) => m.ComingSoon));
+const SystemSettings = lazyPage(() => import('./pages/settings/SystemSettings').then((m) => m.SystemSettings));
+
+function SignedOutApp() {
+  const api = useApi();
+  const config = useQuery({ queryKey: qk.devConfig, queryFn: () => api.getDevConfig(), retry: false, staleTime: Infinity, networkMode: 'always' });
+  const me = useMeQuery();
+  const sites = useSitesQuery(!!me.data);
+
+  // The session cookie is `Secure`: on plain http nobody can sign in, so move to https first.
+  const toHttps = config.data?.httpsRequired === true && isInsecurePage();
+  useEffect(() => {
+    if (toHttps) browser.replace(secureUrl());
+  }, [toHttps]);
+
+  if (toHttps || me.isLoading) return <Splash />;
+  if (me.isError || !me.data) {
+    if (me.error instanceof ApiError && (me.error.status === 401 || me.error.status === 403)) {
+      if (config.isLoading) return <Splash />;
+      const mode: DevConfig = config.data ?? { authMode: 'Dev', accessCodeRequired: false };
+      if (mode.authMode === 'Entra') return me.error.status === 403 ? <NoAccess onRetry={() => void me.refetch()} /> : <EntraSignIn />;
+      return <DevSignIn config={mode} />;
+    }
+    return <StartError text="The server did not answer. Check your connection and try again." onRetry={() => void me.refetch()} />;
+  }
+  if (sites.isError) return <StartError text="The reference data could not be loaded." onRetry={() => void sites.refetch()} />;
+  if (!sites.data) return <Splash />;
+
+  return (
+    // Keyed on the user: switching demo user rebuilds the shell, navigation and every page.
+    <I18nProvider language={me.data.language}>
+      <SessionProvider key={me.data.id} me={me.data} sites={sites.data}>
+        <Suspense fallback={<Splash />}>
+          <RouteErrorBoundary>
+            <Routes>
+              <Route element={<AppShell />}>
+                <Route index element={<Home />} />
+                <Route path="/profile" element={<Profile />} />
+                <Route path="/settings" element={<SystemSettings />} />
+                <Route path="/inspect/new" element={<ComingSoon area="nav.newInspection" />} />
+                <Route path="/inspections" element={<ComingSoon area="nav.inspections" />} />
+                <Route path="/approvals" element={<ComingSoon area="nav.approvals" />} />
+                <Route path="/defects" element={<ComingSoon area="nav.defects" />} />
+                <Route path="/capa" element={<ComingSoon area="nav.capa" />} />
+                <Route path="/dashboards" element={<ComingSoon area="nav.dashboards" />} />
+                <Route path="/templates" element={<ComingSoon area="nav.templates" />} />
+                <Route path="*" element={<NotFound />} />
+              </Route>
+            </Routes>
+          </RouteErrorBoundary>
+        </Suspense>
+      </SessionProvider>
+    </I18nProvider>
+  );
+}
+
+export function App() {
+  // Before sign-in the screens follow the browser language; after sign-in the user's own.
+  return (
+    <I18nProvider language={browserLanguage()}>
+      <SignedOutApp />
+    </I18nProvider>
+  );
+}

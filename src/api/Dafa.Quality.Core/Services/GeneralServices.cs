@@ -208,6 +208,7 @@ public sealed class SystemAdminService
             To = m.To,
             Subject = m.Subject,
             Body = m.Body,
+            HtmlBody = m.HtmlBody,
             SentAt = m.SentAt,
             LastError = m.LastError
         }).ToList();

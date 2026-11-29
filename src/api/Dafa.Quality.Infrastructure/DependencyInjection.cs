@@ -1,7 +1,10 @@
 using Dafa.Quality.Core.Abstractions;
+using Dafa.Quality.Core.Notifications;
 using Dafa.Quality.Core.Orders;
 using Dafa.Quality.Infrastructure.Data;
+using Dafa.Quality.Core.Reports;
 using Dafa.Quality.Infrastructure.Providers;
+using Dafa.Quality.Infrastructure.Reports;
 using Dafa.Quality.Infrastructure.Seed;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
@@ -99,5 +102,9 @@ public static class DependencyInjection
         }
         var minutes = int.TryParse(configuration["Orders:SyncMinutes"], out var m) && m > 0 ? m : 15;
         services.AddSingleton(new OrderSyncOptions { SyncMinutes = minutes });
+        // Links in e-mails: App:BaseUrl (e.g. the test site address); empty keeps links relative.
+        services.AddSingleton(AppLinkOptions.From(configuration["App:BaseUrl"]));
+
+        services.AddSingleton<IInspectionReportRenderer, MigraDocInspectionReportRenderer>();
     }
 }

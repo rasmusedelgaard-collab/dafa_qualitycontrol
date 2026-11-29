@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Mail;
+using System.Text;
 using Dafa.Quality.Core.Abstractions;
 using Dafa.Quality.Core.Domain;
 using Microsoft.Extensions.Configuration;
@@ -44,7 +45,18 @@ public sealed class SmtpEmailSender : IEmailSender
         {
             client.Credentials = new NetworkCredential(user, section["Password"]);
         }
-        using var mail = new MailMessage(from, message.To, message.Subject, message.Body);
+        using var mail = new MailMessage(from, message.To, message.Subject, message.Body)
+        {
+            SubjectEncoding = Encoding.UTF8,
+            BodyEncoding = Encoding.UTF8,
+            IsBodyHtml = false
+        };
+        if (!string.IsNullOrWhiteSpace(message.HtmlBody))
+        {
+            // The text body is the first alternative; the HTML view follows, and mail clients show
+            // the last alternative they can render.
+            mail.AlternateViews.Add(AlternateView.CreateAlternateViewFromString(message.HtmlBody, Encoding.UTF8, "text/html"));
+        }
         await client.SendMailAsync(mail, cancellationToken);
     }
 }

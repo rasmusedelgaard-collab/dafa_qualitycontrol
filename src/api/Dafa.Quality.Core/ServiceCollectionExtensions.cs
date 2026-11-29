@@ -1,6 +1,8 @@
 using Dafa.Quality.Core.Abstractions;
 using Dafa.Quality.Core.Inspections;
+using Dafa.Quality.Core.Notifications;
 using Dafa.Quality.Core.Orders;
+using Dafa.Quality.Core.Reports;
 using Dafa.Quality.Core.Services;
 using Dafa.Quality.Core.Templates;
 using Microsoft.Extensions.DependencyInjection;
@@ -15,6 +17,7 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<IClock, SystemClock>();
         services.AddScoped<AuditService>();
         services.AddScoped<NotificationService>();
+        services.AddScoped<InspectionNotifier>();
         services.AddScoped<MeService>();
         services.AddScoped<InboxService>();
         services.AddScoped<SystemAdminService>();
@@ -29,6 +32,7 @@ public static class ServiceCollectionExtensions
         services.AddScoped<InspectionService>();
         services.AddScoped<InspectionMediaService>();
         services.AddScoped<DefectService>();
+        services.AddScoped<InspectionReportService>();
         return services;
     }
 }

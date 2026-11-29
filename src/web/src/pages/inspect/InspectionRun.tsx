@@ -1,10 +1,11 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useParams } from 'react-router-dom';
-import type { Answer, AnswerInput, Inspection, InspectionResult, TemplateItem } from '../../api/types';
+import { LANGUAGES, type Answer, type AnswerInput, type Inspection, type InspectionResult, type LanguageCode, type TemplateItem } from '../../api/types';
 import { qk, useApi } from '../../app/context';
 import { Button, Card, CardTitle, ErrorState, Field, Modal, NumberValueInput, Pill, Segmented, Select, SkeletonRows, Textarea, useToast } from '../../components';
-import { useT, useText, type MessageKey } from '../../i18n';
+import { useI18n, useT, useText, type MessageKey } from '../../i18n';
+import { saveBlob } from '../../lib/format';
 import { formatDateTime } from '../../lib/dates';
 import { isConflict } from '../../lib/errors';
 import { NotFound } from '../NotFound';
@@ -31,6 +32,11 @@ export function InspectionRun() {
     client.setQueryData(key, next);
     void client.invalidateQueries({ queryKey: qk.inspections(), exact: false, predicate: (q) => q.queryKey[1] !== id });
   };
+  /** After submit, approve or return: others were notified, and this user's own bell may change too. */
+  const acted = (next: Inspection) => {
+    put(next);
+    void client.invalidateQueries({ queryKey: qk.notifications });
+  };
   const onError = (e: unknown) => {
     if (isConflict(e)) {
       toast.show(t('inspect.stale'));
@@ -40,7 +46,7 @@ export function InspectionRun() {
   };
 
   const answer = useMutation({ mutationFn: (v: { itemId: string; input: AnswerInput }) => api.answer(id, v.itemId, v.input), onSuccess: put, onError });
-  const submit = useMutation({ mutationFn: (version: string) => api.submitInspection(id, version), onSuccess: put, onError });
+  const submit = useMutation({ mutationFn: (version: string) => api.submitInspection(id, version), onSuccess: acted, onError });
   const remove = useMutation({
     mutationFn: () => api.deleteInspection(id),
     onSuccess: () => {
@@ -175,6 +181,8 @@ export function InspectionRun() {
         ) : null}
       </Card>
 
+      <ReportCard inspection={i} />
+
       {editable && i.missing.length > 0 ? (
         <Card pad className="run-missing">
           <CardTitle>{t('inspect.notReady')}</CardTitle>
@@ -210,8 +218,8 @@ export function InspectionRun() {
       </div>
 
       {defect ? <DefectDialog inspection={i} target={defect} canChange={canChangeDefects} onDone={put} onClose={() => setDefect(null)} /> : null}
-      {dialog === 'approve' ? <ApproveDialog inspection={i} onDone={(x) => (put(x), setDialog(null))} onError={onError} onClose={() => setDialog(null)} /> : null}
-      {dialog === 'return' ? <ReturnDialog inspection={i} onDone={(x) => (put(x), setDialog(null))} onError={onError} onClose={() => setDialog(null)} /> : null}
+      {dialog === 'approve' ? <ApproveDialog inspection={i} onDone={(x) => (acted(x), setDialog(null))} onError={onError} onClose={() => setDialog(null)} /> : null}
+      {dialog === 'return' ? <ReturnDialog inspection={i} onDone={(x) => (acted(x), setDialog(null))} onError={onError} onClose={() => setDialog(null)} /> : null}
       {dialog === 'delete' ? (
         <Modal
           title={t('inspect.delete')}
@@ -231,6 +239,31 @@ export function InspectionRun() {
         </Modal>
       ) : null}
     </div>
+  );
+}
+
+/** Download the PDF report in a chosen language (default: the user's own). Available in every status. */
+function ReportCard({ inspection }: { inspection: Inspection }) {
+  const api = useApi();
+  const { language, t } = useI18n();
+  const toast = useToast();
+  const [lang, setLang] = useState<LanguageCode>(language);
+  const download = useMutation({
+    mutationFn: () => api.downloadReport(inspection.id, lang),
+    onSuccess: (f) => saveBlob(f.blob, f.fileName),
+    onError: (e) => toast.error(e),
+  });
+  return (
+    <Card pad className="run-report">
+      <CardTitle>{t('report.title')}</CardTitle>
+      <div className="run-report__row">
+        <Select aria-label={t('report.language')} value={lang} onChange={(e) => setLang(e.target.value as LanguageCode)} options={LANGUAGES.map((l) => ({ value: l.code, label: l.label }))} />
+        <Button variant="secondary" icon="download" loading={download.isPending} onClick={() => download.mutate()}>
+          {t('report.download')}
+        </Button>
+      </div>
+      {inspection.status !== 'Approved' ? <p className="caption">{t('report.draftNote')}</p> : null}
+    </Card>
   );
 }
 

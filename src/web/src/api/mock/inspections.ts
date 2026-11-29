@@ -4,6 +4,8 @@ import type { InspectionQuery, Answer, AnswerOutcome, Defect, Id, Inspection, In
 import { canSeeSite, newId, nowIso, type MockDb, type MockUser } from './db';
 import { fail, invalid, type MockContext } from './mockApi';
 import { computeSampling } from './templates';
+import { placeholderPdf } from './reportPdf';
+import { notifyApproved, notifyFailed, notifyReturned, notifySubmitted } from './notifications';
 
 /** What the mock stores: the inspection without derived fields. */
 export interface MockInspection {
@@ -129,7 +131,7 @@ export function toDto(db: MockDb, i: MockInspection, u: MockUser): Inspection {
   };
 }
 
-type InspectionsApi = Pick<Api, 'getInspections' | 'exportInspections' | 'getInspection' | 'createInspection' | 'updateInspection' | 'answer' | 'submitInspection' | 'approveInspection' | 'returnInspection' | 'deleteInspection'>;
+type InspectionsApi = Pick<Api, 'getInspections' | 'exportInspections' | 'downloadReport' | 'getInspection' | 'createInspection' | 'updateInspection' | 'answer' | 'submitInspection' | 'approveInspection' | 'returnInspection' | 'deleteInspection'>;
 
 export function inspectionsApi(ctx: MockContext): InspectionsApi {
   const { db } = ctx;
@@ -155,9 +157,6 @@ export function inspectionsApi(ctx: MockContext): InspectionsApi {
       i.computedResult = r;
       touch(i);
     }
-  };
-  const notify = (userIds: Id[], kind: string, title: string, text: string, link: string) => {
-    for (const userId of userIds) db.notifications.push({ id: newId(), userId, createdAt: nowIso(), kind, title, text, link, read: false });
   };
   const forbid = (cond: boolean, message: string) => {
     if (!cond) fail(403, 'Forbidden', message);
@@ -246,6 +245,18 @@ export function inspectionsApi(ctx: MockContext): InspectionsApi {
     getInspection: async (id) => {
       const u = internal();
       return toDto(db, find(id, u), u);
+    },
+
+    downloadReport: async (id, language) => {
+      const u = internal();
+      const i = find(id, u);
+      const blob = placeholderPdf(`Inspection report ${i.number}`, [
+        'Demo mode: this is a placeholder.',
+        'In the real app the server produces the full report (checklist, defects,',
+        'annotated photos and signatures) in English, Danish, Polish or Italian.',
+        `Language chosen: ${language.toUpperCase()}`,
+      ]);
+      return { blob, fileName: `${i.number}-${language}.pdf` };
     },
 
     createInspection: async (input) => {
@@ -391,11 +402,11 @@ export function inspectionsApi(ctx: MockContext): InspectionsApi {
       i.result = i.computedResult;
       if (type?.requiresApproval ?? true) {
         i.status = 'Submitted';
-        const managers = db.users.filter((x) => x.active && x.roles.includes('QcManager') && x.siteIds.includes(i.siteId) && x.id !== u.id).map((x) => x.id);
-        notify(managers, 'approval', `${i.number} waits for approval`, `${i.templateName} · ${i.orderNo} ${i.itemName} · result ${label(i.result)}`, `/inspections/${i.id}`);
+        notifySubmitted(db, i, u);
       } else {
         i.status = 'Approved';
         i.approvedAt = nowIso();
+        if (i.result === 'Fail') notifyFailed(db, i, u);
       }
       touch(i);
       ctx.audit('Inspection', i.id, 'Submitted', `Inspection ${i.number} submitted, result ${label(i.result)}.`);
@@ -416,7 +427,7 @@ export function inspectionsApi(ctx: MockContext): InspectionsApi {
       i.approvedById = u.id;
       touch(i);
       ctx.audit('Inspection', i.id, 'Approved', `Inspection ${i.number} approved as ${label(r)}.`);
-      if (i.inspectorId !== u.id) notify([i.inspectorId], 'approved', `${i.number} approved`, `Result ${label(r)}.`, `/inspections/${i.id}`);
+      notifyApproved(db, i, u);
       return toDto(db, i, u);
     },
 
@@ -430,7 +441,7 @@ export function inspectionsApi(ctx: MockContext): InspectionsApi {
       i.returnComment = input.comment.trim();
       touch(i);
       ctx.audit('Inspection', i.id, 'Returned', `Inspection ${i.number} returned: ${i.returnComment}`);
-      notify([i.inspectorId], 'returned', `${i.number} returned`, i.returnComment, `/inspections/${i.id}`);
+      notifyReturned(db, i, u);
       return toDto(db, i, u);
     },
 

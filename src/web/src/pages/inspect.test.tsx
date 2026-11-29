@@ -1,6 +1,6 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { renderApp } from '../test/renderApp';
 
 describe('inspect', () => {
@@ -116,5 +116,44 @@ describe('inspect', () => {
     const text = await csv.blob.text();
     expect(text.split('\r\n')[0]).toContain('Number;Site;Inspection type');
     expect(text).toContain(`${i.number};CN;`);
+  });
+
+  it('downloads the report as PDF in the chosen language', async () => {
+    // jsdom has no object URLs; saveBlob needs them.
+    const createUrl = vi.fn(() => 'blob:report');
+    vi.stubGlobal('URL', class extends URL {
+      static createObjectURL = createUrl;
+      static revokeObjectURL = vi.fn();
+    });
+    const { api } = renderApp('/inspect/new');
+    const spy = vi.spyOn(api, 'downloadReport');
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: /Li Wei/ }));
+    await user.click(await screen.findByRole('radio', { name: 'Final inspection' }));
+    const orders = await screen.findByRole('list', { name: 'Order' });
+    await user.click(orders.querySelector('button')!);
+    await user.click(await screen.findByRole('button', { name: 'Start inspection' }));
+    await screen.findByText(/Inspect \d+ of/);
+
+    const language = screen.getByRole('combobox', { name: 'Report language' });
+    expect(language).toHaveValue('en');
+    expect(screen.getByText(/the report is marked “Draft, not approved”/)).toBeInTheDocument();
+    await user.selectOptions(language, 'da');
+    await user.click(screen.getByRole('button', { name: 'Download report (PDF)' }));
+    await waitFor(() => expect(createUrl).toHaveBeenCalled());
+    expect(spy).toHaveBeenCalledWith(expect.any(String), 'da');
+
+    // The demo placeholder is a valid PDF: the cross-reference offsets point at the objects.
+    const file = await spy.mock.results[0]!.value;
+    expect(file.fileName).toMatch(/-da\.pdf$/);
+    expect(file.blob.type).toBe('application/pdf');
+    const pdf = await file.blob.text();
+    expect(pdf.startsWith('%PDF-1.4')).toBe(true);
+    const xref = Number(/startxref\n(\d+)/.exec(pdf)![1]);
+    expect(pdf.slice(xref, xref + 4)).toBe('xref');
+    const offsets = [...pdf.slice(xref).matchAll(/^(\d{10}) 00000 n $/gm)].map((m) => Number(m[1]));
+    expect(offsets).toHaveLength(5);
+    offsets.forEach((offset, n) => expect(pdf.slice(offset).startsWith(`${n + 1} 0 obj`)).toBe(true));
+    vi.unstubAllGlobals();
   });
 });

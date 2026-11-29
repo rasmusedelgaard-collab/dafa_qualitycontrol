@@ -199,6 +199,10 @@ export const en = {
   'approvals.intro': 'Inspections submitted at your sites. Open one to approve it or return it to the inspector.',
   'approvals.none': 'Nothing is waiting for your approval.',
   'approvals.notAllowed': 'Only QC managers approve inspections.',
+  'report.title': 'Report (PDF)',
+  'report.download': 'Download report (PDF)',
+  'report.language': 'Report language',
+  'report.draftNote': 'Until the inspection is approved, the report is marked “Draft, not approved”.',
 } as const;
 
 export type MessageKey = keyof typeof en;

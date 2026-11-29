@@ -175,6 +175,12 @@ jobs:
             ConnectionStrings = @{ Default = $env:DB_CONNECTION_STRING }
             Seed              = @{ DemoData = $true }
           }
+          # Links in notification e-mails point at the test site (repository variable MONSTERASP_SITE_URL).
+          if (-not [string]::IsNullOrWhiteSpace($env:SITE_URL)) {
+            $siteBase = $env:SITE_URL.Trim().TrimEnd('/')
+            if ($siteBase -notmatch '^https?://') { $siteBase = "https://$siteBase" }
+            $overrides.App = @{ BaseUrl = $siteBase }
+          }
           Merge-Hashtable $settings $overrides
 
           $settings | ConvertTo-Json -Depth 20 | Set-Content -Path $path -Encoding utf8NoBOM

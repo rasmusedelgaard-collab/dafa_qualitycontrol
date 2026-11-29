@@ -1,6 +1,7 @@
 using Dafa.Quality.Core.Common;
 using Dafa.Quality.Core.Dtos;
 using Dafa.Quality.Core.Inspections;
+using Dafa.Quality.Core.Reports;
 using Microsoft.AspNetCore.Mvc;
 
 namespace Dafa.Quality.Api.Controllers;
@@ -11,12 +12,25 @@ public class InspectionsController : ApiControllerBase
     private readonly InspectionService _service;
     private readonly InspectionMediaService _media;
     private readonly DefectService _defects;
+    private readonly InspectionReportService _reports;
 
-    public InspectionsController(InspectionService service, InspectionMediaService media, DefectService defects)
+    public InspectionsController(InspectionService service, InspectionMediaService media, DefectService defects, InspectionReportService reports)
     {
         _service = service;
         _media = media;
         _defects = defects;
+        _reports = reports;
+    }
+
+    // ----- PDF report (T12) -----
+
+    /// <summary>The inspection report as PDF; <paramref name="lang"/> is en, da, pl or it (default: the user's language).</summary>
+    [HttpGet("{id:guid}/report")]
+    public async Task<IActionResult> Report(Guid id, [FromQuery] string? lang, CancellationToken ct)
+    {
+        var (pdf, fileName) = await _reports.BuildAsync(id, lang, ct);
+        Response.Headers.CacheControl = "private, no-store";
+        return File(pdf, "application/pdf", fileName);
     }
 
     // ----- Defects (T10) -----

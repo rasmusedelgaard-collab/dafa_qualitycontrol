@@ -198,4 +198,8 @@ export const pl: Messages = {
   'approvals.intro': 'Kontrole wysłane w Twoich zakładach. Otwórz kontrolę, aby ją zatwierdzić lub zwrócić kontrolerowi.',
   'approvals.none': 'Nic nie czeka na Twoje zatwierdzenie.',
   'approvals.notAllowed': 'Tylko kierownicy QC zatwierdzają kontrole.',
+  'report.title': 'Raport (PDF)',
+  'report.download': 'Pobierz raport (PDF)',
+  'report.language': 'Język raportu',
+  'report.draftNote': 'Do czasu zatwierdzenia kontroli raport jest oznaczony „Wersja robocza, niezatwierdzona”.',
 };

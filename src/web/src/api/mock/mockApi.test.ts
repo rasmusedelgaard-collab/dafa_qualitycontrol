@@ -157,3 +157,46 @@ describe('mock API inspections', () => {
     await expect(api.approveInspection(i.id, { version: i.version })).rejects.toMatchObject({ status: 403 });
   });
 });
+
+describe('mock API notifications', () => {
+  const INCOMING = '1b000000-0000-4000-8000-000000000001';
+  const ready = async (api: ReturnType<typeof createMockApi>) => {
+    const order = (await api.searchOrders({ kind: 'Purchase', pageSize: 1 })).items[0]!;
+    const template = (await api.matchTemplates(INCOMING, null))[0]!;
+    let i = await api.createInspection({ inspectionTypeId: INCOMING, templateId: template.id, orderId: order.id });
+    for (const itemId of ['coa', 'label', 'packaging']) i = await api.answer(i.id, itemId, { outcome: 'Pass' });
+    return api.answer(i.id, 'hardness', { numberValue: 70 });
+  };
+  const about = async (api: ReturnType<typeof createMockApi>, id: string) => (await api.getNotifications()).items.filter((n) => n.link === `/inspections/${id}`);
+
+  it('tells the other party in their language and never the actor', async () => {
+    const api = createMockApi();
+    await api.devLogin(USERS.inspectorDk);
+    let i = await ready(api);
+    i = await api.submitInspection(i.id, i.version);
+    expect(await about(api, i.id)).toEqual([]);
+
+    await api.devLogin(USERS.managerDk);
+    const [waiting] = await about(api, i.id);
+    expect(waiting).toMatchObject({ kind: 'InspectionSubmitted', title: `${i.number} afventer din godkendelse`, read: false });
+    i = await api.returnInspection(i.id, { version: i.version, comment: 'Tilføj batch.' });
+
+    await api.devLogin(USERS.inspectorDk);
+    const [returned] = await about(api, i.id);
+    expect(returned).toMatchObject({ kind: 'InspectionReturned', title: `${i.number} er sendt retur til dig` });
+    expect(returned?.text).toContain('Tilføj batch.');
+    i = await api.submitInspection(i.id, i.version);
+
+    await api.devLogin(USERS.admin);
+    i = await api.approveInspection(i.id, { version: i.version, result: 'Fail', comment: 'Wrong batch.' });
+    expect(await about(api, i.id)).toEqual([]);
+    const mails = (await api.getOutbox()).filter((m) => m.subject.includes(i.number));
+    expect(mails.map((m) => m.to).sort()).toEqual(['jonas.berg@example.com', 'jonas.berg@example.com', 'mette.holm@example.com', 'mette.holm@example.com', 'mette.holm@example.com']);
+    expect(mails.find((m) => m.subject === `DAFA Quality: ${i.number} er afvist`)?.body).toContain('Åbn inspektionen: /inspections/');
+
+    await api.devLogin(USERS.inspectorDk);
+    expect((await about(api, i.id)).map((n) => n.kind).sort()).toEqual(['InspectionApproved', 'InspectionReturned']);
+    await api.devLogin(USERS.managerDk);
+    expect((await about(api, i.id)).map((n) => n.kind).sort()).toEqual(['InspectionFailed', 'InspectionSubmitted', 'InspectionSubmitted']);
+  });
+});

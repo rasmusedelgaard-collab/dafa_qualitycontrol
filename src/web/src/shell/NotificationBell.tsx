@@ -8,8 +8,9 @@ import { useT } from '../i18n';
 import { formatDateTime } from '../lib/dates';
 
 const KIND_ICON: Record<string, IconName> = {
-  InspectionSubmitted: 'check',
+  InspectionSubmitted: 'clipboard',
   InspectionReturned: 'alert',
+  InspectionApproved: 'check',
   InspectionFailed: 'flag',
   CapaAssigned: 'wrench',
   CapaDueSoon: 'calendar',

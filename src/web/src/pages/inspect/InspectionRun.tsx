@@ -32,6 +32,11 @@ export function InspectionRun() {
     client.setQueryData(key, next);
     void client.invalidateQueries({ queryKey: qk.inspections(), exact: false, predicate: (q) => q.queryKey[1] !== id });
   };
+  /** After submit, approve or return: others were notified, and this user's own bell may change too. */
+  const acted = (next: Inspection) => {
+    put(next);
+    void client.invalidateQueries({ queryKey: qk.notifications });
+  };
   const onError = (e: unknown) => {
     if (isConflict(e)) {
       toast.show(t('inspect.stale'));
@@ -41,7 +46,7 @@ export function InspectionRun() {
   };
 
   const answer = useMutation({ mutationFn: (v: { itemId: string; input: AnswerInput }) => api.answer(id, v.itemId, v.input), onSuccess: put, onError });
-  const submit = useMutation({ mutationFn: (version: string) => api.submitInspection(id, version), onSuccess: put, onError });
+  const submit = useMutation({ mutationFn: (version: string) => api.submitInspection(id, version), onSuccess: acted, onError });
   const remove = useMutation({
     mutationFn: () => api.deleteInspection(id),
     onSuccess: () => {
@@ -213,8 +218,8 @@ export function InspectionRun() {
       </div>
 
       {defect ? <DefectDialog inspection={i} target={defect} canChange={canChangeDefects} onDone={put} onClose={() => setDefect(null)} /> : null}
-      {dialog === 'approve' ? <ApproveDialog inspection={i} onDone={(x) => (put(x), setDialog(null))} onError={onError} onClose={() => setDialog(null)} /> : null}
-      {dialog === 'return' ? <ReturnDialog inspection={i} onDone={(x) => (put(x), setDialog(null))} onError={onError} onClose={() => setDialog(null)} /> : null}
+      {dialog === 'approve' ? <ApproveDialog inspection={i} onDone={(x) => (acted(x), setDialog(null))} onError={onError} onClose={() => setDialog(null)} /> : null}
+      {dialog === 'return' ? <ReturnDialog inspection={i} onDone={(x) => (acted(x), setDialog(null))} onError={onError} onClose={() => setDialog(null)} /> : null}
       {dialog === 'delete' ? (
         <Modal
           title={t('inspect.delete')}

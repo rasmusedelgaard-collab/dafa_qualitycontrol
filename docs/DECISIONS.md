@@ -52,3 +52,12 @@
 - The font Liberation Sans (SIL OFL 1.1) is embedded, so the PDF looks the same on Windows hosting, Azure and Linux and covers Danish, Polish and Italian characters. PDFsharp's font resolver is global and resolves every family to it.
 - Photos use the annotated (drawn-on) version when there is one; at most 60 photos per report. Unsupported (WebP) or unreadable images are left out instead of failing the report; if rendering with images still fails, the report is rendered without images.
 - Times in the report are shown in the site's time zone (named in the footer), UTC if the zone is unknown on the host.
+
+## Notifications and e-mail (2026-11-29, T13)
+- Events (brief §4, R1 part): submitted for approval → the site's QC managers; returned → the inspector; failed → the site's QC managers. Added "approved" → the inspector (not in §4, but the inspector otherwise never learns the outcome). CAPA events (assigned, due in 3 days, overdue) come with T16 as their own notifier on the same NotificationService.
+- The person who acted is never notified. A failed result is not sent separately to the inspector, who already gets the approval with the result. Management and admins without a site are not notified (dashboards cover them).
+- "Failed" means the final result is Fail: on approval as Fail, or on submit for a type without approval. A submitted Fail waiting for approval is only the approval request (it states the result).
+- Texts are written per recipient in their profile language; result names and labels reuse the PDF report wording (ReportTexts). No per-user e-mail switch: §4 does not ask for one.
+- E-mails are plain HTML with inline styles plus a text body (SMTP sends both as alternatives); no attachments. Links are absolute when `App:BaseUrl` is set (deploy-test sets it from MONSTERASP_SITE_URL), else relative. Adding `Outbox.HtmlBody` changes the schema, so the test site is recreated on that deploy.
+- E-mails stay in the outbox in test mode; the existing "Send e-mails" job sends them with Smtp. No new infrastructure.
+

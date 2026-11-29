@@ -85,7 +85,10 @@ export interface OutboxMessage {
   createdAt: string;
   to: string;
   subject: string;
+  /** Plain-text body (the fallback for mail clients without HTML). */
   body: string;
+  /** HTML alternative, when the e-mail has one. */
+  htmlBody?: string | null;
   sentAt: string | null;
   lastError: string | null;
 }

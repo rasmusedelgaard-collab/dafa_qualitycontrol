@@ -656,3 +656,90 @@ export interface DefectPage extends Paged<DefectListItem> {
   totalQuantity: number;
   totalCostDkk: number;
 }
+
+// ----- Dashboards (T14) -----
+
+/** Filters of the quality dashboard: whole UTC days (yyyy-MM-dd), both inclusive. */
+export interface DashboardQuery {
+  from?: string;
+  to?: string;
+  siteId?: Id;
+  inspectionTypeId?: Id;
+}
+
+/** Headline KPIs of completed inspections; rates in % with one decimal, null without data (docs/DECISIONS.md). */
+export interface KpiSet {
+  completed: number;
+  passed: number;
+  firstPass: number;
+  unitsInspected: number;
+  defectQuantity: number;
+  passRate: number | null;
+  firstPassYield: number | null;
+  defectsPer100: number | null;
+  avgLeadTimeHours: number | null;
+  avgApprovalWaitHours: number | null;
+}
+
+export interface OpenWorkload {
+  inProgress: number;
+  waitingApproval: number;
+  returned: number;
+  total: number;
+}
+
+export interface TrendPoint {
+  /** yyyy-MM */
+  month: string;
+  kpis: KpiSet;
+}
+
+export interface ParetoRow {
+  defectTypeId: Id | null;
+  code: string | null;
+  name: Text | null;
+  isOther: boolean;
+  count: number;
+  quantity: number;
+  percent: number;
+  cumulativePercent: number;
+}
+
+export interface SeverityRow {
+  severity: Severity;
+  count: number;
+  quantity: number;
+}
+
+export interface SiteKpi {
+  siteId: Id;
+  siteCode: string;
+  siteName: string;
+  kpis: KpiSet;
+  open: OpenWorkload;
+}
+
+export interface InspectorWorkload {
+  userId: Id;
+  name: string;
+  inProgress: number;
+  waitingApproval: number;
+  returned: number;
+  completed: number;
+}
+
+export interface QualityDashboard {
+  from: string;
+  to: string;
+  previousFrom: string;
+  previousTo: string;
+  current: KpiSet;
+  previous: KpiSet;
+  open: OpenWorkload;
+  trend: TrendPoint[];
+  pareto: ParetoRow[];
+  severity: SeverityRow[];
+  results: { pass: number; conditionalPass: number; fail: number };
+  sites: SiteKpi[];
+  inspectors: InspectorWorkload[];
+}

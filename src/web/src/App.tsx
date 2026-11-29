@@ -23,6 +23,7 @@ const InspectionList = lazyPage(() => import('./pages/inspect/InspectionList').t
 const InspectionRun = lazyPage(() => import('./pages/inspect/InspectionRun').then((m) => m.InspectionRun));
 const Approvals = lazyPage(() => import('./pages/inspect/Approvals').then((m) => m.Approvals));
 const DefectList = lazyPage(() => import('./pages/defects/DefectList').then((m) => m.DefectList));
+const Dashboards = lazyPage(() => import('./pages/dashboards/Dashboards').then((m) => m.Dashboards));
 const Settings = lazyPage(() => import('./pages/settings/Settings').then((m) => m.Settings));
 
 function SignedOutApp() {
@@ -68,7 +69,7 @@ function SignedOutApp() {
                 <Route path="/approvals" element={<Approvals />} />
                 <Route path="/defects" element={<DefectList />} />
                 <Route path="/capa" element={<ComingSoon area="nav.capa" />} />
-                <Route path="/dashboards" element={<ComingSoon area="nav.dashboards" />} />
+                <Route path="/dashboards" element={<Dashboards />} />
                 <Route path="/templates" element={<TemplateList />} />
                 <Route path="/templates/:id" element={<TemplateEditor />} />
                 <Route path="*" element={<NotFound />} />

@@ -10,6 +10,8 @@ import { templatesApi } from './templates';
 import { inspectionsApi } from './inspections';
 import { mediaApi } from './media';
 import { defectsApi } from './defects';
+import { dashboardsApi } from './dashboards';
+import { seedHistory } from './seedHistory';
 
 export interface MockOptions {
   latencyMs?: number;
@@ -17,6 +19,8 @@ export interface MockOptions {
   rememberUser?: boolean;
   accessCode?: string;
   db?: MockDb;
+  /** Add six months of finished demo inspections (demo build; tests start without inspections). */
+  demoHistory?: boolean;
 }
 
 const USER_KEY = 'dafa.quality.mock.user';
@@ -62,6 +66,7 @@ function page<T>(items: T[], pageNo = 1, pageSize = 50): Paged<T> {
 
 export function createMockApi(options: MockOptions = {}): Api & { ctx: MockContext } {
   const db = options.db ?? seedDb();
+  if (!options.db && options.demoHistory) seedHistory(db);
   const latency = options.latencyMs ?? 0;
   let currentId: Id | null = null;
   if (options.rememberUser) {
@@ -136,6 +141,7 @@ export function createMockApi(options: MockOptions = {}): Api & { ctx: MockConte
     ...wrap(inspectionsApi(ctx)),
     ...wrap(mediaApi(ctx)),
     ...wrap(defectsApi(ctx)),
+    ...wrap(dashboardsApi(ctx)),
     // Synchronous: the data URL itself is the address (empty when the photo is unknown or hidden).
     photoUrl: (id, photoId, annotated) => {
       const i = db.inspections.find((x) => x.id === id);

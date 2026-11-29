@@ -61,3 +61,23 @@
 - E-mails are plain HTML with inline styles plus a text body (SMTP sends both as alternatives); no attachments. Links are absolute when `App:BaseUrl` is set (deploy-test sets it from MONSTERASP_SITE_URL), else relative. Adding `Outbox.HtmlBody` changes the schema, so the test site is recreated on that deploy.
 - E-mails stay in the outbox in test mode; the existing "Send e-mails" job sends them with Smtp. No new infrastructure.
 
+## Dashboards (2026-11-29, T14)
+- Scope: who sees what follows the inspection rules. QC managers, Management and Admin open dashboards; QC managers see only their sites (asking for another site is 403); inspectors and production users get 403.
+- Period: whole UTC days, both ends inclusive, default the last 90 days, at most 24 months (732 days). The previous period is the same number of days immediately before; the tiles compare against it. Rows are loaded with a narrow projection and aggregated in memory (SQLite cannot sum decimals).
+- **Completed inspection**: status Approved (or Closed) with an approval time. The date that places it in a period or month is the approval time (`ApprovedAt`); for types without approval this is the submit time. Drafts, in-progress, submitted and returned inspections are never in the KPIs, only in the workload.
+- **Inspections completed** = number of completed inspections in the period.
+- **Pass rate** = completed with final result Pass or Conditional pass ÷ completed × 100, one decimal. The final result includes a QC manager's override.
+- **First-pass yield** = completed with final result Pass that were never returned (`ReturnCount` = 0) ÷ completed × 100. Conditional pass is not first-pass (it needed a deviation).
+- **Defects per 100 units** = sum of defect quantity ÷ units inspected × 100, two decimals, over completed inspections that have units. Units inspected = sample size, or lot size when the checklist has no sampling; inspections with neither (no sampling, lot size 0) are left out of both numerator and denominator. Failed checklist items without a logged defect are not counted (they have no quantity).
+- **Lead time** = mean hours from start (`CreatedAt`) to completion, over completed inspections. Shown in hours, or days from 48 h.
+- **Approval wait** = mean hours from the last submission (`SubmittedAt`, overwritten by a resubmit) to approval, over completed inspections a QC manager approved (types without approval are left out, so they do not pull the mean to zero).
+- **Open now** (not limited to the period, but to the site and type filters): Draft/In progress, Submitted (waiting for approval), Returned.
+- **Trend**: the same KPIs per calendar month (UTC) of the approval date; months at the edges hold only the days inside the period.
+- **Pareto, severity, results**: defects of the inspections completed in the period. Pareto ranks defect types by quantity (then count), shows the top 10 and sums the rest as "Other types"; defects without a catalogue type form one "Not in catalogue" row. Cumulative % is of the total quantity; the bars of the types that start before 80 % are highlighted.
+- No data gives null ("–"), never 0 %. Rates and averages are rounded half away from zero; C# (`DashboardMath`) and TypeScript (`lib/kpi.ts`) share the same reference test cases.
+- Whether an inspection was returned did not survive a resubmit (the return comment is cleared), so `Inspection.ReturnCount` was added and is incremented by every return. This is a schema change: the test site's database is recreated on the next deploy (`Database:RecreateOnModelChange`). Inspections returned before this change cannot be told apart, which only matters on the test site.
+- CSV export: same conventions as the register (semicolon, UTF-8 with BOM, formula-safe, invariant numbers). One table with a `Table` column (Month, Site, Total, Previous period) so it filters in Excel; Pareto and splits are on screen only.
+- Charts are plain HTML/CSS bars with the values as text (and a table view for the trend), no chart library; status colours only for results and severity. Trend shows one metric at a time (no dual axes).
+- Demo history: the demo build and, with the new setting `Seed:DemoHistory=true` (set by the deploy-test workflow; off in appsettings and in tests), the API seed six months of finished inspections (about 110 across the four sites, with defects, overrides, returns and some open work) while the inspection table is empty. Numbers continue the yearly sequence.
+- Not in R1: product type and supplier filters, on-time completion (inspections have no due date yet), open/overdue CAPAs (T16–T17), cost of poor quality and supplier scorecard (T18).
+

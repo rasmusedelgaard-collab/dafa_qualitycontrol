@@ -1,5 +1,7 @@
 import type {
   AuditEvent,
+  DashboardQuery,
+  QualityDashboard,
   DefectCategory,
   DefectCategoryInput,
   DefectInput,
@@ -147,6 +149,11 @@ export interface Api {
   updateDefect(id: Id, defectId: Id, input: DefectInput): Promise<Inspection>;
   deleteDefect(id: Id, defectId: Id): Promise<Inspection>;
   getDefects(query?: DefectQuery): Promise<DefectPage>;
+
+  // Dashboards (QC managers: their sites; Management and Admin: all sites)
+  getQualityDashboard(query?: DashboardQuery): Promise<QualityDashboard>;
+  /** Monthly trend and per-site table as CSV. */
+  exportQualityDashboard(query?: DashboardQuery): Promise<FileDownload>;
 
   // Notifications
   getNotifications(): Promise<NotificationList>;

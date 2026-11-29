@@ -724,3 +724,251 @@ td.nowrap {
 td.cell-wide {
   min-width: 220px;
 }
+
+/* ----- Dashboards (T14) ----- */
+.dash-toolbar {
+  align-items: center;
+  margin-bottom: 0;
+}
+.dash-scroll {
+  max-width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+.dash-scroll .seg {
+  flex-wrap: nowrap;
+  white-space: nowrap;
+}
+.dash-export {
+  margin-left: auto;
+}
+.kpis {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(132px, 1fr));
+  gap: 10px;
+}
+.kpi {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.kpi__label {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-2);
+}
+.kpi__value {
+  font-size: 26px;
+  line-height: 1.15;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.kpi__delta {
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.kpi__delta .secondary {
+  display: block;
+  font-size: 12px;
+  white-space: nowrap;
+}
+.kpi__change {
+  font-weight: 700;
+  white-space: nowrap;
+}
+.kpi__change--good {
+  color: var(--green-fg);
+}
+.kpi__change--bad {
+  color: var(--red-fg);
+}
+.kpi__change--flat {
+  color: var(--text-2);
+}
+.kpi__hint {
+  margin-top: auto;
+  font-size: 12px;
+  color: var(--label);
+}
+.dash-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  gap: 12px;
+  align-items: start;
+}
+.dash-pair {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+@media (max-width: 1100px) {
+  .dash-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 720px) {
+  .dash-pair {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .kpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .kpi__value {
+    font-size: 22px;
+  }
+  .dash-export {
+    margin-left: 0;
+  }
+}
+.dash-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+.dash-card__head {
+  padding: 16px 18px 0;
+}
+.dash-note {
+  margin: -6px 0 0;
+}
+.dash-details summary {
+  cursor: pointer;
+  font-size: 13px;
+  color: var(--primary);
+  font-weight: 600;
+}
+.dash-details[open] summary {
+  margin-bottom: 8px;
+}
+
+/* Column chart: one column per month, value on top, baseline at the bottom. */
+.cols {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  gap: 6px;
+  height: 190px;
+}
+.cols__col {
+  flex: 1 1 0;
+  min-width: 28px;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 4px;
+}
+.cols__value {
+  font-size: 11px;
+  text-align: center;
+  color: var(--text-3);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.cols__track {
+  flex: 1 1 auto;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  border-bottom: 1px solid var(--border);
+}
+.cols__bar {
+  display: block;
+  width: min(36px, 70%);
+  background: var(--bar-soft);
+  border-radius: 4px 4px 0 0;
+}
+.cols__label {
+  font-size: 11px;
+  text-align: center;
+  color: var(--text-2);
+}
+
+/* Horizontal bars (Pareto). */
+.bars {
+  width: 100%;
+  border-collapse: collapse;
+}
+.bars td,
+.bars th {
+  padding: 5px 0;
+  vertical-align: bottom;
+}
+.bars__label {
+  text-align: left;
+  font-weight: 400;
+  width: 100%;
+  padding-right: 12px !important;
+}
+.bars__name {
+  display: block;
+  font-size: 13px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 100%;
+}
+.bars__track {
+  display: block;
+  height: 8px;
+  margin-top: 4px;
+  background: var(--track);
+  border-radius: 4px;
+}
+.bars__bar {
+  display: block;
+  height: 100%;
+  background: var(--seg-done);
+  border-radius: 4px;
+}
+.bars__bar--strong {
+  background: var(--primary);
+}
+.bars__num {
+  font-size: 13px;
+  padding-left: 12px !important;
+  white-space: nowrap;
+}
+
+/* 100 % stacked bar with a legend. */
+.dash-stack {
+  display: flex;
+  flex-direction: row;
+  gap: 2px;
+  height: 14px;
+  border-radius: 4px;
+  overflow: hidden;
+}
+.dash-stack__seg {
+  display: block;
+  min-width: 3px;
+}
+.legend {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+.legend li {
+  display: grid;
+  grid-template-columns: 10px 1fr auto 64px;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+}
+.legend .num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.legend__dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+}

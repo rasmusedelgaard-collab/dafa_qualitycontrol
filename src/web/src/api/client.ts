@@ -163,6 +163,9 @@ export function createHttpApi(): Api {
     getDefects: (query) => get(`defects${qs(query)}`),
     signatureUrl: (id, signatureId) => `${BASE}/inspections/${id}/signatures/${signatureId}`,
 
+    getQualityDashboard: (query) => get(`dashboards/quality${qs(query)}`),
+    exportQualityDashboard: (query) => download(`dashboards/quality/export${qs(query)}`, 'quality-dashboard.csv'),
+
     getNotifications: () => get('notifications'),
     markNotificationRead: (id) => post(`notifications/${id}/read`),
     markAllNotificationsRead: () => post('notifications/read'),

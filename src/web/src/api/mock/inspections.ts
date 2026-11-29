@@ -36,6 +36,8 @@ export interface MockInspection {
   overrideComment: string | null;
   comment: string | null;
   returnComment: string | null;
+  /** How often a QC manager returned it (first-pass yield counts only 0). */
+  returnCount: number;
   createdAt: string;
   submittedAt: string | null;
   approvedAt: string | null;
@@ -112,8 +114,9 @@ export function toDto(db: MockDb, i: MockInspection, u: MockUser): Inspection {
   const site = db.sites.find((s) => s.id === i.siteId)!;
   const name = (id: Id | null) => db.users.find((x) => x.id === id)?.name ?? '';
   const editable = isEditable(i, u);
-  const { samplingSettings: _s, approvedById, answers, photos, signatures, ...rest } = i;
+  const { samplingSettings: _s, returnCount: _r, approvedById, answers, photos, signatures, ...rest } = i;
   void _s;
+  void _r;
   return {
     ...rest,
     siteCode: site.code,
@@ -326,6 +329,7 @@ export function inspectionsApi(ctx: MockContext): InspectionsApi {
         overrideComment: null,
         comment: null,
         returnComment: null,
+        returnCount: 0,
         createdAt: nowIso(),
         submittedAt: null,
         approvedAt: null,
@@ -439,6 +443,7 @@ export function inspectionsApi(ctx: MockContext): InspectionsApi {
       if (!input.comment?.trim()) invalid('comment', 'Comment is required.');
       i.status = 'Returned';
       i.returnComment = input.comment.trim();
+      i.returnCount += 1;
       touch(i);
       ctx.audit('Inspection', i.id, 'Returned', `Inspection ${i.number} returned: ${i.returnComment}`);
       notifyReturned(db, i, u);

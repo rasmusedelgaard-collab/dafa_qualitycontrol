@@ -1,4 +1,5 @@
 using Dafa.Quality.Core.Abstractions;
+using Dafa.Quality.Core.Inspections;
 using Dafa.Quality.Core.Orders;
 using Dafa.Quality.Core.Services;
 using Dafa.Quality.Core.Templates;
@@ -25,6 +26,7 @@ public static class ServiceCollectionExtensions
         services.AddScoped<OrderService>();
         services.AddScoped<IJob, OrderSyncJob>();
         services.AddScoped<TemplateService>();
+        services.AddScoped<InspectionService>();
         return services;
     }
 }

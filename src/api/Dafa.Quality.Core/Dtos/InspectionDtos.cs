@@ -1,0 +1,218 @@
+using Dafa.Quality.Core.Templates;
+
+namespace Dafa.Quality.Core.Dtos;
+
+public sealed class InspectionSummaryDto
+{
+    public Guid Id { get; set; }
+    public string Number { get; set; } = "";
+    public Guid SiteId { get; set; }
+    public string SiteCode { get; set; } = "";
+    public Guid InspectionTypeId { get; set; }
+    public string OrderKind { get; set; } = "";
+    public string OrderNo { get; set; } = "";
+    public string ItemNo { get; set; } = "";
+    public string ItemName { get; set; } = "";
+    public string? SupplierName { get; set; }
+    public string? CustomerName { get; set; }
+    public string TemplateName { get; set; } = "";
+    public decimal LotSize { get; set; }
+    public int SampleSize { get; set; }
+    public Guid InspectorId { get; set; }
+    public string InspectorName { get; set; } = "";
+    public string Status { get; set; } = "";
+    public string Result { get; set; } = "";
+    public int DefectCount { get; set; }
+    public DateTime CreatedAt { get; set; }
+    public DateTime? SubmittedAt { get; set; }
+    public DateTime? ApprovedAt { get; set; }
+}
+
+public sealed class AnswerDto
+{
+    public string ItemId { get; set; } = "";
+    /// <summary>None, Pass, Fail or NotApplicable.</summary>
+    public string Outcome { get; set; } = "None";
+    public decimal? NumberValue { get; set; }
+    public string? TextValue { get; set; }
+    public List<string> Choices { get; set; } = new();
+    public string? Comment { get; set; }
+    public DateTime AnsweredAt { get; set; }
+    public string AnsweredByName { get; set; } = "";
+}
+
+public sealed class DefectDto
+{
+    public Guid Id { get; set; }
+    public Guid InspectionId { get; set; }
+    public Guid? DefectTypeId { get; set; }
+    public Guid? SupplierId { get; set; }
+    public string? ItemId { get; set; }
+    public string Description { get; set; } = "";
+    public string Severity { get; set; } = "";
+    public decimal Quantity { get; set; }
+    public string Disposition { get; set; } = "";
+    public decimal? Hours { get; set; }
+    public decimal HourlyRate { get; set; }
+    public decimal? MaterialQuantity { get; set; }
+    public decimal? MaterialUnitPrice { get; set; }
+    public decimal? MaterialAmount { get; set; }
+    public string Currency { get; set; } = "";
+    public decimal CostTotal { get; set; }
+    public decimal CostDkk { get; set; }
+    public DateTime CreatedAt { get; set; }
+    public string CreatedByName { get; set; } = "";
+}
+
+public sealed class PhotoDto
+{
+    public Guid Id { get; set; }
+    public string? ItemId { get; set; }
+    public Guid? DefectId { get; set; }
+    public string? Caption { get; set; }
+    public bool Annotated { get; set; }
+    public string? AnnotationsJson { get; set; }
+    public DateTime? DeviceTakenAt { get; set; }
+    public DateTime UploadedAt { get; set; }
+    public string UploadedByName { get; set; } = "";
+}
+
+public sealed class SignatureDto
+{
+    public Guid Id { get; set; }
+    public string? ItemId { get; set; }
+    public string Name { get; set; } = "";
+    public DateTime SignedAt { get; set; }
+}
+
+/// <summary>Nonconforming units per severity, against the AQL plan when there is one.</summary>
+public sealed class SeverityCountDto
+{
+    public string Severity { get; set; } = "";
+    public decimal Found { get; set; }
+    public int? Accept { get; set; }
+    public int? Reject { get; set; }
+}
+
+public sealed class InspectionPermissionsDto
+{
+    public bool CanEdit { get; set; }
+    public bool CanSubmit { get; set; }
+    public bool CanApprove { get; set; }
+    public bool CanDelete { get; set; }
+}
+
+public sealed class InspectionDto
+{
+    public Guid Id { get; set; }
+    public string Number { get; set; } = "";
+    public Guid SiteId { get; set; }
+    public string SiteCode { get; set; } = "";
+    public string Currency { get; set; } = "";
+    public Guid InspectionTypeId { get; set; }
+    public bool RequiresApproval { get; set; }
+    public Guid? OrderId { get; set; }
+    public string OrderKind { get; set; } = "";
+    public string OrderNo { get; set; } = "";
+    public string ItemNo { get; set; } = "";
+    public string ItemName { get; set; } = "";
+    public Guid? ProductTypeId { get; set; }
+    public Guid? SupplierId { get; set; }
+    public string? SupplierName { get; set; }
+    public string? CustomerName { get; set; }
+    public Guid TemplateId { get; set; }
+    public string TemplateName { get; set; } = "";
+    public int TemplateVersion { get; set; }
+    public TemplateContent Content { get; set; } = new();
+    public SamplingResultDto Sampling { get; set; } = new();
+    public decimal LotSize { get; set; }
+    public int SampleSize { get; set; }
+    public Guid InspectorId { get; set; }
+    public string InspectorName { get; set; } = "";
+    public string Status { get; set; } = "";
+    public string ComputedResult { get; set; } = "";
+    public string Result { get; set; } = "";
+    public string? OverrideComment { get; set; }
+    public string? Comment { get; set; }
+    public string? ReturnComment { get; set; }
+    public DateTime CreatedAt { get; set; }
+    public DateTime? SubmittedAt { get; set; }
+    public DateTime? ApprovedAt { get; set; }
+    public string? ApprovedByName { get; set; }
+    public Guid Version { get; set; }
+    public List<AnswerDto> Answers { get; set; } = new();
+    public List<DefectDto> Defects { get; set; } = new();
+    public List<PhotoDto> Photos { get; set; } = new();
+    public List<SignatureDto> Signatures { get; set; } = new();
+    public List<SeverityCountDto> Counts { get; set; } = new();
+    /// <summary>Why the inspection cannot be submitted yet (empty when it can).</summary>
+    public List<string> Missing { get; set; } = new();
+    public InspectionPermissionsDto Can { get; set; } = new();
+}
+
+public sealed class InspectionQuery
+{
+    public string? Q { get; set; }
+    public Guid? SiteId { get; set; }
+    public Guid? InspectionTypeId { get; set; }
+    /// <summary>Comma-separated statuses.</summary>
+    public string? Status { get; set; }
+    public string? Result { get; set; }
+    public bool Mine { get; set; }
+    public DateOnly? From { get; set; }
+    public DateOnly? To { get; set; }
+    public int Page { get; set; } = 1;
+    public int PageSize { get; set; } = 25;
+}
+
+public sealed class CreateInspectionInput
+{
+    public Guid InspectionTypeId { get; set; }
+    public Guid TemplateId { get; set; }
+    /// <summary>The order the inspection is for; null for manual entry.</summary>
+    public Guid? OrderId { get; set; }
+    /// <summary>Manual entry (no order found): site and the order data typed in.</summary>
+    public Guid? SiteId { get; set; }
+    public string? OrderNo { get; set; }
+    public string? ItemNo { get; set; }
+    public string? ItemName { get; set; }
+    public Guid? SupplierId { get; set; }
+    public string? CustomerName { get; set; }
+    /// <summary>Defaults to the order quantity.</summary>
+    public decimal? LotSize { get; set; }
+}
+
+public sealed class AnswerInput
+{
+    public string? Outcome { get; set; }
+    public decimal? NumberValue { get; set; }
+    public string? TextValue { get; set; }
+    public List<string>? Choices { get; set; }
+    public string? Comment { get; set; }
+}
+
+public sealed class InspectionUpdateInput
+{
+    public Guid Version { get; set; }
+    public decimal LotSize { get; set; }
+    public string? Comment { get; set; }
+}
+
+public sealed class VersionInput
+{
+    public Guid Version { get; set; }
+}
+
+public sealed class ApproveInput
+{
+    public Guid Version { get; set; }
+    /// <summary>Pass, ConditionalPass or Fail; null keeps the computed result.</summary>
+    public string? Result { get; set; }
+    public string? Comment { get; set; }
+}
+
+public sealed class ReturnInput
+{
+    public Guid Version { get; set; }
+    public string Comment { get; set; } = "";
+}

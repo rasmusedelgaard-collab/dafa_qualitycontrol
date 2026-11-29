@@ -1,0 +1,644 @@
+using System.Text.Json;
+using Dafa.Quality.Core.Abstractions;
+using Dafa.Quality.Core.Common;
+using Dafa.Quality.Core.Domain;
+using Dafa.Quality.Core.Dtos;
+using Dafa.Quality.Core.Services;
+using Dafa.Quality.Core.Templates;
+using Microsoft.EntityFrameworkCore;
+
+namespace Dafa.Quality.Core.Inspections;
+
+/// <summary>
+/// Inspections: start from an order (or typed in), answer the checklist, submit, and approve or
+/// return (QC manager). Users see inspections of their own sites; Admin and Management see all.
+/// </summary>
+public sealed class InspectionService
+{
+    private readonly IAppDbContext _db;
+    private readonly ICurrentUser _currentUser;
+    private readonly AuditService _audit;
+    private readonly NotificationService _notifications;
+    private readonly IClock _clock;
+
+    public InspectionService(IAppDbContext db, ICurrentUser currentUser, AuditService audit, NotificationService notifications, IClock clock)
+    {
+        _db = db;
+        _currentUser = currentUser;
+        _audit = audit;
+        _notifications = notifications;
+        _clock = clock;
+    }
+
+    // ----- Queries -----
+
+    public async Task<Paged<InspectionSummaryDto>> ListAsync(InspectionQuery query, CancellationToken ct)
+    {
+        var profile = await InternalAsync(ct);
+        var q = _db.Inspections.AsNoTracking();
+        if (!profile.SeesAllSites)
+        {
+            var ids = profile.SiteIds.ToList();
+            q = q.Where(i => ids.Contains(i.SiteId));
+        }
+        if (query.SiteId is Guid siteId)
+        {
+            q = q.Where(i => i.SiteId == siteId);
+        }
+        if (query.InspectionTypeId is Guid typeId)
+        {
+            q = q.Where(i => i.InspectionTypeId == typeId);
+        }
+        if (query.Mine)
+        {
+            q = q.Where(i => i.InspectorId == profile.UserId);
+        }
+        var statuses = (query.Status ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Select(s => Enum.TryParse<InspectionStatus>(s, true, out var st) ? (InspectionStatus?)st : null).Where(s => s.HasValue).Select(s => s!.Value).ToList();
+        if (statuses.Count > 0)
+        {
+            q = q.Where(i => statuses.Contains(i.Status));
+        }
+        if (Enum.TryParse<InspectionResult>(query.Result ?? "", true, out var result) && result != InspectionResult.None)
+        {
+            q = q.Where(i => i.Result == result);
+        }
+        if (query.From is DateOnly from)
+        {
+            var start = from.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc);
+            q = q.Where(i => i.CreatedAt >= start);
+        }
+        if (query.To is DateOnly to)
+        {
+            var end = to.AddDays(1).ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc);
+            q = q.Where(i => i.CreatedAt < end);
+        }
+        var text = (query.Q ?? "").Trim();
+        if (text.Length > 0)
+        {
+            var like = "%" + text + "%";
+            q = q.Where(i => EF.Functions.Like(i.Number, like) || EF.Functions.Like(i.OrderNo, like) || EF.Functions.Like(i.ItemNo, like)
+                || EF.Functions.Like(i.ItemName, like) || EF.Functions.Like(i.TemplateName, like));
+        }
+        var page = Math.Max(1, query.Page);
+        var size = Math.Clamp(query.PageSize, 1, 100);
+        var total = await q.CountAsync(ct);
+        var rows = await q.OrderByDescending(i => i.CreatedAt).Skip((page - 1) * size).Take(size).ToListAsync(ct);
+        var ids2 = rows.Select(r => r.Id).ToList();
+        var defectCounts = await _db.Defects.AsNoTracking().Where(d => ids2.Contains(d.InspectionId)).GroupBy(d => d.InspectionId)
+            .Select(g => new { g.Key, Count = g.Count() }).ToDictionaryAsync(x => x.Key, x => x.Count, ct);
+        var sites = await _db.Sites.AsNoTracking().ToDictionaryAsync(s => s.Id, s => s.Code, ct);
+        var names = await UserNamesAsync(rows.Select(r => (Guid?)r.InspectorId), ct);
+        var supplierIds = rows.Where(r => r.SupplierId.HasValue).Select(r => r.SupplierId!.Value).Distinct().ToList();
+        var suppliers = await _db.Suppliers.AsNoTracking().Where(s => supplierIds.Contains(s.Id)).ToDictionaryAsync(s => s.Id, s => s.Name, ct);
+        return new Paged<InspectionSummaryDto>
+        {
+            Page = page,
+            PageSize = size,
+            Total = total,
+            Items = rows.Select(i => new InspectionSummaryDto
+            {
+                Id = i.Id,
+                Number = i.Number,
+                SiteId = i.SiteId,
+                SiteCode = sites.GetValueOrDefault(i.SiteId, ""),
+                InspectionTypeId = i.InspectionTypeId,
+                OrderKind = i.OrderKind.ToString(),
+                OrderNo = i.OrderNo,
+                ItemNo = i.ItemNo,
+                ItemName = i.ItemName,
+                SupplierName = i.SupplierId is Guid sid ? suppliers.GetValueOrDefault(sid) : null,
+                CustomerName = i.CustomerName,
+                TemplateName = i.TemplateName,
+                LotSize = i.LotSize,
+                SampleSize = i.SampleSize,
+                InspectorId = i.InspectorId,
+                InspectorName = names.GetValueOrDefault(i.InspectorId, ""),
+                Status = i.Status.ToString(),
+                Result = i.Result.ToString(),
+                DefectCount = defectCounts.GetValueOrDefault(i.Id),
+                CreatedAt = i.CreatedAt,
+                SubmittedAt = i.SubmittedAt,
+                ApprovedAt = i.ApprovedAt
+            }).ToList()
+        };
+    }
+
+    public async Task<InspectionDto> GetAsync(Guid id, CancellationToken ct)
+    {
+        var profile = await InternalAsync(ct);
+        var inspection = await FindVisibleAsync(id, profile, ct);
+        return await ToDtoAsync(inspection, profile, ct);
+    }
+
+    // ----- Create -----
+
+    public async Task<InspectionDto> CreateAsync(CreateInspectionInput input, CancellationToken ct)
+    {
+        var profile = await InternalAsync(ct);
+        Guard.Require(profile.Has(AppRole.Inspector) || profile.Has(AppRole.ProductionUser) || profile.Has(AppRole.QcManager) || profile.IsAdmin,
+            "You cannot start inspections.");
+        var v = new Validator();
+        var type = await _db.InspectionTypes.AsNoTracking().FirstOrDefaultAsync(t => t.Id == input.InspectionTypeId && t.IsActive, ct);
+        v.Require(type is not null, "inspectionTypeId", "Choose an inspection type.");
+        var template = await _db.Templates.AsNoTracking().FirstOrDefaultAsync(t => t.Id == input.TemplateId && t.Status == TemplateStatus.Published, ct);
+        v.Require(template is not null, "templateId", "Choose a published checklist.");
+        if (template is not null && type is not null)
+        {
+            v.Require(TemplateService.Ids(template.InspectionTypeIds).Contains(type.Id), "templateId", "This checklist is not for this inspection type.");
+        }
+        v.ThrowIfInvalid();
+
+        var inspection = new Inspection
+        {
+            Id = Guid.NewGuid(),
+            InspectionTypeId = type!.Id,
+            TemplateId = template!.Id,
+            TemplateFamilyId = template.FamilyId,
+            TemplateVersion = template.Version,
+            TemplateName = template.Name,
+            InspectorId = profile.UserId,
+            Status = InspectionStatus.InProgress,
+            CreatedAt = _clock.UtcNow,
+            UpdatedAt = _clock.UtcNow
+        };
+        decimal defaultLot = 0;
+        if (input.OrderId is Guid orderId)
+        {
+            var order = await _db.Orders.AsNoTracking().FirstOrDefaultAsync(o => o.Id == orderId, ct) ?? throw new NotFoundException("The order was not found.");
+            Guard.Require(profile.CanSeeSite(order.SiteId), "You do not have access to this site.");
+            if (type.OrderKind != OrderKind.None && order.Kind != type.OrderKind)
+            {
+                v.Add("orderId", type.OrderKind == OrderKind.Purchase ? "Choose a purchase order for this inspection type." : "Choose a production order for this inspection type.");
+                v.ThrowIfInvalid();
+            }
+            inspection.SiteId = order.SiteId;
+            inspection.OrderId = order.Id;
+            inspection.OrderKind = order.Kind;
+            inspection.OrderNo = order.OrderNo;
+            inspection.ItemNo = order.ItemNo;
+            inspection.ItemName = order.ItemName;
+            inspection.CustomerName = order.CustomerName;
+            if (!string.IsNullOrWhiteSpace(order.ProductTypeCode))
+            {
+                var code = order.ProductTypeCode.Trim().ToUpperInvariant();
+                inspection.ProductTypeId = await _db.ProductTypes.Where(p => p.Code == code).Select(p => (Guid?)p.Id).FirstOrDefaultAsync(ct);
+            }
+            if (!string.IsNullOrWhiteSpace(order.SupplierNumber))
+            {
+                inspection.SupplierId = await _db.Suppliers.Where(s => s.Number == order.SupplierNumber).Select(s => (Guid?)s.Id).FirstOrDefaultAsync(ct);
+            }
+            defaultLot = order.Quantity;
+        }
+        else
+        {
+            v.Require(input.SiteId is not null, "siteId", "Choose the site.");
+            v.Require(!string.IsNullOrWhiteSpace(input.OrderNo) || !string.IsNullOrWhiteSpace(input.ItemName), "orderNo", "Give an order number or an item name.");
+            v.Require((input.OrderNo ?? "").Trim().Length <= 64, "orderNo", "Order number can be at most 64 characters.");
+            v.Require((input.ItemNo ?? "").Trim().Length <= 64, "itemNo", "Item number can be at most 64 characters.");
+            v.Require((input.ItemName ?? "").Trim().Length <= 300, "itemName", "Item name can be at most 300 characters.");
+            v.ThrowIfInvalid();
+            Guard.Require(profile.CanSeeSite(input.SiteId!.Value), "You do not have access to this site.");
+            Guard.Require(await _db.Sites.AnyAsync(s => s.Id == input.SiteId && s.IsActive, ct), "Unknown site.");
+            inspection.SiteId = input.SiteId!.Value;
+            inspection.OrderKind = OrderKind.None;
+            inspection.OrderNo = (input.OrderNo ?? "").Trim();
+            inspection.ItemNo = (input.ItemNo ?? "").Trim();
+            inspection.ItemName = (input.ItemName ?? "").Trim();
+            inspection.CustomerName = string.IsNullOrWhiteSpace(input.CustomerName) ? null : input.CustomerName.Trim();
+            if (input.SupplierId is Guid supplierId)
+            {
+                v.Require(await _db.Suppliers.AnyAsync(s => s.Id == supplierId, ct), "supplierId", "Unknown supplier.");
+                inspection.SupplierId = supplierId;
+            }
+        }
+        var lot = input.LotSize ?? defaultLot;
+        var settings = TemplateService.SamplingOf(template);
+        v.Require(lot >= 0 && lot <= 100_000_000, "lotSize", "Lot size must be between 0 and 100,000,000.");
+        v.Require(settings.Method == "None" || lot >= 1, "lotSize", "Give the lot size: the checklist samples from it.");
+        v.ThrowIfInvalid();
+        ApplyLot(inspection, settings, lot);
+        inspection.TemplateSnapshotJson = JsonSerializer.Serialize(new TemplateSnapshot { Content = TemplateContent.Parse(template.ContentJson), Sampling = settings }, TemplateContent.Json);
+        inspection.ComputedResult = InspectionResult.Pass;
+        inspection.Result = InspectionResult.None;
+
+        for (var attempt = 1; ; attempt++)
+        {
+            inspection.Number = await NextNumberAsync(ct);
+            _db.Inspections.Add(inspection);
+            _audit.Record("Inspection", inspection.Id, "Created", $"Inspection {inspection.Number} started ({inspection.TemplateName} v{inspection.TemplateVersion}).");
+            try
+            {
+                await _db.SaveChangesAsync(ct);
+                break;
+            }
+            catch (DbUpdateException) when (attempt < 3)
+            {
+                // Two inspections took the same number at once: take the next one.
+                _db.DiscardChanges();
+            }
+        }
+        return await ToDtoAsync(inspection, profile, ct);
+    }
+
+    private async Task<string> NextNumberAsync(CancellationToken ct)
+    {
+        var year = _clock.UtcNow.Year;
+        var key = "QC-" + year;
+        var seq = await _db.Sequences.FirstOrDefaultAsync(s => s.Key == key, ct);
+        if (seq is null)
+        {
+            seq = new NumberSequence { Id = Guid.NewGuid(), Key = key, Last = 0 };
+            _db.Sequences.Add(seq);
+        }
+        seq.Last++;
+        return $"QC-{year}-{seq.Last:D5}";
+    }
+
+    private static void ApplyLot(Inspection inspection, SamplingSettingsDto settings, decimal lot)
+    {
+        inspection.LotSize = lot;
+        var plan = SamplingCalculator.Compute(settings, (int)Math.Min(int.MaxValue, Math.Ceiling(lot)));
+        inspection.SampleSize = plan.SampleSize ?? 0;
+        inspection.SamplingPlanJson = JsonSerializer.Serialize(plan, TemplateContent.Json);
+    }
+
+    // ----- Answer, update, submit -----
+
+    public async Task<InspectionDto> AnswerAsync(Guid id, string itemId, AnswerInput input, CancellationToken ct)
+    {
+        var profile = await InternalAsync(ct);
+        var inspection = await FindVisibleAsync(id, profile, ct, track: true);
+        Guard.Require(CanEdit(inspection, profile), "This inspection cannot be changed now.");
+        var snapshot = Snapshot(inspection);
+        var item = snapshot.Content.AllItems.FirstOrDefault(i => i.Id == itemId) ?? throw new NotFoundException("The checklist item was not found.");
+
+        var v = new Validator();
+        var given = AnswerOutcome.None;
+        if (!string.IsNullOrWhiteSpace(input.Outcome))
+        {
+            v.Require(Enum.TryParse(input.Outcome, true, out given), "outcome", "Outcome must be Pass, Fail, NotApplicable or None.");
+        }
+        v.Require(given != AnswerOutcome.NotApplicable || !item.Required || item.Type == ItemTypes.PassFail, "outcome", "This item must be answered.");
+        var choices = (input.Choices ?? new List<string>()).Distinct().ToList();
+        v.Require(choices.All(c => item.Choices.Any(x => x.Id == c)), "choices", "Unknown choice.");
+        v.Require(item.Type != ItemTypes.SingleChoice || choices.Count <= 1, "choices", "Choose one option.");
+        v.Require((input.TextValue ?? "").Length <= 4000, "textValue", "Text can be at most 4000 characters.");
+        v.Require((input.Comment ?? "").Length <= 2000, "comment", "Comment can be at most 2000 characters.");
+        v.ThrowIfInvalid();
+
+        var hasPhoto = await _db.Photos.AnyAsync(p => p.InspectionId == id && p.ItemId == itemId, ct);
+        var hasSignature = await _db.Signatures.AnyAsync(s => s.InspectionId == id && s.ItemId == itemId, ct);
+        var outcome = InspectionRules.Evaluate(item, given, input.NumberValue, input.TextValue, choices, hasPhoto, hasSignature);
+        var answer = await _db.Answers.FirstOrDefaultAsync(a => a.InspectionId == id && a.ItemId == itemId, ct);
+        var empty = outcome == AnswerOutcome.None && input.NumberValue is null && string.IsNullOrWhiteSpace(input.TextValue) && choices.Count == 0 && string.IsNullOrWhiteSpace(input.Comment);
+        if (empty)
+        {
+            if (answer is not null)
+            {
+                _db.Answers.Remove(answer);
+            }
+        }
+        else
+        {
+            if (answer is null)
+            {
+                answer = new InspectionAnswer { Id = Guid.NewGuid(), InspectionId = id, ItemId = itemId };
+                _db.Answers.Add(answer);
+            }
+            answer.Outcome = outcome;
+            answer.NumberValue = item.Type is ItemTypes.Measurement or ItemTypes.Number ? input.NumberValue : null;
+            answer.TextValue = string.IsNullOrWhiteSpace(input.TextValue) ? null : input.TextValue.Trim();
+            answer.Choices = choices.Count == 0 ? null : "|" + string.Join("|", choices) + "|";
+            answer.Comment = string.IsNullOrWhiteSpace(input.Comment) ? null : input.Comment.Trim();
+            answer.AnsweredAt = _clock.UtcNow;
+            answer.AnsweredById = profile.UserId;
+        }
+        await _db.SaveChangesAsync(ct);
+        await RecomputeAsync(inspection, ct);
+        return await ToDtoAsync(inspection, profile, ct);
+    }
+
+    public async Task<InspectionDto> UpdateAsync(Guid id, InspectionUpdateInput input, CancellationToken ct)
+    {
+        var profile = await InternalAsync(ct);
+        var inspection = await FindVisibleAsync(id, profile, ct, track: true);
+        Guard.Require(CanEdit(inspection, profile), "This inspection cannot be changed now.");
+        CheckVersion(inspection, input.Version);
+        var settings = Snapshot(inspection).Sampling;
+        var v = new Validator();
+        v.Require(input.LotSize >= 0 && input.LotSize <= 100_000_000, "lotSize", "Lot size must be between 0 and 100,000,000.");
+        v.Require(settings.Method == "None" || input.LotSize >= 1, "lotSize", "Give the lot size: the checklist samples from it.");
+        v.Require((input.Comment ?? "").Length <= 4000, "comment", "Comment can be at most 4000 characters.");
+        v.ThrowIfInvalid();
+        if (input.LotSize != inspection.LotSize)
+        {
+            ApplyLot(inspection, settings, input.LotSize);
+        }
+        inspection.Comment = string.IsNullOrWhiteSpace(input.Comment) ? null : input.Comment.Trim();
+        inspection.UpdatedAt = _clock.UtcNow;
+        await _db.SaveChangesAsync(ct);
+        await RecomputeAsync(inspection, ct);
+        return await ToDtoAsync(inspection, profile, ct);
+    }
+
+    public async Task<InspectionDto> SubmitAsync(Guid id, VersionInput input, CancellationToken ct)
+    {
+        var profile = await InternalAsync(ct);
+        var inspection = await FindVisibleAsync(id, profile, ct, track: true);
+        Guard.Require(CanEdit(inspection, profile), "This inspection cannot be submitted now.");
+        CheckVersion(inspection, input.Version);
+        var dto = await ToDtoAsync(inspection, profile, ct);
+        if (dto.Missing.Count > 0)
+        {
+            var v = new Validator();
+            foreach (var m in dto.Missing)
+            {
+                v.Add("answers", m);
+            }
+            v.ThrowIfInvalid();
+        }
+        var type = await _db.InspectionTypes.AsNoTracking().FirstAsync(t => t.Id == inspection.InspectionTypeId, ct);
+        var now = _clock.UtcNow;
+        inspection.SubmittedAt = now;
+        inspection.UpdatedAt = now;
+        inspection.ReturnComment = null;
+        inspection.Result = inspection.ComputedResult;
+        if (type.RequiresApproval)
+        {
+            inspection.Status = InspectionStatus.Submitted;
+            var managers = await SiteManagersAsync(inspection.SiteId, ct);
+            await _notifications.NotifyAsync(managers.Where(m => m != profile.UserId), "approval", $"{inspection.Number} waits for approval",
+                $"{inspection.TemplateName} · {inspection.OrderNo} {inspection.ItemName} · result {Label(inspection.Result)}", $"/inspections/{inspection.Id}",
+                $"submit:{inspection.Id:N}:{now.Ticks}", ct);
+        }
+        else
+        {
+            inspection.Status = InspectionStatus.Approved;
+            inspection.ApprovedAt = now;
+        }
+        _audit.Record("Inspection", inspection.Id, "Submitted", $"Inspection {inspection.Number} submitted, result {Label(inspection.Result)}.");
+        await _db.SaveChangesAsync(ct);
+        return await ToDtoAsync(inspection, profile, ct);
+    }
+
+    // ----- Approve, return, delete -----
+
+    public async Task<InspectionDto> ApproveAsync(Guid id, ApproveInput input, CancellationToken ct)
+    {
+        var profile = await InternalAsync(ct);
+        var inspection = await FindVisibleAsync(id, profile, ct, track: true);
+        Guard.Require(CanApprove(inspection, profile), "Only a QC manager of the site can approve this inspection.");
+        CheckVersion(inspection, input.Version);
+        var v = new Validator();
+        var result = inspection.ComputedResult;
+        if (!string.IsNullOrWhiteSpace(input.Result))
+        {
+            v.Require(Enum.TryParse(input.Result, true, out result) && result != InspectionResult.None, "result", "Result must be Pass, ConditionalPass or Fail.");
+        }
+        v.Require(result == inspection.ComputedResult || !string.IsNullOrWhiteSpace(input.Comment), "comment", "Explain why the result differs from the computed result.");
+        v.Require((input.Comment ?? "").Length <= 2000, "comment", "Comment can be at most 2000 characters.");
+        v.ThrowIfInvalid();
+        var now = _clock.UtcNow;
+        inspection.Status = InspectionStatus.Approved;
+        inspection.Result = result;
+        inspection.OverrideComment = string.IsNullOrWhiteSpace(input.Comment) ? null : input.Comment.Trim();
+        inspection.ApprovedAt = now;
+        inspection.ApprovedById = profile.UserId;
+        inspection.UpdatedAt = now;
+        var overridden = result != inspection.ComputedResult ? $" (computed {Label(inspection.ComputedResult)})" : "";
+        _audit.Record("Inspection", inspection.Id, "Approved", $"Inspection {inspection.Number} approved as {Label(result)}{overridden}.");
+        if (inspection.InspectorId != profile.UserId)
+        {
+            await _notifications.NotifyAsync(new[] { inspection.InspectorId }, "approved", $"{inspection.Number} approved", $"Result {Label(result)}.", $"/inspections/{inspection.Id}", null, ct);
+        }
+        await _db.SaveChangesAsync(ct);
+        return await ToDtoAsync(inspection, profile, ct);
+    }
+
+    public async Task<InspectionDto> ReturnAsync(Guid id, ReturnInput input, CancellationToken ct)
+    {
+        var profile = await InternalAsync(ct);
+        var inspection = await FindVisibleAsync(id, profile, ct, track: true);
+        Guard.Require(CanApprove(inspection, profile), "Only a QC manager of the site can return this inspection.");
+        CheckVersion(inspection, input.Version);
+        var v = new Validator();
+        v.RequireText(input.Comment, "comment", "Comment", 2000);
+        v.ThrowIfInvalid();
+        inspection.Status = InspectionStatus.Returned;
+        inspection.ReturnComment = input.Comment.Trim();
+        inspection.UpdatedAt = _clock.UtcNow;
+        _audit.Record("Inspection", inspection.Id, "Returned", $"Inspection {inspection.Number} returned: {inspection.ReturnComment}");
+        await _notifications.NotifyAsync(new[] { inspection.InspectorId }, "returned", $"{inspection.Number} returned", inspection.ReturnComment, $"/inspections/{inspection.Id}", null, ct);
+        await _db.SaveChangesAsync(ct);
+        return await ToDtoAsync(inspection, profile, ct);
+    }
+
+    public async Task DeleteAsync(Guid id, CancellationToken ct)
+    {
+        var profile = await InternalAsync(ct);
+        var inspection = await FindVisibleAsync(id, profile, ct, track: true);
+        Guard.Require(CanEdit(inspection, profile) && inspection.SubmittedAt is null, "Only an inspection that was never submitted can be deleted.");
+        _db.Answers.RemoveRange(await _db.Answers.Where(a => a.InspectionId == id).ToListAsync(ct));
+        _db.Defects.RemoveRange(await _db.Defects.Where(a => a.InspectionId == id).ToListAsync(ct));
+        _db.Photos.RemoveRange(await _db.Photos.Where(a => a.InspectionId == id).ToListAsync(ct));
+        _db.Signatures.RemoveRange(await _db.Signatures.Where(a => a.InspectionId == id).ToListAsync(ct));
+        _db.Inspections.Remove(inspection);
+        _audit.Record("Inspection", id, "Deleted", $"Inspection {inspection.Number} deleted before submission.");
+        await _db.SaveChangesAsync(ct);
+    }
+
+    // ----- Shared -----
+
+    /// <summary>Recomputes the result after answers or defects changed. Called by the defect and photo services too.</summary>
+    public async Task RecomputeAsync(Inspection inspection, CancellationToken ct)
+    {
+        var snapshot = Snapshot(inspection);
+        var plan = Plan(inspection);
+        var outcomes = await _db.Answers.AsNoTracking().Where(a => a.InspectionId == inspection.Id).ToDictionaryAsync(a => a.ItemId, a => a.Outcome, ct);
+        var defects = await _db.Defects.AsNoTracking().Where(d => d.InspectionId == inspection.Id).ToListAsync(ct);
+        var computed = InspectionRules.Result(plan, InspectionRules.Counts(snapshot, plan, outcomes, defects));
+        if (computed != inspection.ComputedResult)
+        {
+            inspection.ComputedResult = computed;
+            inspection.UpdatedAt = _clock.UtcNow;
+            await _db.SaveChangesAsync(ct);
+        }
+    }
+
+    public static TemplateSnapshot Snapshot(Inspection i) => JsonSerializer.Deserialize<TemplateSnapshot>(i.TemplateSnapshotJson, TemplateContent.Json) ?? new TemplateSnapshot();
+
+    public static SamplingResultDto Plan(Inspection i) => JsonSerializer.Deserialize<SamplingResultDto>(i.SamplingPlanJson, TemplateContent.Json) ?? new SamplingResultDto();
+
+    public static string Label(InspectionResult r) => r switch
+    {
+        InspectionResult.Pass => "Pass",
+        InspectionResult.ConditionalPass => "Conditional pass",
+        InspectionResult.Fail => "Fail",
+        _ => "None"
+    };
+
+    public static bool CanEdit(Inspection i, AccessProfile p) =>
+        i.Status is InspectionStatus.InProgress or InspectionStatus.Returned or InspectionStatus.Draft
+        && p.CanSeeSite(i.SiteId)
+        && (i.InspectorId == p.UserId || p.Has(AppRole.QcManager) || p.IsAdmin);
+
+    public static bool CanApprove(Inspection i, AccessProfile p) =>
+        i.Status == InspectionStatus.Submitted && p.CanSeeSite(i.SiteId) && (p.Has(AppRole.QcManager) || p.IsAdmin);
+
+    public async Task<Inspection> FindVisibleAsync(Guid id, AccessProfile profile, CancellationToken ct, bool track = false)
+    {
+        var query = track ? _db.Inspections : _db.Inspections.AsNoTracking();
+        var inspection = await query.FirstOrDefaultAsync(i => i.Id == id, ct);
+        if (inspection is null || !profile.CanSeeSite(inspection.SiteId))
+        {
+            throw new NotFoundException("The inspection was not found.");
+        }
+        return inspection;
+    }
+
+    public async Task<AccessProfile> InternalAsync(CancellationToken ct)
+    {
+        var profile = await _currentUser.GetProfileAsync(ct);
+        Guard.Require(!profile.IsExternal, "Inspections are internal.");
+        return profile;
+    }
+
+    public static void CheckVersion(Inspection inspection, Guid version)
+    {
+        if (version != inspection.Version)
+        {
+            throw new ConflictException("Someone else changed this inspection. Reload to see the latest version.", ProblemTypes.Stale);
+        }
+    }
+
+    private async Task<List<Guid>> SiteManagersAsync(Guid siteId, CancellationToken ct)
+    {
+        var siteUsers = await _db.UserSites.AsNoTracking().Where(us => us.SiteId == siteId).Select(us => us.UserId).ToListAsync(ct);
+        var users = await _db.Users.AsNoTracking().Where(u => u.IsActive && !u.IsExternal && siteUsers.Contains(u.Id)).ToListAsync(ct);
+        return users.Where(u => u.Roles.Has(AppRole.QcManager)).Select(u => u.Id).ToList();
+    }
+
+    private async Task<Dictionary<Guid, string>> UserNamesAsync(IEnumerable<Guid?> ids, CancellationToken ct)
+    {
+        var list = ids.Where(x => x.HasValue).Select(x => x!.Value).Distinct().ToList();
+        return list.Count == 0
+            ? new Dictionary<Guid, string>()
+            : await _db.Users.AsNoTracking().Where(u => list.Contains(u.Id)).ToDictionaryAsync(u => u.Id, u => u.Name, ct);
+    }
+
+    public async Task<InspectionDto> ToDtoAsync(Inspection i, AccessProfile profile, CancellationToken ct)
+    {
+        var snapshot = Snapshot(i);
+        var plan = Plan(i);
+        var answers = await _db.Answers.AsNoTracking().Where(a => a.InspectionId == i.Id).ToListAsync(ct);
+        var defects = await _db.Defects.AsNoTracking().Where(d => d.InspectionId == i.Id).OrderBy(d => d.CreatedAt).ToListAsync(ct);
+        var photos = await _db.Photos.AsNoTracking().Where(p => p.InspectionId == i.Id).OrderBy(p => p.UploadedAt).ToListAsync(ct);
+        var signatures = await _db.Signatures.AsNoTracking().Where(s => s.InspectionId == i.Id).OrderBy(s => s.SignedAt).ToListAsync(ct);
+        var site = await _db.Sites.AsNoTracking().FirstAsync(s => s.Id == i.SiteId, ct);
+        var type = await _db.InspectionTypes.AsNoTracking().FirstOrDefaultAsync(t => t.Id == i.InspectionTypeId, ct);
+        var supplierName = i.SupplierId is Guid sid ? await _db.Suppliers.Where(s => s.Id == sid).Select(s => s.Name).FirstOrDefaultAsync(ct) : null;
+        var names = await UserNamesAsync(answers.Select(a => (Guid?)a.AnsweredById).Concat(defects.Select(d => (Guid?)d.CreatedById))
+            .Concat(photos.Select(p => (Guid?)p.UploadedById)).Append(i.InspectorId).Append(i.ApprovedById), ct);
+        var outcomes = answers.ToDictionary(a => a.ItemId, a => a.Outcome);
+        var counts = InspectionRules.Counts(snapshot, plan, outcomes, defects);
+        var itemsWithPhotos = photos.Where(p => p.ItemId != null).Select(p => p.ItemId!).ToHashSet();
+        var editable = CanEdit(i, profile);
+        return new InspectionDto
+        {
+            Id = i.Id,
+            Number = i.Number,
+            SiteId = i.SiteId,
+            SiteCode = site.Code,
+            Currency = site.Currency,
+            InspectionTypeId = i.InspectionTypeId,
+            RequiresApproval = type?.RequiresApproval ?? true,
+            OrderId = i.OrderId,
+            OrderKind = i.OrderKind.ToString(),
+            OrderNo = i.OrderNo,
+            ItemNo = i.ItemNo,
+            ItemName = i.ItemName,
+            ProductTypeId = i.ProductTypeId,
+            SupplierId = i.SupplierId,
+            SupplierName = supplierName,
+            CustomerName = i.CustomerName,
+            TemplateId = i.TemplateId,
+            TemplateName = i.TemplateName,
+            TemplateVersion = i.TemplateVersion,
+            Content = snapshot.Content,
+            Sampling = plan,
+            LotSize = i.LotSize,
+            SampleSize = i.SampleSize,
+            InspectorId = i.InspectorId,
+            InspectorName = names.GetValueOrDefault(i.InspectorId, ""),
+            Status = i.Status.ToString(),
+            ComputedResult = i.ComputedResult.ToString(),
+            Result = i.Result.ToString(),
+            OverrideComment = i.OverrideComment,
+            Comment = i.Comment,
+            ReturnComment = i.ReturnComment,
+            CreatedAt = i.CreatedAt,
+            SubmittedAt = i.SubmittedAt,
+            ApprovedAt = i.ApprovedAt,
+            ApprovedByName = i.ApprovedById is Guid aid ? names.GetValueOrDefault(aid) : null,
+            Version = i.Version,
+            Answers = answers.Select(a => new AnswerDto
+            {
+                ItemId = a.ItemId,
+                Outcome = a.Outcome.ToString(),
+                NumberValue = a.NumberValue,
+                TextValue = a.TextValue,
+                Choices = (a.Choices ?? "").Split('|', StringSplitOptions.RemoveEmptyEntries).ToList(),
+                Comment = a.Comment,
+                AnsweredAt = a.AnsweredAt,
+                AnsweredByName = names.GetValueOrDefault(a.AnsweredById, "")
+            }).ToList(),
+            Defects = defects.Select(d => ToDto(d, names)).ToList(),
+            Photos = photos.Select(p => new PhotoDto
+            {
+                Id = p.Id,
+                ItemId = p.ItemId,
+                DefectId = p.DefectId,
+                Caption = p.Caption,
+                Annotated = p.AnnotatedFileKey != null,
+                AnnotationsJson = p.AnnotationsJson,
+                DeviceTakenAt = p.DeviceTakenAt,
+                UploadedAt = p.UploadedAt,
+                UploadedByName = names.GetValueOrDefault(p.UploadedById, "")
+            }).ToList(),
+            Signatures = signatures.Select(s => new SignatureDto { Id = s.Id, ItemId = s.ItemId, Name = s.Name, SignedAt = s.SignedAt }).ToList(),
+            Counts = counts,
+            Missing = InspectionRules.Missing(snapshot, outcomes, itemsWithPhotos),
+            Can = new InspectionPermissionsDto
+            {
+                CanEdit = editable,
+                CanSubmit = editable,
+                CanApprove = CanApprove(i, profile),
+                CanDelete = editable && i.SubmittedAt is null
+            }
+        };
+    }
+
+    public static DefectDto ToDto(Defect d, IReadOnlyDictionary<Guid, string> names) => new()
+    {
+        Id = d.Id,
+        InspectionId = d.InspectionId,
+        DefectTypeId = d.DefectTypeId,
+        SupplierId = d.SupplierId,
+        ItemId = d.ItemId,
+        Description = d.Description,
+        Severity = d.Severity.ToString(),
+        Quantity = d.Quantity,
+        Disposition = d.Disposition.ToString(),
+        Hours = d.Hours,
+        HourlyRate = d.HourlyRate,
+        MaterialQuantity = d.MaterialQuantity,
+        MaterialUnitPrice = d.MaterialUnitPrice,
+        MaterialAmount = d.MaterialAmount,
+        Currency = d.Currency,
+        CostTotal = d.CostTotal,
+        CostDkk = d.CostDkk,
+        CreatedAt = d.CreatedAt,
+        CreatedByName = names.GetValueOrDefault(d.CreatedById, "")
+    };
+}

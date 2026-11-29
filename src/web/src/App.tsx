@@ -18,6 +18,9 @@ const Profile = lazyPage(() => import('./pages/Profile').then((m) => m.Profile))
 const TemplateList = lazyPage(() => import('./pages/templates/TemplateList').then((m) => m.TemplateList));
 const TemplateEditor = lazyPage(() => import('./pages/templates/TemplateEditor').then((m) => m.TemplateEditor));
 const ComingSoon = lazyPage(() => import('./pages/ComingSoon').then((m) => m.ComingSoon));
+const NewInspection = lazyPage(() => import('./pages/inspect/NewInspection').then((m) => m.NewInspection));
+const InspectionList = lazyPage(() => import('./pages/inspect/InspectionList').then((m) => m.InspectionList));
+const InspectionRun = lazyPage(() => import('./pages/inspect/InspectionRun').then((m) => m.InspectionRun));
 const Settings = lazyPage(() => import('./pages/settings/Settings').then((m) => m.Settings));
 
 function SignedOutApp() {
@@ -57,8 +60,9 @@ function SignedOutApp() {
                 <Route path="/profile" element={<Profile />} />
                 <Route path="/settings" element={<Settings />} />
                 <Route path="/settings/:section" element={<Settings />} />
-                <Route path="/inspect/new" element={<ComingSoon area="nav.newInspection" />} />
-                <Route path="/inspections" element={<ComingSoon area="nav.inspections" />} />
+                <Route path="/inspect/new" element={<NewInspection />} />
+                <Route path="/inspections" element={<InspectionList />} />
+                <Route path="/inspections/:id" element={<InspectionRun />} />
                 <Route path="/approvals" element={<ComingSoon area="nav.approvals" />} />
                 <Route path="/defects" element={<ComingSoon area="nav.defects" />} />
                 <Route path="/capa" element={<ComingSoon area="nav.capa" />} />

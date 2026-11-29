@@ -1,0 +1,419 @@
+import { useState } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useNavigate, useParams } from 'react-router-dom';
+import type { Answer, AnswerInput, Inspection, InspectionResult, TemplateItem } from '../../api/types';
+import { qk, useApi } from '../../app/context';
+import { Button, Card, CardTitle, ErrorState, Field, Modal, NumberValueInput, Pill, Segmented, Select, SkeletonRows, Textarea, useToast } from '../../components';
+import { useT, useText, type MessageKey } from '../../i18n';
+import { formatDateTime } from '../../lib/dates';
+import { isConflict } from '../../lib/errors';
+import { NotFound } from '../NotFound';
+import { ApiError } from '../../api/api';
+import { RESULT_TONE, STATUS_TONE } from './labels';
+
+/** One inspection: answer the checklist, submit, and approve or return (QC managers). */
+export function InspectionRun() {
+  const { id = '' } = useParams();
+  const api = useApi();
+  const t = useT();
+  const text = useText();
+  const toast = useToast();
+  const client = useQueryClient();
+  const navigate = useNavigate();
+  const key = qk.inspections(id);
+  const query = useQuery({ queryKey: key, queryFn: () => api.getInspection(id) });
+  const [dialog, setDialog] = useState<'approve' | 'return' | 'delete' | null>(null);
+
+  const put = (next: Inspection) => {
+    client.setQueryData(key, next);
+    void client.invalidateQueries({ queryKey: qk.inspections(), exact: false, predicate: (q) => q.queryKey[1] !== id });
+  };
+  const onError = (e: unknown) => {
+    if (isConflict(e)) {
+      toast.show(t('inspect.stale'));
+      void query.refetch();
+      setDialog(null);
+    } else toast.error(e);
+  };
+
+  const answer = useMutation({ mutationFn: (v: { itemId: string; input: AnswerInput }) => api.answer(id, v.itemId, v.input), onSuccess: put, onError });
+  const submit = useMutation({ mutationFn: (version: string) => api.submitInspection(id, version), onSuccess: put, onError });
+  const remove = useMutation({
+    mutationFn: () => api.deleteInspection(id),
+    onSuccess: () => {
+      client.removeQueries({ queryKey: key });
+      void client.invalidateQueries({ queryKey: qk.inspections() });
+      navigate('/inspections', { replace: true });
+    },
+    onError,
+  });
+
+  if (query.isLoading) {
+    return (
+      <div className="page page--narrow">
+        <SkeletonRows rows={8} label={t('common.loading')} />
+      </div>
+    );
+  }
+  if (query.error instanceof ApiError && query.error.status === 404) return <NotFound />;
+  if (query.isError || !query.data) {
+    return (
+      <div className="page page--narrow">
+        <ErrorState onRetry={() => void query.refetch()} />
+      </div>
+    );
+  }
+
+  const i = query.data;
+  const items = i.content.sections.flatMap((s) => s.items);
+  const byItem = new Map(i.answers.map((a) => [a.itemId, a]));
+  const done = items.filter((x) => (byItem.get(x.id)?.outcome ?? 'None') !== 'None').length;
+  const editable = i.can.canEdit;
+  const sample = i.sampling.method === 'None' || i.sampleSize <= 0 ? t('inspect.noSampling') : i.sampleSize >= i.lotSize ? t('inspect.sampleAll', { lot: i.lotSize }) : t('inspect.sample', { n: i.sampleSize, lot: i.lotSize });
+  const save = (item: TemplateItem, patch: AnswerInput) => {
+    const current = byItem.get(item.id);
+    const input: AnswerInput = {
+      outcome: item.type === 'PassFail' || current?.outcome === 'NotApplicable' ? (current?.outcome ?? null) : null,
+      numberValue: current?.numberValue ?? null,
+      textValue: current?.textValue ?? null,
+      choices: current?.choices ?? [],
+      comment: current?.comment ?? null,
+      ...patch,
+    };
+    answer.mutate({ itemId: item.id, input });
+  };
+
+  return (
+    <div className="page page--narrow">
+      <header className="page-head page-head--stack">
+        <div className="run-head">
+          <h1 className="h1">{i.number}</h1>
+          <Pill tone={STATUS_TONE[i.status]}>{t(`status.${i.status}` as MessageKey)}</Pill>
+          {i.result !== 'None' ? <Pill tone={RESULT_TONE[i.result]}>{t(`result.${i.result}` as MessageKey)}</Pill> : null}
+        </div>
+        <p className="secondary">
+          {[i.orderNo, [i.itemNo, i.itemName].filter(Boolean).join(' '), i.supplierName ?? i.customerName].filter(Boolean).join(' · ')}
+        </p>
+        <p className="caption">
+          {i.siteCode} · {i.templateName} v{i.templateVersion} · {i.inspectorName} · {formatDateTime(i.createdAt)}
+        </p>
+      </header>
+
+      {i.status === 'Returned' && i.returnComment ? (
+        <Card pad tone="tint" className="run-banner run-banner--red">
+          <CardTitle>{t('inspect.returned')}</CardTitle>
+          <p>{i.returnComment}</p>
+        </Card>
+      ) : null}
+
+      <Card pad className="run-summary">
+        <div className="run-summary__row">
+          <strong>{sample}</strong>
+          <span className="muted">{t('inspect.progress', { done, total: items.length })}</span>
+          {answer.isPending ? <span className="caption">{t('inspect.saving')}…</span> : null}
+        </div>
+        <div className="progress" role="progressbar" aria-valuemin={0} aria-valuemax={items.length} aria-valuenow={done} aria-label={t('inspect.progress', { done, total: items.length })}>
+          <span style={{ width: `${items.length ? (done / items.length) * 100 : 0}%` }} />
+        </div>
+      </Card>
+
+      {i.content.sections.map((section) => (
+        <Card pad key={section.id} className="run-section">
+          <CardTitle>{text(section.title)}</CardTitle>
+          <ol className="run-items">
+            {section.items.map((item) => (
+              <ItemRow key={item.id} item={item} answer={byItem.get(item.id)} editable={editable} onSave={(patch) => save(item, patch)} />
+            ))}
+          </ol>
+        </Card>
+      ))}
+
+      <Card pad>
+        <CardTitle>{t('inspect.result')}</CardTitle>
+        <table className="counts">
+          <thead>
+            <tr>
+              <th scope="col">{t('inspect.severity')}</th>
+              <th scope="col">{t('inspect.found')}</th>
+              <th scope="col">{t('inspect.accept')}</th>
+              <th scope="col">{t('inspect.reject')}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {i.counts.map((c) => (
+              <tr key={c.severity} className={c.reject !== null && c.found >= c.reject ? 'counts__over' : undefined}>
+                <th scope="row">{t(`severity.${c.severity}` as MessageKey)}</th>
+                <td>{c.found}</td>
+                <td>{c.accept ?? '–'}</td>
+                <td>{c.reject ?? '–'}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        <p className="run-result">
+          {t('inspect.computed', { result: t(`result.${i.computedResult}` as MessageKey) })}
+          {i.overrideComment ? <span className="muted"> · {i.overrideComment}</span> : null}
+        </p>
+        {i.approvedByName ? (
+          <p className="caption">
+            {t('inspect.approved')}: {i.approvedByName} · {formatDateTime(i.approvedAt)}
+          </p>
+        ) : null}
+      </Card>
+
+      {editable && i.missing.length > 0 ? (
+        <Card pad className="run-missing">
+          <CardTitle>{t('inspect.notReady')}</CardTitle>
+          <ul>
+            {i.missing.map((m) => (
+              <li key={m}>{m}</li>
+            ))}
+          </ul>
+        </Card>
+      ) : null}
+
+      <div className="sticky-actions">
+        {i.can.canSubmit ? (
+          <Button block icon="send" disabled={i.missing.length > 0 || answer.isPending} loading={submit.isPending} onClick={() => submit.mutate(i.version)}>
+            {i.requiresApproval ? t('inspect.submitApproval') : t('inspect.submit')}
+          </Button>
+        ) : null}
+        {i.can.canApprove ? (
+          <div className="sticky-actions__pair">
+            <Button variant="secondary" onClick={() => setDialog('return')}>
+              {t('inspect.return')}
+            </Button>
+            <Button icon="check" onClick={() => setDialog('approve')}>
+              {t('inspect.approve')}
+            </Button>
+          </div>
+        ) : null}
+        {i.can.canDelete ? (
+          <Button variant="ghost" size="sm" icon="trash" onClick={() => setDialog('delete')}>
+            {t('inspect.delete')}
+          </Button>
+        ) : null}
+      </div>
+
+      {dialog === 'approve' ? <ApproveDialog inspection={i} onDone={(x) => (put(x), setDialog(null))} onError={onError} onClose={() => setDialog(null)} /> : null}
+      {dialog === 'return' ? <ReturnDialog inspection={i} onDone={(x) => (put(x), setDialog(null))} onError={onError} onClose={() => setDialog(null)} /> : null}
+      {dialog === 'delete' ? (
+        <Modal
+          title={t('inspect.delete')}
+          onClose={() => setDialog(null)}
+          footer={
+            <>
+              <Button variant="secondary" onClick={() => setDialog(null)}>
+                {t('common.cancel')}
+              </Button>
+              <Button variant="danger" loading={remove.isPending} onClick={() => remove.mutate()}>
+                {t('inspect.delete')}
+              </Button>
+            </>
+          }
+        >
+          <p>{t('inspect.deleteConfirm')}</p>
+        </Modal>
+      ) : null}
+    </div>
+  );
+}
+
+function limitsText(item: TemplateItem): string {
+  const unit = item.unit ? ` ${item.unit}` : '';
+  if (item.min !== null && item.max !== null) return `${item.min} – ${item.max}${unit}`;
+  if (item.min !== null) return `≥ ${item.min}${unit}`;
+  if (item.max !== null) return `≤ ${item.max}${unit}`;
+  return '';
+}
+
+/** One checklist item with the control for its type. Text and numbers save when the field is left. */
+function ItemRow({ item, answer, editable, onSave }: { item: TemplateItem; answer: Answer | undefined; editable: boolean; onSave: (patch: AnswerInput) => void }) {
+  const t = useT();
+  const text = useText();
+  const outcome = answer?.outcome ?? 'None';
+  const [commentOpen, setCommentOpen] = useState(false);
+  const [number, setNumber] = useState<number | null>(answer?.numberValue ?? null);
+  const [value, setValue] = useState(answer?.textValue ?? '');
+  const [comment, setComment] = useState(answer?.comment ?? '');
+  const limits = limitsText(item);
+  const help = text(item.help);
+
+  let control: React.ReactNode;
+  switch (item.type) {
+    case 'PassFail':
+      control = (
+        <Segmented
+          mode="radio"
+          ariaLabel={text(item.text)}
+          options={[
+            { value: 'Pass', label: t('inspect.pass') },
+            { value: 'Fail', label: t('inspect.fail') },
+            { value: 'NotApplicable', label: t('inspect.na') },
+          ]}
+          value={outcome === 'None' ? null : outcome}
+          onChange={(v) => editable && onSave({ outcome: v })}
+        />
+      );
+      break;
+    case 'Measurement':
+    case 'Number':
+      control = (
+        <div className="run-number">
+          <NumberValueInput
+            aria-label={text(item.text)}
+            decimals={3}
+            value={number}
+            disabled={!editable}
+            onNumberChange={setNumber}
+            onBlur={() => number !== (answer?.numberValue ?? null) && onSave({ numberValue: number })}
+          />
+          {item.unit ? <span className="muted">{item.unit}</span> : null}
+        </div>
+      );
+      break;
+    case 'Text':
+      control = <Textarea aria-label={text(item.text)} rows={2} value={value} disabled={!editable} onChange={(e) => setValue(e.target.value)} onBlur={() => value !== (answer?.textValue ?? '') && onSave({ textValue: value })} />;
+      break;
+    case 'SingleChoice':
+      control =
+        item.choices.length <= 4 ? (
+          <Segmented mode="radio" ariaLabel={text(item.text)} options={item.choices.map((c) => ({ value: c.id, label: text(c.text) }))} value={answer?.choices[0] ?? null} onChange={(v) => editable && onSave({ choices: [v] })} />
+        ) : (
+          <Select aria-label={text(item.text)} placeholder="" disabled={!editable} options={item.choices.map((c) => ({ value: c.id, label: text(c.text) }))} value={answer?.choices[0] ?? ''} onChange={(e) => onSave({ choices: e.target.value ? [e.target.value] : [] })} />
+        );
+      break;
+    case 'MultiChoice':
+      control = (
+        <div className="run-checks">
+          {item.choices.map((c) => {
+            const on = answer?.choices.includes(c.id) ?? false;
+            return (
+              <label key={c.id} className="check">
+                <input type="checkbox" checked={on} disabled={!editable} onChange={() => onSave({ choices: on ? (answer?.choices ?? []).filter((x) => x !== c.id) : [...(answer?.choices ?? []), c.id] })} />
+                {text(c.text)}
+              </label>
+            );
+          })}
+        </div>
+      );
+      break;
+    default:
+      control = <p className="caption">{t('inspect.comingNext')}</p>;
+  }
+
+  return (
+    <li className={`run-item${outcome === 'Fail' ? ' run-item--fail' : outcome === 'Pass' ? ' run-item--pass' : ''}`}>
+      <div className="run-item__head">
+        <span className="run-item__text">
+          {text(item.text)}
+          {item.required ? (
+            <span className="run-item__req" aria-label={t('inspect.required')}>
+              {' '}
+              *
+            </span>
+          ) : null}
+        </span>
+        {outcome === 'Fail' ? (
+          <Pill small tone={item.severity === 'Minor' ? 'amber' : 'red'}>
+            {t(`severity.${item.severity}` as MessageKey)}
+          </Pill>
+        ) : outcome === 'Pass' && item.type !== 'PassFail' ? (
+          <Pill small tone="green">
+            {t('inspect.pass')}
+          </Pill>
+        ) : null}
+      </div>
+      {help ? <p className="caption">{help}</p> : null}
+      {limits ? (
+        <p className="caption">
+          {t('inspect.limits')}: {limits}
+          {item.nominal !== null ? ` · ${item.nominal}${item.unit ? ` ${item.unit}` : ''}` : ''}
+        </p>
+      ) : null}
+      {control}
+      {item.type === 'Text' ? null : commentOpen || answer?.comment ? (
+        <Textarea
+          aria-label={t('inspect.comment')}
+          placeholder={t('inspect.comment')}
+          rows={2}
+          value={comment}
+          disabled={!editable}
+          onChange={(e) => setComment(e.target.value)}
+          onBlur={() => comment !== (answer?.comment ?? '') && onSave({ comment })}
+        />
+      ) : editable ? (
+        <button type="button" className="link-button" onClick={() => setCommentOpen(true)}>
+          {t('inspect.addComment')}
+        </button>
+      ) : null}
+    </li>
+  );
+}
+
+function ApproveDialog({ inspection, onDone, onError, onClose }: { inspection: Inspection; onDone: (x: Inspection) => void; onError: (e: unknown) => void; onClose: () => void }) {
+  const api = useApi();
+  const t = useT();
+  const start: InspectionResult = inspection.computedResult === 'None' ? 'Pass' : inspection.computedResult;
+  const [result, setResult] = useState<InspectionResult>(start);
+  const [comment, setComment] = useState('');
+  const differs = result !== inspection.computedResult;
+  const approve = useMutation({ mutationFn: () => api.approveInspection(inspection.id, { version: inspection.version, result, comment: comment.trim() || null }), onSuccess: onDone, onError });
+  return (
+    <Modal
+      title={t('inspect.approve')}
+      subtitle={t('inspect.computed', { result: t(`result.${inspection.computedResult}` as MessageKey) })}
+      onClose={onClose}
+      onSubmit={() => approve.mutate()}
+      footer={
+        <>
+          <Button variant="secondary" onClick={onClose}>
+            {t('common.cancel')}
+          </Button>
+          <Button type="submit" icon="check" disabled={differs && !comment.trim()} loading={approve.isPending}>
+            {t('inspect.approve')}
+          </Button>
+        </>
+      }
+    >
+      <div className="field">
+        <span className="field__label">{t('inspect.overrideResult')}</span>
+        <Segmented<InspectionResult>
+          mode="radio"
+          block
+          ariaLabel={t('inspect.overrideResult')}
+          options={(['Pass', 'ConditionalPass', 'Fail'] as const).map((r) => ({ value: r, label: t(`result.${r}`) }))}
+          value={result}
+          onChange={setResult}
+        />
+      </div>
+      {differs ? <Field label={t('inspect.overrideReason')}>{(p) => <Textarea {...p} rows={3} value={comment} onChange={(e) => setComment(e.target.value)} />}</Field> : null}
+    </Modal>
+  );
+}
+
+function ReturnDialog({ inspection, onDone, onError, onClose }: { inspection: Inspection; onDone: (x: Inspection) => void; onError: (e: unknown) => void; onClose: () => void }) {
+  const api = useApi();
+  const t = useT();
+  const [comment, setComment] = useState('');
+  const send = useMutation({ mutationFn: () => api.returnInspection(inspection.id, { version: inspection.version, comment: comment.trim() }), onSuccess: onDone, onError });
+  return (
+    <Modal
+      title={t('inspect.return')}
+      onClose={onClose}
+      onSubmit={() => send.mutate()}
+      footer={
+        <>
+          <Button variant="secondary" onClick={onClose}>
+            {t('common.cancel')}
+          </Button>
+          <Button type="submit" disabled={!comment.trim()} loading={send.isPending}>
+            {t('inspect.return')}
+          </Button>
+        </>
+      }
+    >
+      <Field label={t('inspect.returnReason')}>{(p) => <Textarea {...p} rows={3} value={comment} onChange={(e) => setComment(e.target.value)} />}</Field>
+    </Modal>
+  );
+}

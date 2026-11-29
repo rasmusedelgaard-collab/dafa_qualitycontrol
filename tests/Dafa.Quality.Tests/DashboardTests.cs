@@ -243,3 +243,51 @@ public sealed class DashboardTests : IClassFixture<ApiFactory>
         Assert.Contains(lines, l => l.StartsWith("Total;"));
     }
 }
+
+/// <summary>The API with Seed:DemoHistory on, as on the test site.</summary>
+public sealed class HistoryApiFactory : ApiFactory
+{
+    protected override void AddSettings(Dictionary<string, string> settings)
+    {
+        settings["Seed:DemoHistory"] = "true";
+    }
+}
+
+public sealed class DemoHistoryTests : IClassFixture<HistoryApiFactory>
+{
+    private readonly HistoryApiFactory _factory;
+
+    public DemoHistoryTests(HistoryApiFactory factory)
+    {
+        _factory = factory;
+    }
+
+    [Fact]
+    public async Task Demo_history_fills_the_dashboard_and_numbering_continues()
+    {
+        var sara = await _factory.SignInAsync("Sara Dahl");
+        var from = DateTime.UtcNow.AddDays(-200).ToString("yyyy-MM-dd");
+        var d = (await sara.GetFromJsonAsync<QualityDashboardDto>($"/api/dashboards/quality?from={from}"))!;
+        Assert.InRange(d.Current.Completed, 60, 110);
+        Assert.InRange(d.Current.PassRate!.Value, 60, 100);
+        Assert.NotEmpty(d.Pareto);
+        Assert.True(d.Open.Total > 0);
+        Assert.All(d.Sites, s => Assert.True(s.Kpis.Completed > 0));
+        var list = (await sara.GetFromJsonAsync<Paged<InspectionSummaryDto>>("/api/inspections?pageSize=100"))!;
+        Assert.Equal(list.Items.Count, list.Items.Select(i => i.Number).Distinct().Count());
+
+        // A new inspection takes the next free number.
+        var jonas = await _factory.SignInAsync("Jonas Berg");
+        var order = (await jonas.GetFromJsonAsync<Paged<OrderDto>>("/api/orders?kind=Production&pageSize=1"))!.Items.Single();
+        var finalType = new Guid("1b000000-0000-4000-8000-000000000003");
+        var template = (await jonas.GetFromJsonAsync<List<TemplateSummaryDto>>($"/api/templates/match?inspectionTypeId={finalType}"))!.First();
+        var response = await jonas.PostAsJsonAsync("/api/inspections", new CreateInspectionInput { InspectionTypeId = finalType, TemplateId = template.Id, OrderId = order.Id, LotSize = 100 });
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var created = (await response.Content.ReadFromJsonAsync<InspectionDto>())!;
+        Assert.Equal(1, (await sara.GetFromJsonAsync<Paged<InspectionSummaryDto>>($"/api/inspections?q={created.Number}"))!.Total);
+
+        // Seeded inspections open without errors.
+        var first = list.Items.First(i => i.Status == "Approved");
+        Assert.Equal(HttpStatusCode.OK, (await sara.GetAsync($"/api/inspections/{first.Id}")).StatusCode);
+    }
+}

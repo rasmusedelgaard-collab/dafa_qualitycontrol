@@ -1,0 +1,127 @@
+import { ApiError, type Api } from './api';
+import type { FileDownload, ProblemDetails } from './types';
+
+const BASE = '/api';
+
+type QueryValue = string | number | boolean | null | undefined;
+
+/** Query string. Arrays repeat the key (`siteId=a&siteId=b`). */
+export function qs(params?: object): string {
+  if (!params) return '';
+  const sp = new URLSearchParams();
+  const add = (k: string, v: QueryValue) => {
+    if (v !== undefined && v !== null && v !== '') sp.append(k, String(v));
+  };
+  for (const [k, v] of Object.entries(params as Record<string, unknown>)) {
+    if (Array.isArray(v)) for (const x of v) add(k, x as QueryValue);
+    else add(k, v as QueryValue);
+  }
+  const s = sp.toString();
+  return s ? `?${s}` : '';
+}
+
+async function toProblem(res: Response): Promise<ProblemDetails> {
+  const fallback: ProblemDetails = { title: res.statusText || 'Request failed', status: res.status };
+  const type = res.headers.get('content-type') ?? '';
+  if (!type.includes('json')) return fallback;
+  try {
+    const body = (await res.json()) as Partial<ProblemDetails>;
+    return { ...fallback, ...body, status: res.status, title: body.title ?? fallback.title };
+  } catch {
+    return fallback;
+  }
+}
+
+export async function send(path: string, init?: RequestInit): Promise<Response> {
+  let res: Response;
+  try {
+    res = await fetch(`${BASE}/${path}`, {
+      credentials: 'include',
+      ...init,
+      // The API rejects state-changing requests without this header (CSRF protection).
+      headers: { Accept: 'application/json', 'X-Requested-With': 'dafa-quality', ...init?.headers },
+    });
+  } catch {
+    throw new ApiError({ title: 'Network error', status: 0, detail: 'The server could not be reached.' });
+  }
+  if (!res.ok) throw new ApiError(await toProblem(res));
+  return res;
+}
+
+export async function json<T>(path: string, init?: RequestInit): Promise<T> {
+  const res = await send(path, init);
+  if (res.status === 204) return undefined as T;
+  const text = await res.text();
+  return (text ? JSON.parse(text) : undefined) as T;
+}
+
+export const get = <T>(path: string) => json<T>(path);
+export const del = (path: string) => json<void>(path, { method: 'DELETE' });
+
+function withBody<T>(method: 'POST' | 'PUT', path: string, body?: unknown, headers?: Record<string, string>): Promise<T> {
+  return json<T>(path, {
+    method,
+    headers: { ...(body === undefined ? {} : { 'Content-Type': 'application/json' }), ...headers },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+}
+export const post = <T>(path: string, body?: unknown, headers?: Record<string, string>) => withBody<T>('POST', path, body, headers);
+export const put = <T>(path: string, body?: unknown) => withBody<T>('PUT', path, body);
+
+function fileNameFrom(res: Response, fallback: string): string {
+  const cd = res.headers.get('content-disposition') ?? '';
+  const star = /filename\*=(?:UTF-8'')?([^;]+)/i.exec(cd);
+  if (star?.[1]) {
+    try {
+      return decodeURIComponent(star[1].trim().replace(/^"|"$/g, ''));
+    } catch {
+      /* fall through */
+    }
+  }
+  const plain = /filename="?([^";]+)"?/i.exec(cd);
+  return plain?.[1]?.trim() ?? fallback;
+}
+
+export async function download(path: string, fallbackName: string): Promise<FileDownload> {
+  const res = await send(path, { headers: { Accept: '*/*' } });
+  return { blob: await res.blob(), fileName: fileNameFrom(res, fallbackName) };
+}
+
+export function multipart<T>(path: string, file: Blob, fileName: string, extra?: Record<string, string>): Promise<T> {
+  const form = new FormData();
+  form.append('file', file, fileName);
+  for (const [k, v] of Object.entries(extra ?? {})) form.append(k, v);
+  return json<T>(path, { method: 'POST', body: form });
+}
+
+const codeHeader = (code?: string): Record<string, string> => (code ? { 'X-Dev-Access-Code': code } : {});
+
+/** The .NET API. */
+export function createHttpApi(): Api {
+  return {
+    getDevConfig: () => get('dev/config'),
+    getDevUsers: (accessCode) => json('dev/users', { headers: codeHeader(accessCode) }),
+    devLogin: (userId, accessCode) => post('dev/login', { userId, accessCode }, codeHeader(accessCode)),
+    logout: () => post('auth/logout'),
+    getMe: () => get('me'),
+    setLanguage: (language) => put('me/language', { language }),
+
+    getSites: () => get('sites'),
+    getLookups: () => get('lookups'),
+    saveProductType: (id, input) => (id ? put(`admin/reference/product-types/${id}`, input) : post('admin/reference/product-types', input)),
+    saveInspectionType: (id, input) => (id ? put(`admin/reference/inspection-types/${id}`, input) : post('admin/reference/inspection-types', input)),
+    saveSupplier: (id, input) => (id ? put(`admin/reference/suppliers/${id}`, input) : post('admin/reference/suppliers', input)),
+    saveDefectCategory: (id, input) => (id ? put(`admin/reference/defect-categories/${id}`, input) : post('admin/reference/defect-categories', input)),
+    saveDefectType: (id, input) => (id ? put(`admin/reference/defect-types/${id}`, input) : post('admin/reference/defect-types', input)),
+    updateSite: (id, input) => put(`admin/reference/sites/${id}`, input),
+    saveFxRates: (rates) => put('admin/reference/fx-rates', { rates }),
+
+    getNotifications: () => get('notifications'),
+    markNotificationRead: (id) => post(`notifications/${id}/read`),
+    markAllNotificationsRead: () => post('notifications/read'),
+
+    getAudit: (query) => get(`admin/system/audit${qs(query)}`),
+    getOutbox: () => get('admin/system/outbox'),
+    runJobs: () => post('admin/system/jobs/run'),
+  };
+}

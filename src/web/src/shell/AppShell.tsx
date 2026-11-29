@@ -1,0 +1,177 @@
+/* eslint-disable react-refresh/only-export-components */
+import { Suspense, useEffect, useRef, useState } from 'react';
+import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
+import { apiMode } from '../api';
+import { permissions, primaryRole, useMe } from '../app/context';
+import { Avatar, Icon, RouteErrorBoundary, Skeleton, type IconName } from '../components';
+import { useT, type MessageKey } from '../i18n';
+import { NotificationBell } from './NotificationBell';
+import { UserSwitcher } from './UserSwitcher';
+import { BrandMark } from './Brand';
+
+export interface NavItem {
+  to: string;
+  label: MessageKey;
+  icon: IconName;
+  badge?: number;
+  end?: boolean;
+}
+
+/** Navigation for the signed-in user: the mobile-first Inspect area and the desktop Manage area. */
+export function useNavigation(): { inspect: NavItem[]; manage: NavItem[]; tabs: NavItem[] } {
+  const me = useMe();
+  const perms = permissions(me);
+  const inspect: NavItem[] = [
+    { to: '/', label: 'nav.home', icon: 'home', end: true },
+    ...(perms.canInspect ? [{ to: '/inspect/new', label: 'nav.newInspection' as const, icon: 'scan' as const }] : []),
+    { to: '/inspections', label: 'nav.inspections', icon: 'clipboard' },
+  ];
+  const manage: NavItem[] = [
+    ...(perms.canApprove ? [{ to: '/approvals', label: 'nav.approvals' as const, icon: 'check' as const }] : []),
+    { to: '/defects', label: 'nav.defects', icon: 'flag' },
+    { to: '/capa', label: 'nav.capa', icon: 'wrench' },
+    ...(perms.canSeeDashboards ? [{ to: '/dashboards', label: 'nav.dashboards' as const, icon: 'chart' as const }] : []),
+    ...(perms.canManageTemplates ? [{ to: '/templates', label: 'nav.templates' as const, icon: 'list' as const }] : []),
+    ...(perms.canSeeSettings ? [{ to: '/settings', label: 'nav.settings' as const, icon: 'gear' as const }] : []),
+  ];
+  const tabs: NavItem[] = [
+    inspect[0]!,
+    ...(perms.canInspect ? [{ to: '/inspect/new', label: 'nav.newInspection' as const, icon: 'scan' as const }] : []),
+    { to: '/inspections', label: 'nav.inspections', icon: 'clipboard' },
+    ...(perms.canApprove ? [{ to: '/approvals', label: 'nav.approvals' as const, icon: 'check' as const }] : [{ to: '/defects', label: 'nav.defects' as const, icon: 'flag' as const }]),
+  ];
+  return { inspect, manage, tabs };
+}
+
+function NavLinkItem({ item }: { item: NavItem }) {
+  const t = useT();
+  return (
+    <NavLink to={item.to} end={item.end} className="nav-link">
+      <Icon name={item.icon} />
+      {t(item.label)}
+      {item.badge ? <span className="nav-badge">{item.badge}</span> : null}
+    </NavLink>
+  );
+}
+
+function Sidebar({ inspect, manage, onUser }: { inspect: NavItem[]; manage: NavItem[]; onUser: () => void }) {
+  const me = useMe();
+  const t = useT();
+  const role = primaryRole(me);
+  return (
+    <nav className="sidebar" aria-label="Main">
+      <Link to="/" className="brand" aria-label={`${t('app.name')}, ${t('nav.home')}`}>
+        <BrandMark />
+      </Link>
+      <span className="nav-group">{t('nav.inspect')}</span>
+      {inspect.map((item) => (
+        <NavLinkItem key={item.to} item={item} />
+      ))}
+      {manage.length > 0 ? <span className="nav-group">{t('nav.manage')}</span> : null}
+      {manage.map((item) => (
+        <NavLinkItem key={item.to} item={item} />
+      ))}
+      <div style={{ flex: '1 1 auto', minHeight: 24 }} />
+      <button type="button" className="user-card" onClick={onUser} aria-haspopup="dialog" aria-label={`${me.name}. ${me.authMode === 'Dev' ? t('signin.switchUser') : t('nav.profile')}`}>
+        <Avatar initials={me.initials} solid />
+        <span className="stack" style={{ minWidth: 0 }}>
+          <span className="user-card__name truncate">{me.name}</span>
+          <span className="caption truncate">{role ? t(`role.${role}`) : ''}</span>
+        </span>
+        <span className="user-card__chev" aria-hidden="true">
+          <Icon name="chevronDown" size={14} stroke={2.4} />
+        </span>
+      </button>
+      {me.authMode === 'Dev' ? <span className="mode-note">{apiMode === 'mock' ? 'Dev mode · sample data in the browser' : 'Dev mode · test data'}</span> : null}
+    </nav>
+  );
+}
+
+function TopBar({ onUser }: { onUser: () => void }) {
+  const me = useMe();
+  const t = useT();
+  return (
+    <header className="topbar">
+      <Link to="/" className="topbar__brand" aria-label={t('app.name')}>
+        <span className="brand__mark" aria-hidden="true">
+          <Icon name="check" size={16} />
+        </span>
+      </Link>
+      <div className="spacer" />
+      <NotificationBell />
+      <div id="topbar-actions" className="topbar__actions" />
+      <button type="button" className="topbar__avatar" onClick={onUser} aria-haspopup="dialog" aria-label={`${me.name}. ${me.authMode === 'Dev' ? t('signin.switchUser') : t('nav.profile')}`}>
+        <Avatar initials={me.initials} solid size="lg" />
+      </button>
+    </header>
+  );
+}
+
+function TabBar({ items }: { items: NavItem[] }) {
+  const t = useT();
+  return (
+    <nav className="tabbar" aria-label="Main, phone">
+      {items.map((item) => (
+        <NavLink key={item.to} to={item.to} end={item.end} className="tabbar__link">
+          <Icon name={item.icon} size={22} stroke={1.9} />
+          {t(item.label)}
+          {item.badge ? <span className="tabbar__badge">{item.badge}</span> : null}
+        </NavLink>
+      ))}
+    </nav>
+  );
+}
+
+/** Sidebar + top bar + routed page; the sidebar becomes a bottom tab bar under 720px. */
+export function AppShell() {
+  const nav = useNavigation();
+  const [switching, setSwitching] = useState(false);
+  const location = useLocation();
+  const mainRef = useRef<HTMLElement>(null);
+
+  // Move focus to the page on navigation so keyboard and screen-reader users land on new content.
+  const first = useRef(true);
+  useEffect(() => {
+    if (first.current) {
+      first.current = false;
+      return;
+    }
+    window.scrollTo(0, 0);
+    mainRef.current?.focus({ preventScroll: true });
+  }, [location.pathname]);
+
+  return (
+    <div className="shell">
+      <a
+        href="#main-content"
+        className="skip-link"
+        onClick={(e) => {
+          e.preventDefault();
+          mainRef.current?.focus();
+        }}
+      >
+        Skip to content
+      </a>
+      <Sidebar inspect={nav.inspect} manage={nav.manage} onUser={() => setSwitching(true)} />
+      <div className="main">
+        <TopBar onUser={() => setSwitching(true)} />
+        <main ref={mainRef} id="main-content" tabIndex={-1} style={{ outline: 'none' }}>
+          <Suspense
+            fallback={
+              <div className="page" style={{ paddingTop: 10 }} role="status" aria-label="Loading page">
+                <Skeleton width={220} height={30} />
+                <Skeleton height={180} radius={18} />
+              </div>
+            }
+          >
+            <RouteErrorBoundary key={location.pathname}>
+              <Outlet />
+            </RouteErrorBoundary>
+          </Suspense>
+        </main>
+      </div>
+      <TabBar items={nav.tabs} />
+      {switching ? <UserSwitcher onClose={() => setSwitching(false)} /> : null}
+    </div>
+  );
+}

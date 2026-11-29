@@ -1,0 +1,258 @@
+// Types shared by the HTTP client and the in-browser mock. Mirror the .NET DTOs
+// (src/api/Dafa.Quality.Core/Dtos). JSON is camelCase; dates are ISO strings.
+
+export type Id = string;
+
+export type Role = 'Inspector' | 'ProductionUser' | 'QcManager' | 'Admin' | 'Management' | 'Supplier';
+export const ALL_ROLES: Role[] = ['Inspector', 'ProductionUser', 'QcManager', 'Admin', 'Management', 'Supplier'];
+
+export type LanguageCode = 'en' | 'da' | 'pl' | 'it';
+export const LANGUAGES: { code: LanguageCode; label: string }[] = [
+  { code: 'en', label: 'English' },
+  { code: 'da', label: 'Dansk' },
+  { code: 'pl', label: 'Polski' },
+  { code: 'it', label: 'Italiano' },
+];
+
+export type AuthMode = 'Dev' | 'Entra';
+
+export interface Me {
+  id: Id;
+  name: string;
+  email: string;
+  initials: string;
+  roles: Role[];
+  siteIds: Id[];
+  seesAllSites: boolean;
+  isExternal: boolean;
+  language: LanguageCode;
+  authMode: AuthMode;
+}
+
+export interface DevConfig {
+  authMode: AuthMode;
+  accessCodeRequired: boolean;
+  httpsRequired?: boolean;
+}
+
+export interface DevUser {
+  id: Id;
+  name: string;
+  email: string;
+  initials: string;
+  title: string;
+  roles: Role[];
+  access: string;
+}
+
+export interface Site {
+  id: Id;
+  code: string;
+  name: string;
+  legalEntity: string;
+  country: string;
+  currency: string;
+  hourlyRate: number;
+  isActive: boolean;
+}
+
+export interface AppNotification {
+  id: Id;
+  createdAt: string;
+  kind: string;
+  title: string;
+  text: string;
+  link: string;
+  read: boolean;
+}
+
+export interface NotificationList {
+  unread: number;
+  items: AppNotification[];
+}
+
+export interface AuditEvent {
+  at: string;
+  userName: string;
+  entityType: string;
+  entityId: Id | null;
+  action: string;
+  text: string;
+}
+
+export interface OutboxMessage {
+  id: Id;
+  createdAt: string;
+  to: string;
+  subject: string;
+  body: string;
+  sentAt: string | null;
+  lastError: string | null;
+}
+
+export interface JobResult {
+  name: string;
+  result: string;
+}
+
+export interface Paged<T> {
+  items: T[];
+  total: number;
+  page: number;
+  pageSize: number;
+}
+
+export interface FileDownload {
+  blob: Blob;
+  fileName: string;
+}
+
+export interface ProblemDetails {
+  type?: string;
+  title: string;
+  status: number;
+  detail?: string;
+  errors?: Record<string, string[] | string>;
+}
+
+export const PROBLEM = {
+  stale: 'https://dafa.dk/problems/stale',
+} as const;
+
+// Display formats (fixed for now; kept as types so lib/displayFormat stays reusable).
+export type DateFormat = 'd MMM yyyy' | 'dd-MM-yyyy' | 'yyyy-MM-dd' | 'dd.MM.yyyy' | 'dd/MM/yyyy' | 'MM/dd/yyyy';
+export type NumberFormat = 'en-GB' | 'da-DK' | 'de-DE';
+export type ThemePreference = 'light' | 'dark' | 'system';
+
+// ----- Reference data (T03) -----
+
+/** Admin-maintained text in the four languages (English required). */
+export interface Text {
+  en: string;
+  da?: string | null;
+  pl?: string | null;
+  it?: string | null;
+}
+
+export type Severity = 'Critical' | 'Major' | 'Minor';
+export const SEVERITIES: Severity[] = ['Critical', 'Major', 'Minor'];
+export type OrderKind = 'Production' | 'Purchase' | 'None';
+
+export interface ProductType {
+  id: Id;
+  code: string;
+  name: Text;
+  isActive: boolean;
+  sortOrder: number;
+}
+
+export interface InspectionType {
+  id: Id;
+  code: string;
+  name: Text;
+  isSystem: boolean;
+  requiresApproval: boolean;
+  orderKind: OrderKind;
+  isActive: boolean;
+  sortOrder: number;
+}
+
+export interface Supplier {
+  id: Id;
+  number: string;
+  name: string;
+  email: string | null;
+  country: string | null;
+  responsibleUserId: Id | null;
+  responsibleName: string | null;
+  isActive: boolean;
+}
+
+export interface DefectType {
+  id: Id;
+  categoryId: Id;
+  code: string;
+  name: Text;
+  defaultSeverity: Severity;
+  isActive: boolean;
+  sortOrder: number;
+}
+
+export interface DefectCategory {
+  id: Id;
+  name: Text;
+  isActive: boolean;
+  sortOrder: number;
+  types: DefectType[];
+}
+
+export interface FxRate {
+  currency: string;
+  rateToDkk: number;
+}
+
+export interface UserRef {
+  id: Id;
+  name: string;
+  initials: string;
+  roles: Role[];
+  siteIds: Id[];
+}
+
+export interface Lookups {
+  sites: Site[];
+  inspectionTypes: InspectionType[];
+  productTypes: ProductType[];
+  suppliers: Supplier[];
+  defectCategories: DefectCategory[];
+  fxRates: FxRate[];
+  users: UserRef[];
+}
+
+export interface ProductTypeInput {
+  code: string;
+  name: Text;
+  isActive: boolean;
+  sortOrder: number;
+}
+
+export interface InspectionTypeInput {
+  code: string;
+  name: Text;
+  requiresApproval: boolean;
+  orderKind: OrderKind;
+  isActive: boolean;
+  sortOrder: number;
+}
+
+export interface SupplierInput {
+  number: string;
+  name: string;
+  email: string | null;
+  country: string | null;
+  responsibleUserId: Id | null;
+  isActive: boolean;
+}
+
+export interface DefectCategoryInput {
+  name: Text;
+  isActive: boolean;
+  sortOrder: number;
+}
+
+export interface DefectTypeInput {
+  categoryId: Id;
+  code: string;
+  name: Text;
+  defaultSeverity: Severity;
+  isActive: boolean;
+  sortOrder: number;
+}
+
+export interface SiteInput {
+  name: string;
+  legalEntity: string;
+  currency: string;
+  hourlyRate: number;
+  isActive: boolean;
+}

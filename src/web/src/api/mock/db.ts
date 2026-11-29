@@ -1,0 +1,61 @@
+// In-browser mock database. Plain arrays, mutated by mockApi; seeded by seed.ts.
+import type { AppNotification, AuditEvent, DefectCategory, FxRate, Id, InspectionType, LanguageCode, OutboxMessage, ProductType, Role, Site, Supplier } from '../types';
+
+export interface MockUser {
+  id: Id;
+  name: string;
+  email: string;
+  initials: string;
+  title: string;
+  roles: Role[];
+  siteIds: Id[];
+  language: LanguageCode;
+  isExternal: boolean;
+  supplierId: Id | null;
+  active: boolean;
+}
+
+export interface MockNotification extends AppNotification {
+  userId: Id;
+}
+
+export interface MockDb {
+  users: MockUser[];
+  sites: Site[];
+  notifications: MockNotification[];
+  audit: AuditEvent[];
+  outbox: OutboxMessage[];
+  inspectionTypes: InspectionType[];
+  productTypes: ProductType[];
+  suppliers: Supplier[];
+  /** Categories with their defect types nested. */
+  defectCategories: DefectCategory[];
+  fxRates: FxRate[];
+}
+
+let counter = 0;
+/** Stable-looking ids (uuid shape) without crypto, so tests are deterministic. */
+export function newId(): Id {
+  counter += 1;
+  const hex = counter.toString(16).padStart(12, '0');
+  return `00000000-0000-4000-8000-${hex}`;
+}
+
+export function nowIso(): string {
+  return new Date().toISOString();
+}
+
+export function initials(name: string): string {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return '?';
+  if (parts.length === 1) return (parts[0] ?? '').slice(0, 2).toUpperCase();
+  return `${(parts[0] ?? '')[0] ?? ''}${(parts[parts.length - 1] ?? '')[0] ?? ''}`.toUpperCase();
+}
+
+export function seesAllSites(user: MockUser): boolean {
+  return !user.isExternal && (user.roles.includes('Admin') || user.roles.includes('Management'));
+}
+
+export function canSeeSite(user: MockUser, siteId: Id): boolean {
+  return seesAllSites(user) || user.siteIds.includes(siteId);
+}

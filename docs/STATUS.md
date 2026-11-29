@@ -1,0 +1,44 @@
+# Status and backlog
+
+Build sessions: take the FIRST unticked task, finish it (definition of done in
+`docs/BUILD_BRIEF.md` §8), tick it here with a one-line note, commit, push, then take the next.
+Keep each commit green in CI. If a task is too big, split it here into sub-tasks first.
+
+Working branch: `claude/project-thread-k3i8kx`. Pull request into `main` is merged by Rasmus.
+
+## Backlog
+
+### R0 Foundation
+- [x] T01 Scaffold from dafa-contracts: solution `Dafa.Quality.sln`, Api/Core/Infrastructure/Tests projects renamed, contract domain removed, auth (Dev + Entra), access code, `/healthz`, EF Core with Sqlite/SqlServer, audit, outbox, background job host. CI and deploy-test workflows renamed to the new solution.
+- [x] T02 Web scaffold from dafa-contracts: tokens, base CSS, components, shell (sidebar + phone tab bar, Inspect/Manage groups), sign-in flow, mock API skeleton, i18n framework with EN/DA/PL/IT files, PWA manifest + icons.
+
+### R1 Core
+- [x] T03 Domain + seed: sites, currencies, FX, hourly rates, users/roles/site scopes, product types, inspection types, suppliers, defect catalogue (demo data in 4 languages).
+- [ ] T04 Order source: `IOrderSource` Demo + Sql (per-site connection + query), sync job, orders API, order search/scan lookup.
+- [ ] T05 Checklist templates: model, versioning (draft/publish/retire), sampling incl. ISO 2859-1 AQL tables with unit tests, admin API.
+- [ ] T06 Template editor UI (Manage): sections, items, answer types, translations, sampling, publish.
+- [ ] T07 Inspections API: create from order, template matching, answers, result computation, submit, approve/return, numbering, access filter.
+- [ ] T08 Inspect UI (mobile-first): my inspections, start (search + barcode/QR scan), checklist step-through, auto-save, submit.
+- [ ] T09 Photos: upload via `IFileStore` (Local + AzureBlob), camera capture, annotation editor, flattened copy, timestamps.
+- [ ] T10 Defects: log defects with severity, disposition, photos and cost (hours × rate, materials) in Inspect; defect list in Manage.
+- [ ] T11 Approvals UI for QC managers + inspection register (filters, CSV export) + inspection detail.
+- [ ] T12 PDF report in EN/DA/PL/IT (MigraDoc) incl. annotated photos; generate on approval; download.
+- [ ] T13 Notifications: in-app bell + e-mail outbox, events per brief §4.
+- [ ] T14 Dashboards R1: pass rate / first-pass yield, defects per 100, Pareto, severity, lead time, workload; site/period/type filters; CSV export.
+- [ ] T15 Test deployment ready: deploy-test workflow green, `docs/DEPLOY_TEST.md` for monsterasp.net, demo walkthrough in README.
+
+### R2 Follow-up
+- [ ] T16 CAPA model + API (actions, owners, due dates, statuses, escalation job, supplier escalation process text).
+- [ ] T17 CAPA UI (list, detail, from defect, my actions on phone).
+- [ ] T18 Cost of poor quality analytics + supplier scorecard + advanced filters.
+
+### R3 External and compliance
+- [ ] T19 Supplier role: external users managed by Quality admins, invite flow (Dev mode: picker; prod: Entra External ID), release of inspections/CAPAs to suppliers, supplier-scoped access.
+- [ ] T20 Retention rules + job + admin review/confirm, audit log UI and export.
+- [ ] T21 Azure production Bicep (App Service, Azure SQL Entra-only, Blob, Key Vault, App Insights) + `docs/RUNBOOK.md`.
+- [ ] T22 Final review pass: accessibility, phone layouts at 360px, translations complete, security review.
+
+## Log
+- 2026-11-29: T03 done. Quality domain model (orders, templates, inspections, answers, photos, signatures, defects, sequences), reference data API with admin audit, Settings screens (sites and rates, inspection types, product types, defect catalogue, suppliers, FX rates, system). API tests fixed to pass settings before host build.
+- 2026-11-29: T01+T02 done. Backend foundation (auth Dev/Entra, sites, users, audit, outbox, notifications, jobs, Local/AzureBlob file store, schema fingerprint with test-site recreate). Web foundation (shell with Inspect/Manage, sign-in, i18n EN/DA/PL/IT, PWA manifest, system settings page, mock API). Feature pages are placeholders until their tasks.
+- 2026-11-29: Scope agreed with Rasmus; brief written. GO given for full scope; test hosting on monsterasp.net.

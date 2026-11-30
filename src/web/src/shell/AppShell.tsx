@@ -6,6 +6,7 @@ import { useQuery } from '@tanstack/react-query';
 import { permissions, primaryRole, qk, useApi, useMe } from '../app/context';
 import { Avatar, Icon, RouteErrorBoundary, Skeleton, type IconName } from '../components';
 import { useT, type MessageKey } from '../i18n';
+import { localStore } from '../lib/storage';
 import { GlobalSearch } from './GlobalSearch';
 import { NotificationBell } from './NotificationBell';
 import { UserSwitcher } from './UserSwitcher';
@@ -117,36 +118,74 @@ export function useNavigation(): { inspect: NavItem[]; manage: NavItem[]; tabs: 
   return { inspect, manage, tabs };
 }
 
-function NavLinkItem({ item }: { item: NavItem }) {
+function NavLinkItem({ item, collapsed }: { item: NavItem; collapsed: boolean }) {
   const t = useT();
+  const label = t(item.label);
   return (
-    <NavLink to={item.to} end={item.end} className="nav-link">
+    // Collapsed (round 3, batch A): icon only; the label stays for screen readers and as a tooltip.
+    <NavLink to={item.to} end={item.end} className="nav-link" title={collapsed ? (item.badge ? `${label} (${item.badge})` : label) : undefined}>
       <Icon name={item.icon} />
-      {t(item.label)}
+      <span className={collapsed ? 'sr-only' : 'nav-link__label'}>{label}</span>
       {item.badge ? <span className="nav-badge">{item.badge}</span> : null}
     </NavLink>
   );
+}
+
+/** Round 3, batch A: the desktop sidebar can be collapsed to icons; remembered in this browser. */
+const COLLAPSED_KEY = 'dafa.sidebar.collapsed';
+
+export function useSidebarCollapsed(): [boolean, () => void] {
+  const [collapsed, setCollapsed] = useState(() => localStore.get(COLLAPSED_KEY) === '1');
+  const toggle = () =>
+    setCollapsed((c) => {
+      if (c) localStore.remove(COLLAPSED_KEY);
+      else localStore.set(COLLAPSED_KEY, '1');
+      return !c;
+    });
+  return [collapsed, toggle];
 }
 
 function Sidebar({ inspect, manage, onUser }: { inspect: NavItem[]; manage: NavItem[]; onUser: () => void }) {
   const me = useMe();
   const t = useT();
   const role = primaryRole(me);
+  const [collapsed, toggle] = useSidebarCollapsed();
+  const groupLabel = me.isExternal ? (me.supplierName ?? t('role.Supplier')) : t('nav.inspect');
   return (
-    <nav className="sidebar" aria-label="Main">
-      <Link to="/" className="brand" aria-label={`${t('app.name')}, ${t('nav.home')}`}>
-        <BrandMark />
-      </Link>
-      <span className="nav-group">{me.isExternal ? (me.supplierName ?? t('role.Supplier')) : t('nav.inspect')}</span>
+    <nav id="sidebar" className={collapsed ? 'sidebar sidebar--collapsed' : 'sidebar'} aria-label="Main">
+      <div className="sidebar__top">
+        <Link to="/" className="brand" aria-label={`${t('app.name')}, ${t('nav.home')}`} title={collapsed ? t('app.name') : undefined}>
+          <BrandMark />
+        </Link>
+        <button
+          type="button"
+          className="sidebar__toggle"
+          aria-label={t('nav.sidebar')}
+          aria-expanded={!collapsed}
+          aria-controls="sidebar"
+          title={collapsed ? t('nav.sidebar.expand') : t('nav.sidebar.collapse')}
+          onClick={toggle}
+        >
+          <Icon name={collapsed ? 'chevronRight' : 'chevronLeft'} size={16} stroke={2.2} />
+        </button>
+      </div>
+      <span className={collapsed ? 'sr-only' : 'nav-group'}>{groupLabel}</span>
       {inspect.map((item) => (
-        <NavLinkItem key={item.to} item={item} />
+        <NavLinkItem key={item.to} item={item} collapsed={collapsed} />
       ))}
-      {manage.length > 0 ? <span className="nav-group">{t('nav.manage')}</span> : null}
+      {manage.length > 0 ? <span className={collapsed ? 'nav-group nav-group--rule' : 'nav-group'}>{collapsed ? <span className="sr-only">{t('nav.manage')}</span> : t('nav.manage')}</span> : null}
       {manage.map((item) => (
-        <NavLinkItem key={item.to} item={item} />
+        <NavLinkItem key={item.to} item={item} collapsed={collapsed} />
       ))}
       <div style={{ flex: '1 1 auto', minHeight: 24 }} />
-      <button type="button" className="user-card" onClick={onUser} aria-haspopup="dialog" aria-label={`${me.name}. ${me.authMode === 'Dev' ? t('signin.switchUser') : t('nav.profile')}`}>
+      <button
+        type="button"
+        className="user-card"
+        onClick={onUser}
+        aria-haspopup="dialog"
+        title={collapsed ? me.name : undefined}
+        aria-label={`${me.name}. ${me.authMode === 'Dev' ? t('signin.switchUser') : t('nav.profile')}`}
+      >
         <Avatar initials={me.initials} solid />
         <span className="stack" style={{ minWidth: 0 }}>
           <span className="user-card__name truncate">{me.name}</span>

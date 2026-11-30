@@ -1441,4 +1441,8 @@ export const da: Messages = {
   'roleGuide.can.settings': 'ændre indstillinger, stamdata og brugere',
   'roleGuide.can.supplier': 'besvare CAPA\'er, udføre egenkontroller og læse delte dokumenter',
   'roleGuide.can.readOnly': 'kun læse, ingen ændringer',
+  // Round 3, batch A: collapsing the desktop sidebar to icons.
+  'nav.sidebar': 'Menu med navne',
+  'nav.sidebar.collapse': 'Fold menuen sammen til ikoner',
+  'nav.sidebar.expand': 'Vis menuen med navne',
 };

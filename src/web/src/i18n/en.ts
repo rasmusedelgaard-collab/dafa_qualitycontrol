@@ -1442,6 +1442,10 @@ export const en = {
   'roleGuide.can.settings': 'change settings, master data and users',
   'roleGuide.can.supplier': 'answer CAPAs, do self-inspections and read shared documents',
   'roleGuide.can.readOnly': 'read only, no changes',
+  // Round 3, batch A: collapsing the desktop sidebar to icons.
+  'nav.sidebar': 'Menu with names',
+  'nav.sidebar.collapse': 'Collapse the menu to icons',
+  'nav.sidebar.expand': 'Show the menu with names',
 } as const;
 
 export type MessageKey = keyof typeof en;

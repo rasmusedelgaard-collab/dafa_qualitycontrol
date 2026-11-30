@@ -1441,4 +1441,8 @@ export const pl: Messages = {
   'roleGuide.can.settings': 'zmieniać ustawienia, dane podstawowe i użytkowników',
   'roleGuide.can.supplier': 'odpowiadać na CAPA, wykonywać samokontrole i czytać udostępnione dokumenty',
   'roleGuide.can.readOnly': 'tylko odczyt, bez zmian',
+  // Round 3, batch A: collapsing the desktop sidebar to icons.
+  'nav.sidebar': 'Menu z nazwami',
+  'nav.sidebar.collapse': 'Zwiń menu do ikon',
+  'nav.sidebar.expand': 'Pokaż menu z nazwami',
 };

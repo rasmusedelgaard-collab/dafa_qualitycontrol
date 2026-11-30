@@ -123,6 +123,91 @@
   color: var(--text-2);
 }
 
+/* Round 3, batch A: collapse toggle; collapsed, the sidebar shows icons only (desktop). */
+.sidebar__top {
+  display: flex;
+  align-items: flex-start;
+  gap: 4px;
+}
+.sidebar__top .brand {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding-right: 0;
+  gap: 10px;
+}
+.sidebar__toggle {
+  flex: 0 0 auto;
+  width: 30px;
+  height: 30px;
+  margin-top: 3px;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--nav-border);
+  border-radius: var(--r-control-sm);
+  background: var(--surface);
+  color: var(--text-2);
+}
+.sidebar__toggle:hover {
+  background: var(--hover-bg);
+  color: var(--text);
+}
+.sidebar--collapsed {
+  flex-basis: var(--sidebar-collapsed);
+  width: var(--sidebar-collapsed);
+  padding-inline: 12px;
+  align-items: stretch;
+}
+.sidebar--collapsed .sidebar__top {
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding-bottom: 12px;
+}
+.sidebar--collapsed .brand {
+  flex: 0 0 auto;
+  padding: 0;
+}
+.sidebar--collapsed .brand > .stack:not(.brand__with-logo),
+.sidebar--collapsed .brand__with-logo .caption,
+.sidebar--collapsed .user-card > .stack,
+.sidebar--collapsed .user-card__chev,
+.sidebar--collapsed .mode-note {
+  display: none;
+}
+.sidebar--collapsed .brand__logo {
+  max-width: 44px;
+}
+.sidebar--collapsed .sidebar__toggle {
+  width: 44px;
+  height: 36px;
+}
+.sidebar--collapsed .nav-link {
+  position: relative;
+  justify-content: center;
+  min-height: 44px;
+  padding: 0;
+}
+.sidebar--collapsed .nav-badge {
+  position: absolute;
+  top: 3px;
+  right: 2px;
+  margin: 0;
+  min-width: 18px;
+  padding: 0 5px;
+  font-size: 11px;
+  line-height: 18px;
+  text-align: center;
+}
+.sidebar--collapsed .nav-group--rule {
+  padding: 0;
+  margin: 10px 6px;
+  border-top: 1px solid var(--nav-border);
+}
+.sidebar--collapsed .user-card {
+  justify-content: center;
+  padding: 8px 0;
+}
+
 /* ---------- Main ---------- */
 .main {
   flex: 1 1 auto;

@@ -127,4 +127,33 @@ describe('sign-in and shell', () => {
     expect(within(dialog).getAllByText(new RegExp(i.number)).length).toBeGreaterThan(0);
     expect(within(dialog).getByText(/mette.holm@example.com/)).toBeInTheDocument();
   });
+
+  it('collapses the sidebar to icons by keyboard and remembers it (round 3, batch A)', async () => {
+    const first = renderApp('/');
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: /Sara Dahl/ }));
+    const nav = await screen.findByRole('navigation', { name: 'Main' });
+    const toggle = within(nav).getByRole('button', { name: 'Menu with names' });
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    expect(toggle).toHaveAttribute('aria-controls', nav.id);
+    toggle.focus();
+    await user.keyboard('{Enter}');
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    expect(toggle).toHaveAttribute('title', 'Show the menu with names');
+    expect(nav).toHaveClass('sidebar--collapsed');
+    // Icons only: each link keeps its name for screen readers, and a tooltip.
+    const settings = within(nav).getByRole('link', { name: 'Settings' });
+    expect(settings).toHaveAttribute('title', 'Settings');
+    expect(localStorage.getItem('dafa.sidebar.collapsed')).toBe('1');
+
+    // Remembered on the next visit; expanding again forgets it.
+    first.unmount();
+    renderApp('/', first.api);
+    const again = await screen.findByRole('navigation', { name: 'Main' });
+    expect(again).toHaveClass('sidebar--collapsed');
+    await user.click(within(again).getByRole('button', { name: 'Menu with names' }));
+    expect(again).not.toHaveClass('sidebar--collapsed');
+    expect(within(again).getByRole('link', { name: 'Settings' })).not.toHaveAttribute('title');
+    expect(localStorage.getItem('dafa.sidebar.collapsed')).toBeNull();
+  });
 });

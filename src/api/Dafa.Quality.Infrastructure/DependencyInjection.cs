@@ -59,6 +59,13 @@ public static class DependencyInjection
         }
         else if (string.Equals(emailProvider, "Graph", StringComparison.OrdinalIgnoreCase))
         {
+            // Release 4 (P03): a half-set app registration stops the start, naming what is missing
+            // (all three set: the app registration; none: the managed identity).
+            GraphCredentials.AppRegistration(configuration, out var graphProblem);
+            if (graphProblem is not null)
+            {
+                throw new InvalidOperationException(graphProblem + " Set all three for an app registration, or none for the managed identity.");
+            }
             services.AddHttpClient(GraphEmailSender.HttpClientName, client => client.Timeout = TimeSpan.FromSeconds(60));
             services.AddSingleton<IEmailSender, GraphEmailSender>();
             services.AddSingleton(GraphEmailSender.Describe(configuration));

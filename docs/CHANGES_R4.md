@@ -73,6 +73,40 @@ Status is ticked in this file by the builder of each batch.
 - [x] P12 Defect photo gallery: filters for site, supplier, item, product type, defect type, severity and date; a photo leads to its inspection; internal users by site, supplier users only their shared inspections.
 - [x] Mock and demo data (complaints, the 8D, self-inspections in every state, defect photos); API and web tests.
 
+## Batch I: e-mail through Microsoft Graph, reporting API for Power BI, AI assistance (2026-11-30)
+
+- [x] P03 E-mail through Microsoft Graph (not Teams).
+  - Sign-in with an Entra app registration (client credentials, Mail.Send for one mailbox) or the
+    managed identity. The ids and the secret are server settings and secrets.
+  - Settings › E-mail shows the status and has **Send test e-mail**.
+  - Outbox retries wait longer each time (5, 15, 60 and 240 minutes, or Graph's Retry-After). An
+    e-mail refused for good is not retried.
+  - **Send failed e-mails again**, for all or one by one, with a status column in the outbox.
+  - Test mode (outbox only) without configuration. The runbook has the app registration steps
+    for the IT partner.
+- [x] P11 Reporting API for Power BI.
+  - Read-only, with API keys managed in Settings › Reporting API (sites, expiry, shown once,
+    revoke).
+  - Flat datasets: inspections, defects, CAPAs, NCRs, complaints, self-inspections, monthly
+    supplier scores, sites and suppliers. Date filters and paging, JSON or CSV.
+  - Power Query (M) files, DAX measures and the model description in `docs/powerbi/`, so IT can
+    build the `.pbit`.
+- [x] P24 AI assistance, off until configured.
+  - Azure OpenAI or Anthropic. The endpoint and key are server settings.
+  - Settings › AI assistance has on/off, a switch per suggestion type, the status and a test.
+  - Defect type suggestions in the defect dialog.
+  - A 5-why chain, root cause and actions on a CAPA (and its 8D).
+  - Suggestions are proposals. Accepting one is audited.
+  - Hidden, and nothing is sent, without configuration. The demo provider is marked "Demo" (test
+    site only).
+- [x] Batch H loose ends.
+  - Complaints and self-inspections in the global search, scoped by role, site and supplier.
+  - Complaints and self-inspections in data retention (10 years each, set in Settings).
+  - Supplier on/off choices for the self-inspection assigned and reviewed notifications on My
+    settings.
+- [x] Mock and demo data: e-mail test mode, two reporting keys, AI with the demo provider switched
+  on in the demo build. API tests (Graph and AI with fakes, no network) and web tests.
+
 ## Approved additions: full list, defaults and build order
 
 Source: go/no-go page and approval of the instruction-documents mockup.

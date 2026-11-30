@@ -364,7 +364,7 @@ public sealed record JobResult(string Name, string Result);
 /// <summary>Sends queued e-mails through the configured sender.</summary>
 public sealed class OutboxDispatchJob : IJob
 {
-    /// <summary>Attempts per message before it is left as failed (shown in Settings › System › E-mail outbox).</summary>
+    /// <summary>Attempts per message before it is left as failed (shown in Settings › E-mail outbox).</summary>
     public const int MaxAttempts = 5;
 
     private readonly IAppDbContext _db;

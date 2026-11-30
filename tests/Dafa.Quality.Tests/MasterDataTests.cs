@@ -172,9 +172,15 @@ public sealed class MasterDataTests : IClassFixture<MasterDataApiFactory>
             Assert.NotNull(now.CustomerId);
             Assert.Contains(now.Id, (await admin.GetFromJsonAsync<Paged<ComplaintListItemDto>>($"/api/complaints?customerId={now.CustomerId}"))!.Items.Select(c => c.Id));
 
+            // Settings › Customers lists active and inactive customers: the new ERP customer, and the
+            // demo customer of the same site that the ERP did not return, now inactive.
             var customers = await OkAsync<Paged<CustomerDto>>(admin.GetAsync("/api/customers?q=okna"));
-            var okna = Assert.Single(customers.Items);
+            Assert.Equal(2, customers.Total);
+            var okna = Assert.Single(customers.Items, c => c.IsActive);
             Assert.Equal(("PL", "P-1", "Sql"), (okna.SiteCode, okna.Number, okna.Source));
+            var demo = Assert.Single(customers.Items, c => !c.IsActive);
+            Assert.Equal(("PL", "Okna Wrocław Sp. z o.o.", "Demo"), (demo.SiteCode, demo.Name, demo.Source));
+            Assert.Equal(okna.Id, Assert.Single((await OkAsync<Paged<CustomerDto>>(admin.GetAsync("/api/customers?q=okna&active=true"))).Items).Id);
             var pl = await OkAsync<List<CustomerRefDto>>(admin.GetAsync($"/api/customers/lookup?siteId={FlowSteps.SitePl}"));
             Assert.Equal(new[] { "P-1" }, pl.Select(c => c.Number));
             var it = await OkAsync<List<CustomerRefDto>>(admin.GetAsync($"/api/customers/lookup?siteId={FlowSteps.SiteIt}"));

@@ -127,7 +127,7 @@ if set, override them; use `__` for `:`, e.g. `Seed__DemoHistory`):
 | `Auth:Dev:AccessCode` | from the secret | At least 12 characters outside Development. Ten wrong codes from one address block it for ten minutes. |
 | `Database:Provider` | `SqlServer` | Local development uses `Sqlite`. |
 | `ConnectionStrings:Default` | from the secret | |
-| `Database:RecreateOnModelChange` | `true` | **Test site only.** Drops and recreates all tables when the data model changes. Never set in production (T21 brings real migrations). |
+| `Database:RecreateOnModelChange` | `true` | **Test site only.** Drops and recreates all tables when the data model changes. Refused at start-up unless `Auth:Mode=Dev`; production uses migrations (RUNBOOK §4). |
 | `Seed:DemoData` | `true` | Demo users (also the two supplier users Katarzyna Zielińska and Tomas Petrauskas), suppliers and checklists (and, with `Orders:Provider=Demo`, demo orders; sites, types and the defect catalogue are always seeded). Only works with `Auth:Mode=Dev`. Each part is seeded only into an empty table; nothing is overwritten. |
 | `Seed:DemoHistory` | `true` | About 110 finished inspections over six months across the four sites (results, defects, overrides, returns, some open work) for the dashboards. Needs `Seed:DemoData`; only seeded while there are no inspections at all. Also shares the latest approved inspections with the two demo suppliers and escalates a CAPA to Vistula Foam. |
 | `App:BaseUrl` | from `MONSTERASP_SITE_URL` | Makes links in e-mails absolute. |
@@ -148,7 +148,7 @@ Defaults from `appsettings.json` that the test site keeps:
 
 With `Auth:Mode=Entra` DAFA staff sign in with Microsoft Entra ID and suppliers with Microsoft
 Entra External ID. The values below are placeholders; put the real ones in Key Vault or App
-Service settings (T21), never in the repository.
+Service settings (see RUNBOOK.md), never in the repository.
 
 ```json
 "AzureAd": {
@@ -207,8 +207,9 @@ the App Service's managed identity. Nothing is migrated from the test site.
 
 ### Go-live on Azure (pointer)
 
-Production is task **T21**: Azure App Service, Azure SQL with Entra-only sign-in, Blob Storage, Key
-Vault and Application Insights, `Auth:Mode=Entra`, `Files:Provider=AzureBlob`, `Orders:Provider=Sql`,
-`Email:Provider=Smtp`, no demo data and real database migrations instead of recreate. It comes with
-`docs/RUNBOOK.md`. `infra/main.bicep` is still the skeleton inherited from dafa-contracts and is
-reworked in T21. The test site keeps running as it is.
+Production is described in [`RUNBOOK.md`](RUNBOOK.md): Azure App Service (Linux), Azure SQL with
+Entra-only sign-in, Blob Storage, Key Vault and Application Insights from `infra/main.bicep`,
+`Auth:Mode=Entra`, `Files:Provider=AzureBlob`, `Orders:Provider=Sql`, `Email:Provider=Graph`, no demo
+data and EF Core migrations (`Database:Schema=Migrate`) instead of recreate. The app refuses
+`Database:RecreateOnModelChange` outside `Auth:Mode=Dev`, so the recreate switch of this test site
+can never drop a production database. The test site keeps running as it is.

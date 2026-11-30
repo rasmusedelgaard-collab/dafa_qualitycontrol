@@ -30,9 +30,9 @@ What is built:
   poor quality analytics (labour and material, by type, disposition, supplier, product type and site)
   and a supplier scorecard with a rating, product type and supplier filters on every dashboard.
 
-Next: supplier access,
-retention, audit reports and Azure production (Release 3). See `docs/STATUS.md` for the backlog and the
-known gaps after Release 1.
+Release 3 adds supplier access (Entra External ID), data retention, anonymisation and the audit log,
+and prepares production on Azure (`infra/main.bicep`, manual deploy workflow, `docs/RUNBOOK.md`; not
+deployed yet). Next: a final review pass (T22). See `docs/STATUS.md` for the backlog and the known gaps.
 
 ## Data retention and personal data
 
@@ -56,6 +56,7 @@ Settings › Audit log; nobody can change it, and only the retention rules remov
 - `docs/DECISIONS.md`: decisions and how the numbers are calculated.
 - `docs/DEPLOY_TEST.md`: the monsterasp.net test site (deploys, secrets, troubleshooting).
 - `docs/ORDER_SOURCE.md`: connecting each site's ERP orders.
+- [`docs/RUNBOOK.md`](docs/RUNBOOK.md): production on Azure for the IT partner and the owner (set-up, go-live checklist, operations, cost, decisions).
 
 ## Run it locally
 

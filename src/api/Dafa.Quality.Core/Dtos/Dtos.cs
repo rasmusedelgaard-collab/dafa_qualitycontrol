@@ -171,6 +171,9 @@ public sealed class SearchHitDto
     public string? SiteCode { get; set; }
     /// <summary>Round 3, batch A: items and customers: how many orders they have.</summary>
     public int? Orders { get; set; }
+    /// <summary>Round 3, batch B: customers: how many complaints they have, and the complaints register filtered to them.</summary>
+    public int? Complaints { get; set; }
+    public string? ComplaintsLink { get; set; }
     /// <summary>Where the result opens in the app.</summary>
     public string Link { get; set; } = "";
 }

@@ -1445,6 +1445,8 @@ export const it: Messages = {
   'search.items': 'Articoli',
   'search.customers': 'Clienti',
   'search.orderCount': 'Ordini: {n}',
+  'search.complaintCount': 'Reclami: {n}',
+  'search.showComplaints': 'Mostra reclami ({n})',
   'search.allResults': 'Vedi tutti i risultati per “{q}”',
   'search.title': 'Cerca',
   'search.intro': 'Tutto ciò che puoi vedere, per gruppi. Scegli un gruppo per vederne tutti i risultati.',

@@ -223,8 +223,26 @@ function TopBar({ onUser }: { onUser: () => void }) {
 
 function TabBar({ items }: { items: NavItem[] }) {
   const t = useT();
+  // Round 3, batch B: the bar's real height (a label can wrap to two lines) for the sticky page
+  // buttons above it (--tabbar-h).
+  const ref = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const nav = ref.current;
+    if (!nav || typeof ResizeObserver === 'undefined') return;
+    const root = document.documentElement;
+    const observer = new ResizeObserver(() => {
+      const h = nav.offsetHeight;
+      if (h > 0) root.style.setProperty('--tabbar-h', `${h}px`);
+      else root.style.removeProperty('--tabbar-h');
+    });
+    observer.observe(nav);
+    return () => {
+      observer.disconnect();
+      root.style.removeProperty('--tabbar-h');
+    };
+  }, []);
   return (
-    <nav className="tabbar" aria-label="Main, phone">
+    <nav ref={ref} className="tabbar" aria-label="Main, phone">
       {items.map((item) => (
         <NavLink key={item.to} to={item.to} end={item.end} className="tabbar__link">
           <Icon name={item.icon} size={22} stroke={1.9} />

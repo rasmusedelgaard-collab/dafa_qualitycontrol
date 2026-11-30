@@ -139,13 +139,18 @@ public sealed class ProductionConfigTests : IClassFixture<ApiFactory>, IDisposab
         }
     }
 
-    /// <summary>A database as the previous version left it: without the customer list, the file name of attachments and an index.</summary>
+    /// <summary>
+    /// A database as the previous version left it, with the demo data: no customer list, no customer
+    /// id or number on complaints (nor their index), no file name on complaint attachments.
+    /// </summary>
     private async Task OlderVersionAsync(string name, string? extraSql = null)
     {
         await using var db = SqliteDb(name);
-        await Initializer(db, Config(new() { ["Auth:Mode"] = "Dev" })).InitializeAsync();
+        await Initializer(db, Config(new() { ["Auth:Mode"] = "Dev", ["Seed:DemoData"] = "true" })).InitializeAsync();
         await db.Database.ExecuteSqlRawAsync("DROP TABLE \"Customers\"");
         await db.Database.ExecuteSqlRawAsync("DROP INDEX \"IX_Complaints_CustomerId\"");
+        await db.Database.ExecuteSqlRawAsync("ALTER TABLE \"Complaints\" DROP COLUMN \"CustomerId\"");
+        await db.Database.ExecuteSqlRawAsync("ALTER TABLE \"Complaints\" DROP COLUMN \"CustomerNo\"");
         await db.Database.ExecuteSqlRawAsync("ALTER TABLE \"ComplaintPhotos\" DROP COLUMN \"FileName\"");
         if (extraSql is not null)
         {
@@ -158,10 +163,26 @@ public sealed class ProductionConfigTests : IClassFixture<ApiFactory>, IDisposab
 
     private static readonly Dictionary<string, string?> TestSite = new() { ["Auth:Mode"] = "Dev", ["Database:RecreateOnModelChange"] = "true" };
 
+    private static async Task<List<string>> ColumnsAsync(AppDbContext db, string table) =>
+        await db.Database.SqlQueryRaw<string>($"SELECT name AS \"Value\" FROM pragma_table_info('{table}')").ToListAsync();
+
     [Fact]
     public async Task Additive_change_on_the_test_site_is_applied_in_place_and_keeps_the_data()
     {
         await OlderVersionAsync("additive");
+        List<string> complaintsBefore;
+        int attachmentsBefore, ordersBefore;
+        await using (var db = SqliteDb("additive"))
+        {
+            // The old shape: no customer list, no customer id or number, no file name.
+            Assert.Empty(await db.Database.SqlQueryRaw<string>("SELECT name AS \"Value\" FROM sqlite_master WHERE type = 'table' AND name = 'Customers'").ToListAsync());
+            Assert.DoesNotContain("CustomerId", await ColumnsAsync(db, "Complaints"));
+            Assert.DoesNotContain("FileName", await ColumnsAsync(db, "ComplaintPhotos"));
+            complaintsBefore = await db.Database.SqlQueryRaw<string>("SELECT \"Number\" || '|' || \"CustomerName\" AS \"Value\" FROM \"Complaints\" ORDER BY \"Number\"").ToListAsync();
+            attachmentsBefore = await db.Database.SqlQueryRaw<int>("SELECT COUNT(*) AS \"Value\" FROM \"ComplaintPhotos\"").SingleAsync();
+            ordersBefore = await db.Orders.CountAsync();
+            Assert.NotEmpty(complaintsBefore);
+        }
         string hash;
         await using (var db = SqliteDb("additive"))
         {
@@ -170,10 +191,17 @@ public sealed class ProductionConfigTests : IClassFixture<ApiFactory>, IDisposab
         }
         await using (var db = SqliteDb("additive"))
         {
-            // The data is still there, the new table, column and index exist, and the fingerprint is current.
+            // The data is still there, the new table, columns and index exist, and the fingerprint is current.
             Assert.Equal("kept", (await db.Settings.SingleAsync(s => s.Key == "test.marker")).Value);
             Assert.Equal(4, await db.Sites.CountAsync());
+            Assert.Equal(ordersBefore, await db.Orders.CountAsync());
+            Assert.Equal(complaintsBefore, await db.Complaints.OrderBy(c => c.Number).Select(c => c.Number + "|" + c.CustomerName).ToListAsync());
+            Assert.All(await db.Complaints.ToListAsync(), c => Assert.Null(c.CustomerId));
+            Assert.Equal(attachmentsBefore, await db.ComplaintAttachments.CountAsync());
             Assert.Equal(0, await db.Customers.CountAsync());
+            Assert.Contains("CustomerId", await ColumnsAsync(db, "Complaints"));
+            Assert.Contains("CustomerNo", await ColumnsAsync(db, "Complaints"));
+            Assert.Contains("FileName", await ColumnsAsync(db, "ComplaintPhotos"));
             Assert.Empty(await db.ComplaintAttachments.Where(a => a.FileName != "").Select(a => a.FileName).ToListAsync());
             Assert.Single(await db.Database.SqlQueryRaw<string>("SELECT name AS \"Value\" FROM sqlite_master WHERE type = 'index' AND name = 'IX_Complaints_CustomerId'").ToListAsync());
             Assert.NotEqual("an-older-version", hash);
@@ -181,6 +209,18 @@ public sealed class ProductionConfigTests : IClassFixture<ApiFactory>, IDisposab
             await Initializer(db, Config(TestSite)).InitializeAsync();
             Assert.Equal("kept", (await db.Settings.SingleAsync(s => s.Key == "test.marker")).Value);
         }
+    }
+
+    [Fact]
+    public async Task Schema_upgrade_is_a_no_op_on_a_fresh_database()
+    {
+        await using var db = SqliteDb("fresh");
+        await Initializer(db, Config(new() { ["Auth:Mode"] = "Dev" })).InitializeAsync();
+        const string shapeSql = "SELECT m.name || '.' || p.name AS \"Value\" FROM sqlite_master m JOIN pragma_table_info(m.name) p WHERE m.type = 'table' "
+            + "UNION ALL SELECT name AS \"Value\" FROM sqlite_master WHERE type = 'index'";
+        var before = (await db.Database.SqlQueryRaw<string>(shapeSql).ToListAsync()).Order().ToList();
+        Assert.True(await SchemaUpgrader.TryUpgradeAsync(db, NullLogger.Instance, CancellationToken.None));
+        Assert.Equal(before, (await db.Database.SqlQueryRaw<string>(shapeSql).ToListAsync()).Order().ToList());
     }
 
     [Fact]

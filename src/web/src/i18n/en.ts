@@ -1446,6 +1446,8 @@ export const en = {
   'search.items': 'Items',
   'search.customers': 'Customers',
   'search.orderCount': 'Orders: {n}',
+  'search.complaintCount': 'Complaints: {n}',
+  'search.showComplaints': 'Show complaints ({n})',
   'search.allResults': 'See all results for “{q}”',
   'search.title': 'Search',
   'search.intro': 'Everything you can see, grouped. Pick a group to see all of its results.',

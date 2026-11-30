@@ -3,12 +3,13 @@ import { useMutation, useQuery } from '@tanstack/react-query';
 import { Link, useNavigate } from 'react-router-dom';
 import { COMPLAINT_STATUSES, SEVERITIES, type ComplaintListItem, type ComplaintQuery, type Severity } from '../../api/types';
 import { permissions, qk, useApi, useLookups, useMe, useSites } from '../../app/context';
-import { Button, Card, ChipSelect, EmptyState, ErrorState, Pager, Pill, SearchSelect, SkeletonRows, Table, TextInput, usePaging, useToast, type Column } from '../../components';
+import { Button, Card, ChipSelect, ClearFilters, EmptyState, ErrorState, Pager, Pill, SearchSelect, SkeletonRows, Table, TextInput, usePaging, useToast, type Column } from '../../components';
 import { useT, useText, type MessageKey } from '../../i18n';
 import { formatDate } from '../../lib/dates';
 import { saveBlob } from '../../lib/format';
 import { SEVERITY_TONE } from '../inspect/labels';
 import { NewComplaintDialog } from './ComplaintDialogs';
+import { CustomerName } from './CustomerName';
 import { COMPLAINT_NOT_CLOSED, COMPLAINT_TONE } from './labels';
 import { useDebouncedValue } from '../../lib/useDebouncedValue';
 import { useUrlFilters, useUrlSearchText } from '../../lib/urlFilters';
@@ -19,22 +20,6 @@ const UNLINKED = 'unlinked';
 
 /** Address parameters of the register's filters (also used by dashboard drill-downs). */
 const FILTER_PARAMS = ['site', 'status', 'severity', 'supplier', 'customer', 'linked', 'dtype', 'category', 'item', 'mine', 'overdue', 'from', 'to'] as const;
-
-/** Round 3, batch B: the customer as "number name", or the typed name with "Not in the customer list". */
-export function CustomerName({ c }: { c: Pick<ComplaintListItem, 'customerId' | 'customerNo' | 'customerName'> }) {
-  const t = useT();
-  return (
-    <span className="customer-name">
-      {c.customerNo ? <span className="customer-name__no">{c.customerNo}</span> : null}
-      <span>{c.customerName}</span>
-      {c.customerId ? null : (
-        <Pill small tone="gray">
-          {t('complaint.notLinked')}
-        </Pill>
-      )}
-    </span>
-  );
-}
 
 /** Status, severity and "overdue" as small pills. */
 export function ComplaintPills({ c, small }: { c: Pick<ComplaintListItem, 'status' | 'severity' | 'overdue'>; small?: boolean }) {
@@ -214,11 +199,13 @@ export function ComplaintList() {
             <span>{t('inspect.to')}</span>
             <input type="date" className="input input--sm" value={filters.to ?? ''} onChange={(e) => url.set({ to: e.target.value || undefined })} />
           </label>
-          {filtered ? (
-            <button type="button" className="link-btn" onClick={() => url.set(Object.fromEntries(FILTER_PARAMS.map((k) => [k, undefined])))}>
-              {t('filter.clearAll')}
-            </button>
-          ) : null}
+          <ClearFilters
+            active={filtered || q.trim() !== ''}
+            onClear={() => {
+              setQ('');
+              url.set({ ...Object.fromEntries(FILTER_PARAMS.map((k) => [k, undefined])), q: undefined });
+            }}
+          />
         </div>
         {list.isLoading ? (
           <SkeletonRows rows={5} label={t('common.loading')} />

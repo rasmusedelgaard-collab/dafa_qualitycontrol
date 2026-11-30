@@ -7,7 +7,7 @@ import { useMutation, useQuery } from '@tanstack/react-query';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import type { FileDownload } from '../../api/types';
 import { qk, useApi, useLookups, useSites } from '../../app/context';
-import { Button, Card, CardTitle, ChipSelect, EmptyState, Icon, Segmented, Table, useToast, type Column } from '../../components';
+import { Button, Card, CardTitle, ChipSelect, ClearFilters, EmptyState, Icon, Segmented, Table, useToast, type Column } from '../../components';
 import { useI18n, useText } from '../../i18n';
 import { formatNumber } from '../../lib/displayFormat';
 import { formatMoney, saveBlob } from '../../lib/format';
@@ -75,7 +75,7 @@ export function DashboardHead({
   const location = useLocation();
   const sites = useSites();
   const { inspectionTypes, productTypes, suppliers } = useLookups();
-  const { preset, filters, filtered, setPreset, setFilter, clearFilters, range, setRange } = useDashboardFilters();
+  const { preset, filters, filtered, periodChanged, setPreset, setFilter, clearAll, range, setRange } = useDashboardFilters();
   const [customOpen, setCustomOpen] = useState(false);
   // Round 3, batch B: customers of the chosen site (or all sites) and the item master, both searchable.
   const customers = useQuery({ queryKey: qk.customers('lookup', filters.siteId), queryFn: () => api.lookupCustomers(filters.siteId), staleTime: 5 * 60_000 });
@@ -144,9 +144,14 @@ export function DashboardHead({
           )}
           <ChipSelect allLabel={all} label={t('complaint.customer')} searchFrom={0} options={customerOpts} value={filters.customerId} onChange={(v) => setFilter('customerId', v || undefined)} />
           <ChipSelect allLabel={all} label={t('inspect.item')} searchFrom={0} options={itemOpts} value={filters.itemNo} onChange={(v) => setFilter('itemNo', v || undefined)} />
-          <Button variant="secondary" size="sm" icon="x" disabled={!filtered} onClick={clearFilters}>
-            {t('filter.clearAll')}
-          </Button>
+          {/* Round 3, batch A: one "Clear filters" everywhere; it also puts the period back (e.g. a month on the supplier page). */}
+          <ClearFilters
+            active={filtered || periodChanged || customOpen}
+            onClear={() => {
+              setCustomOpen(false);
+              clearAll();
+            }}
+          />
           {exportFile ? <ExportButton className="dash-export" file={exportFile} label={exportLabel ?? t('dash.export')} variant="secondary" /> : null}
         </div>
       </div>

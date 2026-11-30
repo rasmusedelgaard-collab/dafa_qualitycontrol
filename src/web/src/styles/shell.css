@@ -548,7 +548,7 @@
     display: flex;
   }
   .main {
-    padding-bottom: 84px;
+    padding-bottom: max(84px, calc(var(--tabbar-h, 0px) + 12px));
   }
   .topbar {
     padding: 12px 16px;

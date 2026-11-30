@@ -1445,6 +1445,8 @@ export const pl: Messages = {
   'search.items': 'Pozycje',
   'search.customers': 'Klienci',
   'search.orderCount': 'Zlecenia: {n}',
+  'search.complaintCount': 'Reklamacje: {n}',
+  'search.showComplaints': 'Pokaż reklamacje ({n})',
   'search.allResults': 'Zobacz wszystkie wyniki dla „{q}”',
   'search.title': 'Szukaj',
   'search.intro': 'Wszystko, co możesz zobaczyć, w grupach. Wybierz grupę, aby zobaczyć wszystkie jej wyniki.',

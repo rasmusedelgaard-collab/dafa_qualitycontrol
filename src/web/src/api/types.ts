@@ -62,6 +62,9 @@ export interface SearchHit {
   siteCode?: string | null;
   /** Round 3, batch A: items and customers: how many orders they have. */
   orders?: number | null;
+  /** Round 3, batch B: customers: how many complaints they have, and the complaints register filtered to them. */
+  complaints?: number | null;
+  complaintsLink?: string | null;
   /** Where the result opens in the app. */
   link: string;
 }

@@ -113,32 +113,33 @@ function ComplaintFields({ f, set, errors, isNew, fromInspection }: { f: FormSta
           {(p) => <Select {...p} options={sites.map((s) => ({ value: s.id, label: `${s.code} – ${s.name}` }))} value={f.siteId} onChange={(e) => set({ siteId: e.target.value, customerId: '', customerName: '' })} />}
         </Field>
       ) : null}
-      <div className="form-row">
-        <CustomerField f={f} set={set} errors={errors} isNew={isNew} />
+      {/* The customer picker takes the whole row (names are long, and it must not be cut off on a phone). */}
+      <CustomerField f={f} set={set} errors={errors} isNew={isNew} />
+      <div className="form-row form-row--align">
         <Field label={t('complaint.reference')} error={errors.customerReference} optional>
           {(p) => <TextInput {...p} value={f.customerReference} onChange={(e) => set({ customerReference: e.target.value })} maxLength={100} />}
         </Field>
-      </div>
-      <div className="form-row">
         <Field label={t('complaint.received')} error={errors.receivedOn}>
           {(p) => <input {...p} type="date" className="input" max={utcToday()} value={f.receivedOn} onChange={(e) => set({ receivedOn: e.target.value })} />}
         </Field>
+      </div>
+      <div className="form-row form-row--align">
         <Field label={t('inspect.orderNo')} error={errors.orderNo} optional>
           {(p) => <TextInput {...p} value={f.orderNo} onChange={(e) => set({ orderNo: e.target.value })} maxLength={64} />}
-        </Field>
-      </div>
-      <div className="form-row">
-        <Field label={t('inspect.itemNo')} error={errors.itemNo}>
-          {(p) => <TextInput {...p} value={f.itemNo} onChange={(e) => set({ itemNo: e.target.value })} maxLength={64} />}
         </Field>
         <Field label={t('complaint.lot')} error={errors.lotNo} optional>
           {(p) => <TextInput {...p} value={f.lotNo} onChange={(e) => set({ lotNo: e.target.value })} maxLength={64} />}
         </Field>
       </div>
-      <Field label={t('inspect.itemName')} optional>
-        {(p) => <TextInput {...p} value={f.itemName} onChange={(e) => set({ itemName: e.target.value })} maxLength={300} />}
-      </Field>
-      <div className="form-row">
+      <div className="form-row form-row--align">
+        <Field label={t('inspect.itemNo')} error={errors.itemNo}>
+          {(p) => <TextInput {...p} value={f.itemNo} onChange={(e) => set({ itemNo: e.target.value })} maxLength={64} />}
+        </Field>
+        <Field label={t('inspect.itemName')} optional>
+          {(p) => <TextInput {...p} value={f.itemName} onChange={(e) => set({ itemName: e.target.value })} maxLength={300} />}
+        </Field>
+      </div>
+      <div className="form-row form-row--align">
         <Field label={t('complaint.quantity')} error={errors.quantity} optional>
           {(p) => <NumberValueInput {...p} value={f.quantity} onNumberChange={(v) => set({ quantity: v })} />}
         </Field>
@@ -177,7 +178,7 @@ function ComplaintFields({ f, set, errors, isNew, fromInspection }: { f: FormSta
           />
         )}
       </Field>
-      <div className="form-row">
+      <div className="form-row form-row--align">
         <Field label={t('capa.owner')} error={errors.ownerId} optional={isNew}>
           {(p) => <Select {...p} placeholder={isNew ? t('complaint.ownerMe') : undefined} options={owners} value={f.ownerId} onChange={(e) => set({ ownerId: e.target.value })} />}
         </Field>

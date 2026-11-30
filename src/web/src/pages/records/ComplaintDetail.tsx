@@ -11,7 +11,8 @@ import { formatNumber } from '../../lib/displayFormat';
 import { isConflict } from '../../lib/errors';
 import { NotFound } from '../NotFound';
 import { RESULT_TONE, STATUS_TONE } from '../inspect/labels';
-import { ComplaintPills, CustomerName } from './ComplaintList';
+import { ComplaintPills } from './ComplaintList';
+import { CustomerName } from './CustomerName';
 import { CloseComplaintDialog, ComplaintNcrDialog, EditComplaintDialog, LinkDialog, RespondDialog } from './ComplaintDialogs';
 import { recordHistoryLabel } from './labels';
 import { ComplaintFiles } from './ComplaintFiles';
@@ -73,7 +74,7 @@ export function ComplaintDetail() {
     ) : null;
 
   return (
-    <div className="page capa-page">
+    <div className="page capa-page complaint-page">
       <header className="page-head page-head--stack">
         <Link to="/complaints" className="link-btn capa-back">
           <Icon name="chevronLeft" size={14} stroke={2.4} /> {t('nav.complaints')}
@@ -264,7 +265,8 @@ export function ComplaintDetail() {
       </div>
 
       {can.canStart || can.canRespond || can.canClose || can.canReopen ? (
-        <div className="sticky-actions capa-actions-bar">
+        // A wide screen shows the workflow buttons under the heading (they cover nothing there); a phone keeps them at the bottom.
+        <div className="sticky-actions capa-actions-bar complaint-actions">
           {can.canStart ? (
             <Button block variant={can.canRespond ? 'secondary' : 'primary'} icon="chevronRight" loading={start.isPending} onClick={() => start.mutate(c)}>
               {t('complaint.start')}

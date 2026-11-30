@@ -61,7 +61,8 @@ function RecordSection({
   const link = (extra: Record<string, string | undefined> = {}, open = false) => recordLink(path, query, extra, open);
   const metrics: Record<Metric, string> = { opened: path === '/complaints' ? t('dash.recReceived') : t('dash.recRaised'), closed: t('dash.recClosed') };
   const ageColumns: Column<RecordAgeRow>[] = [
-    { key: 'status', header: t('inspect.status'), render: (r) => <Link to={link({ status: r.status }, true)}>{t(statusKey(r.status))}</Link> },
+    // The status keeps whole words ("Investigating", "Undersøges", "W trakcie analizy"): never broken mid-word.
+    { key: 'status', header: t('inspect.status'), className: 'dash-age__status', render: (r) => <Link to={link({ status: r.status }, true)}>{t(statusKey(r.status))}</Link> },
     ...AGES.map(([key, from, to]) => ({
       key,
       header: t(`dash.age.${key}` as MessageKey),

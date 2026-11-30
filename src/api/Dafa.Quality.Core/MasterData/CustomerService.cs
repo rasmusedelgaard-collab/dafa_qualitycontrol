@@ -94,7 +94,56 @@ public sealed class CustomerService
             .Select(c => new CustomerRefDto { Id = c.Id, SiteId = c.SiteId, Number = c.Number, Name = c.Name, Country = c.Country })
             .ToListAsync(ct);
     }
+
+    /// <summary>
+    /// Round 3, batch B: the global search's customers. Customers of the visible sites whose number
+    /// or name contains the text, active ones first, each with its orders at that site (orders carry
+    /// the customer's name) and its complaints (linked by id). Null when the visible sites have no
+    /// customers yet, so the search can fall back to the names on the orders.
+    /// </summary>
+    public async Task<Paged<CustomerSearchRow>?> SearchAsync(string text, int page, int pageSize, CancellationToken ct)
+    {
+        var (_, visible) = await VisibleAsync(null, ct);
+        if (!await visible.AnyAsync(ct))
+        {
+            return null;
+        }
+        var lower = text.Trim().ToLowerInvariant();
+        var q = visible.Where(c => c.Number.ToLower().Contains(lower) || c.Name.ToLower().Contains(lower));
+        var p = Math.Max(1, page);
+        var size = Math.Clamp(pageSize, 1, Paging.MaxPageSize);
+        var total = await q.CountAsync(ct);
+        var rows = await q.OrderByDescending(c => c.IsActive).ThenBy(c => c.Name).ThenBy(c => c.Number)
+            .Skip((p - 1) * size).Take(size).ToListAsync(ct);
+        var ids = rows.Select(c => c.Id).ToList();
+        var siteIds = rows.Select(c => c.SiteId).Distinct().ToList();
+        var names = rows.Select(c => c.Name).Distinct().ToList();
+        var complaints = await _db.Complaints.AsNoTracking()
+            .Where(c => c.CustomerId != null && ids.Contains(c.CustomerId.Value))
+            .GroupBy(c => c.CustomerId!.Value)
+            .Select(g => new { g.Key, Count = g.Count() })
+            .ToDictionaryAsync(x => x.Key, x => x.Count, ct);
+        var orders = (await _db.Orders.AsNoTracking()
+                .Where(o => siteIds.Contains(o.SiteId) && o.CustomerName != null && names.Contains(o.CustomerName!))
+                .GroupBy(o => new { o.SiteId, o.CustomerName })
+                .Select(g => new { g.Key.SiteId, Name = g.Key.CustomerName!, Count = g.Count() })
+                .ToListAsync(ct))
+            .ToDictionary(x => (x.SiteId, x.Name), x => x.Count);
+        var sites = await _db.Sites.AsNoTracking().ToDictionaryAsync(s => s.Id, s => s.Code, ct);
+        return new Paged<CustomerSearchRow>
+        {
+            Page = p,
+            PageSize = size,
+            Total = total,
+            Items = rows.Select(c => new CustomerSearchRow(
+                c.Id, c.SiteId, sites.GetValueOrDefault(c.SiteId, ""), c.Number, c.Name, c.IsActive,
+                orders.GetValueOrDefault((c.SiteId, c.Name)), complaints.GetValueOrDefault(c.Id))).ToList()
+        };
+    }
 }
+
+/// <summary>One customer found by the global search, with its order and complaint counts.</summary>
+public sealed record CustomerSearchRow(Guid Id, Guid SiteId, string SiteCode, string Number, string Name, bool IsActive, int Orders, int Complaints);
 
 /// <summary>
 /// Round 3, batch B: complaints logged with a typed customer name are linked to the customer list

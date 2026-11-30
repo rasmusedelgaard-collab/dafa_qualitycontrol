@@ -1445,6 +1445,8 @@ export const da: Messages = {
   'search.items': 'Varer',
   'search.customers': 'Kunder',
   'search.orderCount': 'Ordrer: {n}',
+  'search.complaintCount': 'Klager: {n}',
+  'search.showComplaints': 'Vis klager ({n})',
   'search.allResults': 'Se alle resultater for “{q}”',
   'search.title': 'Søg',
   'search.intro': 'Alt, hvad du kan se, i grupper. Vælg en gruppe for at se alle dens resultater.',

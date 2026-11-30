@@ -20,7 +20,8 @@ namespace Dafa.Quality.Core.Search;
 /// register would: internal users see their sites (all sites for admins and management), supplier
 /// users only what DAFA shared with their own supplier. Groups the user has no access to are left out.
 /// Round 3, batch A: items and customers (from the orders the user can see) and NCRs; orders open
-/// their order page; the full results view pages through one kind.
+/// their order page; the full results view pages through one kind. Round 3, batch B: customers come
+/// from the customer list, with their orders and complaints.
 /// </summary>
 public sealed class SearchService
 {
@@ -41,11 +42,13 @@ public sealed class SearchService
     private readonly Complaints.ComplaintService _complaints;
     private readonly SelfInspections.SelfInspectionService _selfInspections;
     private readonly Flow.NcrService _ncrs;
+    private readonly MasterData.CustomerService _customers;
 
     public SearchService(IAppDbContext db, ICurrentUser currentUser, InspectionService inspections, CapaService capas, DefectService defects, OrderService orders,
         TemplateService templates, SupplierPortalService portal, Complaints.ComplaintService complaints, SelfInspections.SelfInspectionService selfInspections,
-        Flow.NcrService ncrs)
+        Flow.NcrService ncrs, MasterData.CustomerService customers)
     {
+        _customers = customers;
         _complaints = complaints;
         _selfInspections = selfInspections;
         _db = db;
@@ -213,16 +216,36 @@ public sealed class SearchService
             Link = seesScorecard ? $"/suppliers/{s.Id}" : $"/inspections?supplier={s.Id}"
         }).ToList()));
 
-        // Round 3, batch A: customers, as named on the orders the user can see; they open their orders.
+        // Round 3, batch B: customers come from the customer list (number and name, per site); each
+        // opens its orders at that site and links to its complaints. Before the first customer sync
+        // the names on the orders are used, as in batch A.
         (page, size) = window.For(SearchKinds.Customers);
-        var customers = await _orders.CustomersAsync(text, page, size, ct);
-        result.Groups.Add(window.Group(SearchKinds.Customers, customers.Total, customers.Items.Select(g => new SearchHitDto
+        var master = await _customers.SearchAsync(text, page, size, ct);
+        if (master is not null)
         {
-            Id = StableId(SearchKinds.Customers, g.Key),
-            Title = g.Key,
-            Orders = g.Orders,
-            Link = $"/orders?customer={Uri.EscapeDataString(g.Key)}"
-        }).ToList()));
+            result.Groups.Add(window.Group(SearchKinds.Customers, master.Total, master.Items.Select(c => new SearchHitDto
+            {
+                Id = c.Id,
+                Title = c.Name,
+                Subtitle = c.Number,
+                SiteCode = c.SiteCode,
+                Orders = c.Orders,
+                Complaints = c.Complaints,
+                ComplaintsLink = $"/complaints?site={c.SiteId}&customer={c.Id}&status=all",
+                Link = $"/orders?customer={Uri.EscapeDataString(c.Name)}&site={c.SiteId}"
+            }).ToList()));
+        }
+        else
+        {
+            var customers = await _orders.CustomersAsync(text, page, size, ct);
+            result.Groups.Add(window.Group(SearchKinds.Customers, customers.Total, customers.Items.Select(g => new SearchHitDto
+            {
+                Id = StableId(SearchKinds.Customers, g.Key),
+                Title = g.Key,
+                Orders = g.Orders,
+                Link = $"/orders?customer={Uri.EscapeDataString(g.Key)}"
+            }).ToList()));
+        }
 
         if (profile.IsAdmin)
         {

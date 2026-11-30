@@ -99,6 +99,10 @@ export function useDashboardFilters() {
     setRange: (f: string, t: string) => update({ from: f, to: t, p: undefined }),
     setFilter: (key: FilterKey, value: string | undefined) => update({ [PARAM[key]]: value }),
     clearFilters: () => update(Object.fromEntries(Object.values(PARAM).map((p) => [p, undefined]))),
+    /** Round 3, batch A: a period other than the default (last 90 days), e.g. one month. */
+    periodChanged: preset !== '90d',
+    /** Round 3, batch A: "Clear filters" puts the period back to the default as well. */
+    clearAll: () => update({ ...Object.fromEntries(Object.values(PARAM).map((p) => [p, undefined])), p: undefined, from: undefined, to: undefined }),
   };
 }
 

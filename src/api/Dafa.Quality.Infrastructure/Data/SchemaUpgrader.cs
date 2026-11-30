@@ -15,6 +15,11 @@ namespace Dafa.Quality.Infrastructure.Data;
 /// Returns false, having changed nothing, when the database has a column the model no longer has,
 /// a column whose nullability differs, an operation it does not know, or when a statement fails;
 /// the caller then falls back to its old rule. A change of column type or length is not detected.
+/// SQLite rules: an added NOT NULL column always carries a DEFAULT; constraints and foreign keys
+/// are never added with ALTER TABLE (a foreign key only comes with a new table's CREATE TABLE; a
+/// separate foreign key operation means "not possible"); tables and indexes use IF NOT EXISTS. All
+/// statements run in one transaction, so a failure leaves the database as it was. On a database
+/// that already matches the model nothing is run.
 /// </summary>
 public static class SchemaUpgrader
 {
@@ -85,6 +90,7 @@ public static class SchemaUpgrader
                 return true;
             }
             var commands = db.GetService<IMigrationsSqlGenerator>().Generate(todo, model);
+            var sqlite = db.ProviderName == "Sqlite";
             var connection = db.Database.GetDbConnection();
             await db.Database.OpenConnectionAsync(ct);
             try
@@ -94,7 +100,7 @@ public static class SchemaUpgrader
                 {
                     await using var sql = connection.CreateCommand();
                     sql.Transaction = transaction;
-                    sql.CommandText = command.CommandText;
+                    sql.CommandText = sqlite ? IfNotExists(command.CommandText) : command.CommandText;
                     await sql.ExecuteNonQueryAsync(ct);
                 }
                 await transaction.CommitAsync(ct);
@@ -112,6 +118,23 @@ public static class SchemaUpgrader
             logger.LogWarning(ex, "Schema upgrade in place failed; nothing was changed.");
             return false;
         }
+    }
+
+    /// <summary>
+    /// SQLite: tables and indexes are created only when missing (CREATE ... IF NOT EXISTS), so a
+    /// second run or an index that already exists under that name never fails the upgrade.
+    /// </summary>
+    internal static string IfNotExists(string sql)
+    {
+        var text = sql.TrimStart();
+        foreach (var head in new[] { "CREATE UNIQUE INDEX ", "CREATE INDEX ", "CREATE TABLE " })
+        {
+            if (text.StartsWith(head, StringComparison.OrdinalIgnoreCase) && !text.StartsWith(head + "IF NOT EXISTS ", StringComparison.OrdinalIgnoreCase))
+            {
+                return head + "IF NOT EXISTS " + text[head.Length..];
+            }
+        }
+        return sql;
     }
 
     private static object DefaultFor(Type type)

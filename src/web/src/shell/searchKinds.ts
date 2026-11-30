@@ -27,8 +27,12 @@ export function searchPageLink(q: string, kind?: SearchKind): string {
 /** A result's status, severity, order kind or order count, in the user's language. */
 export function useHitMeta() {
   const t = useT();
-  return (kind: SearchKind, hit: { status?: string | null; orders?: number | null }): string | null => {
-    if (hit.orders != null) return t('search.orderCount', { n: formatNumber(hit.orders) });
+  return (kind: SearchKind, hit: { status?: string | null; orders?: number | null; complaints?: number | null }): string | null => {
+    if (hit.orders != null) {
+      const orders = t('search.orderCount', { n: formatNumber(hit.orders) });
+      // Round 3, batch B: customers also count their complaints.
+      return hit.complaints != null ? `${orders} · ${t('search.complaintCount', { n: formatNumber(hit.complaints) })}` : orders;
+    }
     const code = hit.status;
     if (!code) return null;
     if (kind === 'inspections') return t(`status.${code}` as MessageKey);

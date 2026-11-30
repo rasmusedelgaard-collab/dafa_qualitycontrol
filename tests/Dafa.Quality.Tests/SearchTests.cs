@@ -134,10 +134,22 @@ public sealed class SearchTests : IClassFixture<ApiFactory>
         var orderHit = Assert.Single(Group(await SearchAsync(jonas, order.OrderNo), "orders")!.Items, x => x.Id == order.Id);
         Assert.Equal($"/orders/{order.Id}", orderHit.Link);
 
-        var customer = Assert.Single(Group(await SearchAsync(jonas, order.CustomerName!), "customers")!.Items, x => x.Title == order.CustomerName);
-        var ofCustomer = (await jonas.GetFromJsonAsync<Paged<OrderDto>>($"/api/orders?customer={Uri.EscapeDataString(order.CustomerName!)}&pageSize=500"))!;
+        // Round 3, batch B: customers come from the customer list: number and name, per site; each
+        // opens its orders at that site and links to its complaints.
+        var master = Assert.Single((await jonas.GetFromJsonAsync<Paged<CustomerDto>>($"/api/customers?siteId={order.SiteId}&q={Uri.EscapeDataString(order.CustomerName!)}&pageSize=50"))!.Items, c => c.Name == order.CustomerName);
+        var customer = Assert.Single(Group(await SearchAsync(jonas, order.CustomerName!), "customers")!.Items, x => x.Id == master.Id);
+        Assert.Equal(order.CustomerName, customer.Title);
+        Assert.Equal(master.Number, customer.Subtitle);
+        Assert.Equal(order.SiteCode, customer.SiteCode);
+        Assert.Equal($"/orders?customer={Uri.EscapeDataString(order.CustomerName!)}&site={order.SiteId}", customer.Link);
+        Assert.Equal($"/complaints?site={order.SiteId}&customer={master.Id}&status=all", customer.ComplaintsLink);
+        var ofCustomer = (await jonas.GetFromJsonAsync<Paged<OrderDto>>($"/api/orders?customer={Uri.EscapeDataString(order.CustomerName!)}&siteId={order.SiteId}&pageSize=500"))!;
         Assert.Equal(customer.Orders, ofCustomer.Total);
         Assert.All(ofCustomer.Items, o => Assert.Equal(order.CustomerName, o.CustomerName));
+        var complaints = (await jonas.GetFromJsonAsync<Paged<ComplaintListItemDto>>($"/api/complaints?siteId={order.SiteId}&customerId={master.Id}&pageSize=500"))!;
+        Assert.Equal(customer.Complaints, complaints.Total);
+        // The customer number finds the customer too.
+        Assert.Contains(Group(await SearchAsync(jonas, master.Number), "customers")!.Items, x => x.Id == master.Id);
 
         var history = await OkAsync<OrderHistoryDto>(jonas.GetAsync($"/api/orders/{order.Id}/history"));
         Assert.Equal(order.Id, history.Order.Id);

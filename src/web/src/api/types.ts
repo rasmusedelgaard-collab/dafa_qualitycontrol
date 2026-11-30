@@ -247,10 +247,8 @@ export const PROBLEM = {
   stale: 'https://dafa.dk/problems/stale',
 } as const;
 
-// Display formats (fixed for now; kept as types so lib/displayFormat stays reusable).
-export type DateFormat = 'd MMM yyyy' | 'dd-MM-yyyy' | 'yyyy-MM-dd' | 'dd.MM.yyyy' | 'dd/MM/yyyy' | 'MM/dd/yyyy';
-export type NumberFormat = 'en-GB' | 'da-DK' | 'de-DE';
-export type ThemePreference = 'light' | 'dark' | 'system';
+// Number format of the user's language (lib/displayFormat): en-GB 1,250.5 · da-DK and it-IT 1.250,5 · pl-PL 1 250,5.
+export type NumberFormat = 'en-GB' | 'da-DK' | 'it-IT' | 'pl-PL';
 
 // ----- Reference data (T03) -----
 

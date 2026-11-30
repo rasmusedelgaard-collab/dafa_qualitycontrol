@@ -95,6 +95,17 @@ export function Home() {
             </Card>
           </Link>
         ) : null}
+        {perms.canSeeDashboards ? (
+          // The phone tab bar has no Dashboards tab; this tile is the way in for QC managers and management.
+          <Link to="/dashboards" className="tile-link">
+            <Card pad>
+              <span className="tile" aria-hidden="true">
+                <Icon name="chart" />
+              </span>
+              <CardTitle>{t('nav.dashboards')}</CardTitle>
+            </Card>
+          </Link>
+        ) : null}
       </div>
       {perms.canInspect ? (
         <Card pad>

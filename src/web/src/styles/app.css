@@ -669,6 +669,9 @@ th.num {
   text-align: right;
   font-variant-numeric: tabular-nums;
 }
+td.nowrap {
+  white-space: nowrap;
+}
 
 /* ----- Register (T11) ----- */
 .toolbar__search {
@@ -1605,4 +1608,7 @@ button.audit-card:focus-visible {
   background: var(--amber-bg);
   color: var(--amber-fg);
   font-size: 13px;
+}
+.annotator__text {
+  margin-bottom: 10px;
 }

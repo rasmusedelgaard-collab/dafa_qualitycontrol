@@ -30,8 +30,8 @@ export function isUnauthorized(error: unknown): boolean {
 
 /**
  * The form-field name for a key of a problem's `errors`. The API names fields in several ways:
- * `signers[0].userId` (services), `$.signers[0].userId` and `Signers[0].UserId` (model binding).
- * The forms use `signers.0.userId`.
+ * `actions[0].ownerId` (services), `$.actions[0].ownerId` and `Actions[0].OwnerId` (model binding).
+ * The forms use `actions.0.ownerId`.
  */
 export function fieldKey(key: string): string {
   const parts = key
@@ -46,7 +46,7 @@ export function fieldKey(key: string): string {
 
 /**
  * Field errors of a 400 problem, keyed by form-field name, first message per field.
- * `aliases` maps API field names onto the form's own names (e.g. `supplierId` -> `counterpartyName`).
+ * `aliases` maps API field names onto the form's own names (e.g. `ownerId` -> `responsible`).
  */
 export function fieldErrors(error: unknown, aliases: Record<string, string> = {}): Record<string, string> {
   if (!(error instanceof ApiError) || !error.problem.errors) return {};

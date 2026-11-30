@@ -1,6 +1,7 @@
 /* eslint-disable react-refresh/only-export-components */
 import { createContext, useContext, useMemo, type ReactNode } from 'react';
 import type { LanguageCode, Text } from '../api/types';
+import { setDisplayLanguage } from '../lib/displayFormat';
 import { da } from './da';
 import { en, type MessageKey, type Messages } from './en';
 import { it } from './it';
@@ -44,6 +45,9 @@ interface I18n {
 const I18nContext = createContext<I18n>({ language: 'en', t: (key, vars) => translate('en', key, vars) });
 
 export function I18nProvider({ language, children }: { language: LanguageCode; children: ReactNode }) {
+  // Dates and numbers follow the language. Set while rendering (not in an effect) so the pages
+  // below, which render after this line, already format in the new language.
+  setDisplayLanguage(language);
   const value = useMemo<I18n>(() => ({ language, t: (key, vars) => translate(language, key, vars) }), [language]);
   return <I18nContext.Provider value={value}>{children}</I18nContext.Provider>;
 }

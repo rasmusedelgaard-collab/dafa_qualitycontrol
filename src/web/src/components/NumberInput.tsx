@@ -12,7 +12,7 @@ type Props = Omit<InputHTMLAttributes<HTMLInputElement>, 'value' | 'onChange' | 
 
 /**
  * Number field with thousand separators while typing and when filled, in the number format of
- * General settings (owner item D). Keeps the caret after the same digit when separators are
+ * the user's language (lib/displayFormat). Keeps the caret after the same digit when separators are
  * added or removed. The form state keeps canonical text; callers send numbers to the API.
  */
 export function NumberInput({ value, onValueChange, decimals = 2, suggested, className, ...rest }: Props) {
@@ -46,7 +46,7 @@ export function NumberInput({ value, onValueChange, decimals = 2, suggested, cla
 
 const toText = (n: number | null | undefined) => (n === null || n === undefined || !Number.isFinite(n) ? '' : String(n));
 
-/** NumberInput over a number value (custom fields, thresholds): keeps the typed text while editing. */
+/** NumberInput over a number value (measurements, lot sizes): keeps the typed text while editing. */
 export function NumberValueInput({ value, onNumberChange, ...rest }: Omit<Props, 'value' | 'onValueChange'> & { value: number | null | undefined; onNumberChange: (n: number | null) => void }) {
   const [text, setText] = useState(toText(value));
   const [seen, setSeen] = useState(value);

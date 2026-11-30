@@ -8,7 +8,7 @@ import { browser, isInsecurePage, secureUrl } from './app/signin';
 import { DevSignIn, EntraSignIn, NoAccess, Splash, StartError } from './app/SignIn';
 import { InvitePage } from './app/Invite';
 import { RouteErrorBoundary } from './components';
-import { browserLanguage, I18nProvider } from './i18n';
+import { browserLanguage, I18nProvider, useT } from './i18n';
 import { lazyPage } from './lib/lazyPage';
 import { Home } from './pages/Home';
 import { NotFound } from './pages/NotFound';
@@ -62,6 +62,7 @@ function SupplierRoutes() {
 
 function SignedOutApp() {
   const api = useApi();
+  const t = useT();
   const config = useQuery({
     queryKey: qk.devConfig,
     queryFn: () => api.getDevConfig(),
@@ -93,9 +94,9 @@ function SignedOutApp() {
       if (mode.authMode === 'Entra') return me.error.status === 403 ? <NoAccess onRetry={() => void me.refetch()} /> : <EntraSignIn supplierSignIn={!!mode.supplierSignIn} />;
       return <DevSignIn config={mode} />;
     }
-    return <StartError text="The server did not answer. Check your connection and try again." onRetry={() => void me.refetch()} />;
+    return <StartError text={t('start.noServer')} onRetry={() => void me.refetch()} />;
   }
-  if (lookups.isError) return <StartError text="The reference data could not be loaded." onRetry={() => void lookups.refetch()} />;
+  if (lookups.isError) return <StartError text={t('start.noLookups')} onRetry={() => void lookups.refetch()} />;
   if (!lookups.data) return <Splash />;
 
   return (

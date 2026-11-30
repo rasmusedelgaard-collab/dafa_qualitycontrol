@@ -1,24 +1,30 @@
-// Number and date display formats from General settings (owner item D). The settings are global
-// for the app; `setDisplayFormats` is called when app-config arrives, before pages render.
-// Numbers are always sent to the API as JSON numbers; this module only formats and parses text.
-import type { DateFormat, NumberFormat } from '../api/types';
+// Number and date display in the user's language. `setDisplayLanguage` is called by the
+// I18nProvider, so every page formats in the language it is shown in. Numbers are always sent to
+// the API as JSON numbers; this module only formats and parses text. A Danish, Polish or Italian
+// user types a decimal comma ("12,6"); an English user a decimal point.
+import type { LanguageCode, NumberFormat } from '../api/types';
+
+const NUMBER_FORMATS: Record<LanguageCode, NumberFormat> = { en: 'en-GB', da: 'da-DK', pl: 'pl-PL', it: 'it-IT' };
+const LOCALES: Record<LanguageCode, string> = { en: 'en-GB', da: 'da-DK', pl: 'pl-PL', it: 'it-IT' };
 
 let numberFormat: NumberFormat = 'en-GB';
-let dateFormat: DateFormat = 'd MMM yyyy';
+let locale = 'en-GB';
 
-export function setDisplayFormats(date: DateFormat | undefined, number: NumberFormat | undefined): void {
-  if (date) dateFormat = date;
-  if (number) numberFormat = number;
+export function setDisplayLanguage(language: LanguageCode): void {
+  numberFormat = NUMBER_FORMATS[language] ?? 'en-GB';
+  locale = LOCALES[language] ?? 'en-GB';
 }
-export const currentDateFormat = (): DateFormat => dateFormat;
 export const currentNumberFormat = (): NumberFormat => numberFormat;
+/** The BCP 47 locale of the display language, for Intl formatting. */
+export const currentLocale = (): string => locale;
 
 export interface Separators {
   group: string;
   decimal: string;
 }
 export function separators(fmt: NumberFormat = numberFormat): Separators {
-  return fmt === 'da-DK' || fmt === 'de-DE' ? { group: '.', decimal: ',' } : { group: ',', decimal: '.' };
+  if (fmt === 'pl-PL') return { group: '\u00a0', decimal: ',' };
+  return fmt === 'da-DK' || fmt === 'it-IT' ? { group: '.', decimal: ',' } : { group: ',', decimal: '.' };
 }
 
 function group(digits: string, sep: string): string {
@@ -101,24 +107,14 @@ export function caretAfterFormat(raw: string, rawCaret: number, formatted: strin
   return formatted.length;
 }
 
-const MONTHS_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-const pad = (n: number) => String(n).padStart(2, '0');
+/** A UTC calendar date in the display language: "15 Dec 2026", "15. dec. 2026", "15 gru 2026". */
+export function formatDateIn(d: Date, loc: string = locale): string {
+  return new Intl.DateTimeFormat(loc, { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }).format(d);
+}
 
-/** A UTC date in the General settings date format. */
-export function formatDateIn(d: Date, fmt: DateFormat = dateFormat): string {
-  const day = d.getUTCDate();
-  const month = d.getUTCMonth();
-  const year = d.getUTCFullYear();
-  switch (fmt) {
-    case 'dd-MM-yyyy':
-      return `${pad(day)}-${pad(month + 1)}-${year}`;
-    case 'dd.MM.yyyy':
-      return `${pad(day)}.${pad(month + 1)}.${year}`;
-    case 'yyyy-MM-dd':
-      return `${year}-${pad(month + 1)}-${pad(day)}`;
-    case 'MM/dd/yyyy':
-      return `${pad(month + 1)}/${pad(day)}/${year}`;
-    default:
-      return `${day} ${MONTHS_SHORT[month]} ${year}`;
-  }
+/** A moment in the browser's time zone in the display language: "15 Dec 2026, 14:05". */
+export function formatDateTimeIn(d: Date, loc: string = locale): string {
+  const date = new Intl.DateTimeFormat(loc, { day: 'numeric', month: 'short', year: 'numeric' }).format(d);
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${date}, ${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }

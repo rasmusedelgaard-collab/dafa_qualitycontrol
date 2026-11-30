@@ -11,6 +11,7 @@ import { defectCost } from '../../lib/defects';
 import { formatMoney } from '../../lib/format';
 import { SEVERITY_TONE, useDefectLabel, type DefectTarget } from './labels';
 import { PhotoStrip } from './Media';
+import { formatNumber } from '../../lib/displayFormat';
 
 type Put = (next: Inspection) => void;
 
@@ -78,7 +79,7 @@ export function DefectsCard({ inspection, canChange, onOpen, capas }: { inspecti
                   <strong>{label(d)}</strong>
                 </span>
                 <span className="defect-row__meta">
-                  {d.quantity} · {t(`disposition.${d.disposition}` as MessageKey)}
+                  {formatNumber(d.quantity, 2)} · {t(`disposition.${d.disposition}` as MessageKey)}
                   {d.costTotal > 0 ? ` · ${formatMoney(d.costTotal, d.currency)}` : ''}
                 </span>
               </button>

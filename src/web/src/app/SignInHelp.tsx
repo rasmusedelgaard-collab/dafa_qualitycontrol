@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { collectDiagnostics, type DiagnosticLine } from '../lib/diagnostics';
 import { useApi } from './context';
+import { useT } from '../i18n';
 
 /**
  * A discreet link under every sign-in screen. Opens a short list of facts about this browser and
@@ -8,6 +9,7 @@ import { useApi } from './context';
  */
 export function SignInHelp() {
   const api = useApi();
+  const t = useT();
   const [open, setOpen] = useState(false);
   const [lines, setLines] = useState<DiagnosticLine[]>();
   const check = () => {
@@ -25,11 +27,11 @@ export function SignInHelp() {
           setOpen(!open);
         }}
       >
-        Having trouble signing in?
+        {t('signin.helpToggle')}
       </button>
       {open ? (
-        <div className="diag" role="region" aria-label="Sign-in check">
-          <p className="secondary">Read or send these lines to the person who gave you access. They contain no password or access code.</p>
+        <div className="diag" role="region" aria-label={t('signin.helpRegion')}>
+          <p className="secondary">{t('signin.helpText')}</p>
           {lines ? (
             <dl className="diag__list">
               {lines.map((line) => (
@@ -41,11 +43,11 @@ export function SignInHelp() {
             </dl>
           ) : (
             <p className="secondary" role="status">
-              Checking…
+              {t('signin.helpChecking')}
             </p>
           )}
           <button type="button" className="signin-help__toggle" onClick={check}>
-            Check again
+            {t('signin.helpAgain')}
           </button>
         </div>
       ) : null}

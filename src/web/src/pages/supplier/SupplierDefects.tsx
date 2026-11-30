@@ -8,6 +8,7 @@ import { Card, ChipSelect, EmptyState, ErrorState, Pill, SkeletonRows, Table, Te
 import { useT, type MessageKey } from '../../i18n';
 import { formatDate } from '../../lib/dates';
 import { SEVERITY_TONE } from '../inspect/labels';
+import { formatNumber } from '../../lib/displayFormat';
 
 const describe = (d: SupplierDefect) => (d.defectTypeName && d.defectTypeName !== d.description ? `${d.defectTypeName}: ${d.description}` : d.description);
 
@@ -25,7 +26,7 @@ export function SupplierDefectList() {
     { key: 'date', header: t('defect.date'), className: 'nowrap', render: (d) => formatDate(d.createdAt) },
     { key: 'severity', header: t('defect.severity'), render: (d) => <Pill tone={SEVERITY_TONE[d.severity]}>{t(`severity.${d.severity}` as MessageKey)}</Pill> },
     { key: 'description', header: t('defect.description'), className: 'cell-wide', render: describe },
-    { key: 'qty', header: t('defect.quantity'), className: 'num', render: (d) => d.quantity },
+    { key: 'qty', header: t('defect.quantity'), className: 'num', render: (d) => formatNumber(d.quantity, 2) },
     { key: 'disposition', header: t('defect.disposition'), render: (d) => t(`disposition.${d.disposition}` as MessageKey) },
     { key: 'item', header: t('inspect.item'), render: (d) => [d.itemNo, d.itemName].filter(Boolean).join(' ') || '–' },
     { key: 'inspection', header: t('defect.inspection'), className: 'nowrap', render: (d) => d.inspectionNumber },
@@ -62,7 +63,7 @@ export function SupplierDefectList() {
                         {t(`severity.${d.severity}` as MessageKey)}
                       </Pill>
                       <strong>
-                        {t('defect.quantity')}: {d.quantity}
+                        {t('defect.quantity')}: {formatNumber(d.quantity, 2)}
                       </strong>
                     </span>
                     <span>{describe(d)}</span>

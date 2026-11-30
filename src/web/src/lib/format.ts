@@ -1,6 +1,6 @@
 import { formatNumber } from './displayFormat';
 
-// Release 4: numbers follow the number format in General settings (lib/displayFormat.ts).
+// Numbers follow the number format of the user's language (lib/displayFormat.ts).
 const nf = { format: (n: number) => formatNumber(n, 0) };
 const nf1 = { format: (n: number) => formatNumber(n, 1) };
 

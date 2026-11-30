@@ -8,6 +8,7 @@ import { Card, ChipSelect, EmptyState, ErrorState, Pill, SkeletonRows, Table, Te
 import { useT, type MessageKey } from '../../i18n';
 import { formatDate } from '../../lib/dates';
 import { formatMoney } from '../../lib/format';
+import { formatNumber } from '../../lib/displayFormat';
 import { SEVERITY_TONE, useDefectLabel } from '../inspect/labels';
 import { NewCapaDialog } from '../capa/CapaDialogs';
 
@@ -32,14 +33,14 @@ export function DefectList() {
   const byDefect = new Map((capas.data?.items ?? []).filter((c) => c.defectId).map((c) => [c.defectId!, c]));
 
   const columns: Column<DefectListItem>[] = [
-    { key: 'date', header: t('defect.date'), render: (d) => formatDate(d.createdAt) },
-    { key: 'inspection', header: t('defect.inspection'), render: (d) => <strong>{d.inspectionNumber}</strong> },
+    { key: 'date', header: t('defect.date'), className: 'nowrap', render: (d) => formatDate(d.createdAt) },
+    { key: 'inspection', header: t('defect.inspection'), className: 'nowrap', render: (d) => <strong>{d.inspectionNumber}</strong> },
     { key: 'site', header: t('common.site'), render: (d) => d.siteCode },
     { key: 'severity', header: t('defect.severity'), render: (d) => <Pill small tone={SEVERITY_TONE[d.severity]}>{t(`severity.${d.severity}` as MessageKey)}</Pill> },
     { key: 'defect', header: t('defect.description'), render: (d) => label(d) },
     { key: 'item', header: t('inspect.item'), render: (d) => [d.itemNo, d.itemName].filter(Boolean).join(' ') || '–' },
     { key: 'supplier', header: t('defect.supplier'), render: (d) => d.supplierName ?? '–' },
-    { key: 'qty', header: t('defect.quantity'), className: 'num', render: (d) => d.quantity },
+    { key: 'qty', header: t('defect.quantity'), className: 'num', render: (d) => formatNumber(d.quantity, 2) },
     { key: 'disposition', header: t('defect.disposition'), render: (d) => t(`disposition.${d.disposition}` as MessageKey) },
     { key: 'cost', header: 'DKK', className: 'num', render: (d) => (d.costDkk > 0 ? formatMoney(d.costDkk, '').trim() : '–') },
     ...(perms.canSeeCapa

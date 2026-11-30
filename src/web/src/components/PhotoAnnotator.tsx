@@ -1,16 +1,22 @@
 import { useEffect, useRef, useState, type PointerEvent } from 'react';
 import { Button } from './Button';
+import { Field, TextInput } from './Field';
 import { Modal } from './Modal';
 import { Segmented } from './Segmented';
-import { drawShapes, parseShapes, type Colour, type Point, type Shape } from '../lib/annotation';
+import { drawShapes, MAX_LABEL_LENGTH, parseShapes, type Colour, type Point, type Shape } from '../lib/annotation';
 
-type Tool = 'pen' | 'arrow' | 'circle';
+type Tool = 'pen' | 'arrow' | 'circle' | 'rect' | 'text';
 
 export interface PhotoAnnotatorLabels {
   title: string;
   pen: string;
   arrow: string;
   circle: string;
+  rect: string;
+  text: string;
+  /** Label of the field with the words to place; the hint says to tap the photo. */
+  textLabel: string;
+  textHint: string;
   red: string;
   yellow: string;
   colour: string;
@@ -21,7 +27,7 @@ export interface PhotoAnnotatorLabels {
 }
 
 /**
- * Draw on a photo (pen, arrow, circle). Saves the drawing as JSON (so it can be changed later)
+ * Draw on a photo (circle, rectangle, arrow, pen, text). Saves the drawing as JSON (so it can be changed later)
  * and as a flattened JPEG for reports. The original photo is never changed.
  */
 export function PhotoAnnotator({ src, initial, labels, saving, onSave, onClose }: { src: string; initial: string | null; labels: PhotoAnnotatorLabels; saving?: boolean; onSave: (image: Blob | null, json: string | null) => void; onClose: () => void }) {
@@ -32,6 +38,8 @@ export function PhotoAnnotator({ src, initial, labels, saving, onSave, onClose }
   const [tool, setTool] = useState<Tool>('circle');
   const [color, setColor] = useState<Colour>('#e03131');
   const [loaded, setLoaded] = useState(false);
+  const [label, setLabel] = useState('');
+  const labelInput = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     const img = new Image();
@@ -61,14 +69,22 @@ export function PhotoAnnotator({ src, initial, labels, saving, onSave, onClose }
     return [Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)), Math.min(1, Math.max(0, (e.clientY - r.top) / r.height))];
   };
   const down = (e: PointerEvent<HTMLCanvasElement>) => {
-    e.currentTarget.setPointerCapture(e.pointerId);
     const p = at(e);
+    if (tool === 'text') {
+      // A tap places the words from the field; without words the field gets the focus.
+      const words = label.trim();
+      if (words) setShapes((s) => [...s, { tool: 'text', color, at: p, text: words.slice(0, MAX_LABEL_LENGTH) }]);
+      else labelInput.current?.focus();
+      return;
+    }
+    e.currentTarget.setPointerCapture(e.pointerId);
     setDraft(tool === 'pen' ? { tool, color, points: [p] } : { tool, color, from: p, to: p });
   };
   const move = (e: PointerEvent<HTMLCanvasElement>) => {
     if (!draft) return;
     const p = at(e);
-    setDraft(draft.tool === 'pen' ? { ...draft, points: [...draft.points, p] } : { ...draft, to: p });
+    if (draft.tool === 'pen') setDraft({ ...draft, points: [...draft.points, p] });
+    else if (draft.tool !== 'text') setDraft({ ...draft, to: p });
   };
   const up = () => {
     if (draft) setShapes((s) => [...s, draft]);
@@ -105,8 +121,10 @@ export function PhotoAnnotator({ src, initial, labels, saving, onSave, onClose }
           ariaLabel={labels.title}
           options={[
             { value: 'circle', label: labels.circle },
+            { value: 'rect', label: labels.rect },
             { value: 'arrow', label: labels.arrow },
             { value: 'pen', label: labels.pen },
+            { value: 'text', label: labels.text },
           ]}
           value={tool}
           onChange={setTool}
@@ -128,6 +146,11 @@ export function PhotoAnnotator({ src, initial, labels, saving, onSave, onClose }
           {labels.clear}
         </Button>
       </div>
+      {tool === 'text' ? (
+        <Field className="annotator__text" label={labels.textLabel} hint={labels.textHint}>
+          {(p) => <TextInput {...p} ref={labelInput} maxLength={MAX_LABEL_LENGTH} value={label} onChange={(e) => setLabel(e.target.value)} />}
+        </Field>
+      ) : null}
       <canvas ref={canvas} className="annotator__canvas" onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} />
     </Modal>
   );

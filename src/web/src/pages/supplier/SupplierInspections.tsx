@@ -10,6 +10,7 @@ import { formatDate, formatDateTime } from '../../lib/dates';
 import { NotFound } from '../NotFound';
 import { RESULT_TONE, SEVERITY_TONE } from '../inspect/labels';
 import { SupplierCapaCards, SupplierInspectionCards } from './SupplierCards';
+import { formatNumber } from '../../lib/displayFormat';
 
 const RESULTS: InspectionResult[] = ['Pass', 'ConditionalPass', 'Fail'];
 
@@ -160,7 +161,7 @@ export function SupplierInspectionDetail() {
                     {d.defectTypeName && d.defectTypeName !== d.description ? `${d.defectTypeName}: ${d.description}` : d.description}
                   </p>
                   <p className="caption">
-                    {t('defect.quantity')}: {d.quantity} · {t('defect.disposition')}: {t(`disposition.${d.disposition}` as MessageKey)}
+                    {t('defect.quantity')}: {formatNumber(d.quantity, 2)} · {t('defect.disposition')}: {t(`disposition.${d.disposition}` as MessageKey)}
                   </p>
                   <Thumbs photos={photosOf((p) => p.defectId === d.id)} onOpen={setPhoto} inspectionId={i.id} />
                 </div>

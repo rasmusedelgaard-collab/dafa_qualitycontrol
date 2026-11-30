@@ -5,14 +5,15 @@ import type { DevConfig } from '../api/types';
 import { qk, useApi, useSessionActions } from './context';
 import { SignInHelp } from './SignInHelp';
 import { browser, currentPath, entraLoginUrl, isInsecurePage, isSignedOut, markSignedOut, readAccessCode, redirectedRecently, secureUrl, SessionNotKeptError, signInAsDemoUser, signInFailure, supplierLoginUrl, storeAccessCode, takeSignInNotice } from './signin';
-import { errorMessage, isThrottled, NO_ACCESS_MESSAGE, SESSION_ENDED_MESSAGE, THROTTLED_MESSAGE } from '../lib/errors';
+import { errorMessage, isThrottled } from '../lib/errors';
 import { Avatar, Button, Card, ErrorState, Field, Icon, Skeleton, SkeletonRows, TextInput, useToast } from '../components';
 import { BrandMark } from '../shell/Brand';
 import { useT } from '../i18n';
 
 export function Splash() {
+  const t = useT();
   return (
-    <div className="center-page" role="status" aria-label="Loading DAFA Quality">
+    <div className="center-page" role="status" aria-label={t('start.loading')}>
       <div className="stack" style={{ gap: 14, alignItems: 'center' }}>
         <span className="brand__mark" aria-hidden="true">
           <Icon name="check" size={18} />
@@ -64,7 +65,7 @@ export function EntraSignIn({ supplierSignIn = false }: { supplierSignIn?: boole
   ) : null;
   if (choose) {
     return (
-      <SignInCard title={signedOut ? 'You are signed out' : t('signin.title')}>
+      <SignInCard title={signedOut ? t('signin.signedOut') : t('signin.title')}>
         {failure ? (
           <p className="signin-error" role="alert">
             {failure === 'supplier' ? t('signin.supplierFailed') : t('signin.failed')}
@@ -78,24 +79,24 @@ export function EntraSignIn({ supplierSignIn = false }: { supplierSignIn?: boole
     );
   }
   return (
-    <SignInCard title={signedOut ? 'You are signed out' : looping ? 'Sign-in did not complete' : 'Signing you in'}>
+    <SignInCard title={signedOut ? t('signin.signedOut') : looping ? t('signin.notCompleted') : t('signin.signingIn')}>
       {signedOut ? (
         <>
-          <p className="secondary">You have signed out of DAFA Quality.</p>
+          <p className="secondary">{t('signin.signedOutText')}</p>
           <a className="btn btn--block" href={url}>
-            Sign in with your DAFA account
+            {t('signin.entra')}
           </a>
         </>
       ) : looping ? (
         <>
-          <p className="secondary">You were sent to sign in with your DAFA account, but the session was not started. Try again, or contact an administrator if it keeps happening.</p>
+          <p className="secondary">{t('signin.loopText')}</p>
           <a className="btn btn--block" href={url}>
-            Sign in with your DAFA account
+            {t('signin.entra')}
           </a>
         </>
       ) : (
         <p className="secondary" role="status">
-          Redirecting to sign in with your DAFA account. <a href={url}>Continue</a> if nothing happens.
+          {t('signin.redirecting')} <a href={url}>{t('signin.continue')}</a>
         </p>
       )}
     </SignInCard>
@@ -173,21 +174,20 @@ function AccessCodeForm({ notice, onAccepted }: { notice?: string; onAccepted: (
  * is certain (the cookie is `Secure`), so the secure address is offered.
  */
 function CookieNotKept() {
+  const t = useT();
   const insecure = isInsecurePage();
   return (
     <div className="signin-error" role="alert">
-      <strong>Your browser did not keep the sign-in cookie, so you are not signed in.</strong>{' '}
+      <strong>{t('signin.cookieLost')}</strong>{' '}
       {insecure ? (
         <>
-          <span>This page is open on an address that is not secure (http). Sign-in only works on the secure address.</span>
+          <span>{t('signin.insecure')}</span>
           <a className="btn btn--block" href={secureUrl()}>
-            Open the secure address (https)
+            {t('signin.openSecure')}
           </a>
         </>
       ) : (
-        <span>
-          Allow cookies for this site and try again. On an iPad or iPhone: Settings &gt; Safari, switch off &quot;Block All Cookies&quot;. If it keeps happening, open &quot;Having trouble signing in?&quot; below and send us what it shows.
-        </span>
+        <span>{t('signin.allowCookies')}</span>
       )}
     </div>
   );
@@ -225,9 +225,9 @@ export function DevSignIn({ config }: { config: DevConfig }) {
     if (!rejected) return;
     storeAccessCode(null);
     client.removeQueries({ queryKey: qk.devUsers });
-    setNotice('The access code is no longer valid. Enter it again');
+    setNotice(t('signin.codeExpired'));
     setCode(undefined);
-  }, [rejected, client]);
+  }, [rejected, client, t]);
 
   if (needsCode || rejected) {
     return (
@@ -246,10 +246,10 @@ export function DevSignIn({ config }: { config: DevConfig }) {
   return (
     <SignInCard title={t('signin.title')}>
       {users.isLoading ? (
-        <SkeletonRows rows={4} label="Loading demo users" />
+        <SkeletonRows rows={4} label={t('signin.loadingUsers')} />
       ) : users.isError ? (
         <p className="secondary" role="alert">
-          {isThrottled(users.error) ? THROTTLED_MESSAGE : 'Sign-in with a demo user is not available on this site. Reload the page to sign in with your DAFA account, or contact an administrator.'}
+          {isThrottled(users.error) ? t('error.throttled') : t('signin.devUnavailable')}
         </p>
       ) : (
         <>
@@ -258,12 +258,12 @@ export function DevSignIn({ config }: { config: DevConfig }) {
             <CookieNotKept />
           ) : login.isError ? (
             <div className="signin-error" role="alert">
-              <strong>You could not be signed in.</strong>{' '}
-              <span>{errorMessage(login.error, 'Something went wrong in the browser. Reload the page and try again.')}</span>
+              <strong>{t('signin.failedTitle')}</strong>{' '}
+              <span>{errorMessage(login.error, t('error.generic'), t)}</span>
             </div>
           ) : arrival === 'session-ended' && !login.isPending ? (
             <p className="signin-error" role="status">
-              {SESSION_ENDED_MESSAGE}
+              {t('error.sessionEnded')}
             </p>
           ) : null}
           <div className="user-list">
@@ -274,7 +274,7 @@ export function DevSignIn({ config }: { config: DevConfig }) {
                   <Avatar initials={u.initials} />
                   <span className="kv">
                     <span className="user-opt__name">{u.name}</span>
-                    <span className="kv__k">{busy ? 'Signing in…' : `${u.title} · ${u.access}`}</span>
+                    <span className="kv__k">{busy ? t('signin.busy') : `${u.title} · ${u.access}`}</span>
                   </span>
                   {busy ? <span className="btn__spinner user-opt__spinner" aria-hidden="true" /> : null}
                 </button>
@@ -289,23 +289,25 @@ export function DevSignIn({ config }: { config: DevConfig }) {
 
 /** Entra mode: the person is signed in with a DAFA account that has no (active) user in the app. */
 export function NoAccess({ onRetry }: { onRetry: () => void }) {
+  const t = useT();
   return (
-    <SignInCard title="No access">
+    <SignInCard title={t('signin.noAccessTitle')}>
       <p className="secondary" role="alert">
-        {NO_ACCESS_MESSAGE}
+        {t('signin.noAccess')}
       </p>
       <Button variant="secondary" block onClick={onRetry}>
-        Try again
+        {t('common.retry')}
       </Button>
     </SignInCard>
   );
 }
 
 export function StartError({ text, onRetry }: { text: string; onRetry: () => void }) {
+  const t = useT();
   return (
     <div className="center-page">
       <Card className="center-card">
-        <ErrorState title="DAFA Quality could not start" text={text} onRetry={onRetry} />
+        <ErrorState title={t('start.title')} text={text} onRetry={onRetry} />
       </Card>
     </div>
   );

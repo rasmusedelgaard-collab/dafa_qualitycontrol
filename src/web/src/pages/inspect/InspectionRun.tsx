@@ -7,6 +7,7 @@ import { Button, Card, CardTitle, ErrorState, Field, Modal, NumberValueInput, Pi
 import { useI18n, useT, useText, type MessageKey } from '../../i18n';
 import { saveBlob } from '../../lib/format';
 import { formatDateTime } from '../../lib/dates';
+import { formatNumber } from '../../lib/displayFormat';
 import { isConflict } from '../../lib/errors';
 import { NotFound } from '../NotFound';
 import { ApiError } from '../../api/api';
@@ -354,11 +355,13 @@ function ReportCard({ inspection }: { inspection: Inspection }) {
   );
 }
 
+/** Limits in the display language's number format ("11,7 – 12,3 mm" in Danish). */
 function limitsText(item: TemplateItem): string {
   const unit = item.unit ? ` ${item.unit}` : '';
-  if (item.min !== null && item.max !== null) return `${item.min} – ${item.max}${unit}`;
-  if (item.min !== null) return `≥ ${item.min}${unit}`;
-  if (item.max !== null) return `≤ ${item.max}${unit}`;
+  const n = (v: number) => formatNumber(v, 4);
+  if (item.min !== null && item.max !== null) return `${n(item.min)} – ${n(item.max)}${unit}`;
+  if (item.min !== null) return `≥ ${n(item.min)}${unit}`;
+  if (item.max !== null) return `≤ ${n(item.max)}${unit}`;
   return '';
 }
 
@@ -472,7 +475,7 @@ function ItemRow({ inspection, item, answer, editable, onSave, onChange, onDefec
       {limits ? (
         <p className="caption">
           {t('inspect.limits')}: {limits}
-          {item.nominal !== null ? ` · ${item.nominal}${item.unit ? ` ${item.unit}` : ''}` : ''}
+          {item.nominal !== null ? ` · ${t('inspect.nominal')}: ${formatNumber(item.nominal, 4)}${item.unit ? ` ${item.unit}` : ''}` : ''}
         </p>
       ) : null}
       {control}
@@ -480,7 +483,7 @@ function ItemRow({ inspection, item, answer, editable, onSave, onChange, onDefec
       {showPhotos ? <PhotoStrip prominent={needsPhoto} inspection={inspection} photos={photos} itemId={item.id} editable={editable} onChange={onChange} /> : null}
       {defects.map((d) => (
         <button key={d.id} type="button" className="link-button run-item__defect" onClick={() => onDefect({ defect: d })}>
-          {t('defect.onItem', { text: `${defectLabel(d)} (${d.quantity})` })}
+          {t('defect.onItem', { text: `${defectLabel(d)} (${formatNumber(d.quantity, 2)})` })}
         </button>
       ))}
       {outcome === 'Fail' && editable && defects.length === 0 ? (

@@ -2860,6 +2860,9 @@ button.audit-card:focus-visible {
 .doc-waiting {
   margin: 0 0 12px;
 }
+.doc-filters__clear {
+  margin: -2px 0 12px;
+}
 .doc-foot {
   display: flex;
   flex-wrap: wrap;

@@ -482,6 +482,28 @@
   font-weight: 600;
 }
 
+/* "Clear filters" (round 3, batch A): a pill at the end of a filter row, shown while a filter is set. */
+.clear-filters {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 36px;
+  padding: 0 14px 0 11px;
+  border: 1px solid var(--suggest-border);
+  border-radius: var(--r-pill);
+  background: var(--tint);
+  color: var(--primary);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.clear-filters:hover {
+  border-color: var(--primary);
+  background: var(--tint-2);
+}
+
 /* ---------- Searchable select (filters, table headings) ---------- */
 .ssel {
   position: relative;

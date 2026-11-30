@@ -4,10 +4,11 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import type { CapaListItem, CapaQuery, Severity } from '../../api/types';
 import { CAPA_STATUSES, SEVERITIES } from '../../api/types';
 import { permissions, qk, useApi, useLookups, useMe, useSites } from '../../app/context';
-import { Button, Card, ChipSelect, EmptyState, ErrorState, Pager, Pill, SearchSelect, SkeletonRows, Table, TextInput, usePaging, useToast, type Column } from '../../components';
+import { Button, Card, ChipSelect, ClearFilters, EmptyState, ErrorState, Pager, Pill, SearchSelect, SkeletonRows, Table, TextInput, usePaging, useToast, type Column } from '../../components';
 import { useT, type MessageKey } from '../../i18n';
 import { formatDate } from '../../lib/dates';
 import { saveBlob } from '../../lib/format';
+import { filtersDiffer } from '../../lib/urlFilters';
 import { SEVERITY_TONE } from '../inspect/labels';
 import { CapaCards } from './CapaCards';
 import { NewCapaDialog } from './CapaDialogs';
@@ -56,6 +57,12 @@ export function CapaList() {
   });
   const exportCsv = useMutation({ mutationFn: () => api.exportCapas(query), onSuccess: (f) => saveBlob(f.blob, f.fileName), onError: (e) => toast.error(e) });
   const set = (patch: Partial<CapaQuery>) => setFilters((f) => ({ ...f, ...patch }));
+  // Round 3, batch A: the default view is every CAPA that is not closed.
+  const defaults: CapaQuery = { status: NOT_CLOSED };
+  const clear = () => {
+    setFilters(defaults);
+    setQ('');
+  };
   const all = t('inspect.all');
   const statusOpts = [{ value: NOT_CLOSED, label: t('capa.notClosed') }, ...CAPA_STATUSES.map((s) => ({ value: s, label: t(`capaStatus.${s}`) }))];
   const severityOpts = SEVERITIES.map((s) => ({ value: s, label: t(`severity.${s}`) }));
@@ -159,6 +166,7 @@ export function CapaList() {
           />
           <ChipSelect allLabel={all} label={t('capa.dueDate')} options={[{ value: 'overdue', label: t('capa.overdue') }]} value={filters.overdue ? 'overdue' : undefined} onChange={(v) => set({ overdue: v === 'overdue' || undefined })} />
           <ChipSelect allLabel={all} label={t('defect.supplier')} options={supplierOpts} value={filters.supplierId} onChange={(v) => set({ supplierId: v || undefined })} />
+          <ClearFilters active={q.trim() !== '' || filtersDiffer(filters, defaults)} onClear={clear} />
         </div>
         {list.isLoading ? (
           <SkeletonRows rows={5} label={t('common.loading')} />

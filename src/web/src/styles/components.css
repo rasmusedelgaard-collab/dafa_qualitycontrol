@@ -270,6 +270,74 @@
 .seg--invalid {
   box-shadow: 0 0 0 1.5px var(--red-fg);
 }
+/* Round 3, batch A: each option its own card (New inspection › Inspection type). Unchosen cards have
+   a clear border on the page colour; the chosen one is tinted, outlined in the primary colour and has
+   a filled radio mark, so the difference does not rest on colour alone. */
+.seg--cards {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  padding: 0;
+  background: transparent;
+  border-radius: 0;
+  align-self: stretch;
+}
+.seg--cards .seg__btn {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 52px;
+  height: auto;
+  padding: 10px 12px;
+  border: 1.5px solid var(--border);
+  border-radius: var(--r-control);
+  background: var(--surface);
+  color: var(--text);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.25;
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: break-word;
+  hyphens: auto;
+}
+.seg--cards .seg__btn:hover {
+  border-color: var(--suggest-border);
+  background: var(--row-hover);
+}
+.seg--cards .seg__btn[aria-pressed='true'],
+.seg--cards .seg__btn[aria-checked='true'] {
+  border-color: var(--primary);
+  background: var(--tint);
+  color: var(--primary);
+  box-shadow: inset 0 0 0 1px var(--primary);
+}
+.seg__text {
+  min-width: 0;
+}
+.seg__mark {
+  flex: 0 0 auto;
+  width: 18px;
+  height: 18px;
+  border: 2px solid var(--label);
+  border-radius: 50%;
+  background: var(--surface);
+}
+.seg__btn[aria-pressed='true'] > .seg__mark,
+.seg__btn[aria-checked='true'] > .seg__mark {
+  border-color: var(--primary);
+  background: radial-gradient(circle, var(--primary) 0 4px, var(--surface) 4.5px);
+}
+/* Narrow phones: one card per row, so long names (Polish, Italian) are never cut. */
+@media (max-width: 480px) {
+  .seg--cards {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+  }
+  .seg--cards .seg__btn {
+    min-height: 48px;
+  }
+}
 
 /* ---------- Avatar ---------- */
 .avatar {

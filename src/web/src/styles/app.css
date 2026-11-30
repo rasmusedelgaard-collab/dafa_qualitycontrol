@@ -339,6 +339,20 @@
   flex: 1;
   min-width: 0;
 }
+/* Round 3, batch A: on a phone the Scan button has its own full-width row above the search field,
+   so the field keeps the whole width for the order number. */
+@media (max-width: 720px) {
+  .order-finder__bar {
+    flex-direction: column;
+  }
+  .order-finder__bar > .btn {
+    width: 100%;
+  }
+  .order-finder__bar .input {
+    flex: 0 0 auto;
+    width: 100%;
+  }
+}
 .pick-list {
   list-style: none;
   margin: 0;

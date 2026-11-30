@@ -29,6 +29,27 @@ describe('inspect', () => {
     expect(list.items[0]).toMatchObject({ status: 'Approved', result: 'Fail' });
   });
 
+  it('shows the inspection types as separate cards and the Scan button before the search field', async () => {
+    renderApp('/inspect/new');
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: /Li Wei/ }));
+    const group = await screen.findByRole('radiogroup', { name: 'Inspection type' });
+    expect(group).toHaveClass('seg--cards');
+    const radios = within(group).getAllByRole('radio');
+    expect(radios.length).toBeGreaterThanOrEqual(4);
+    // Each card has its own radio mark; the chosen one is checked, and the arrow keys move the choice.
+    expect(group.querySelectorAll('.seg__mark')).toHaveLength(radios.length);
+    await user.click(within(group).getByRole('radio', { name: 'In-line' }));
+    expect(within(group).getByRole('radio', { name: 'In-line' })).toBeChecked();
+    await user.keyboard('{ArrowRight}');
+    expect(within(group).getByRole('radio', { name: 'Final inspection' })).toBeChecked();
+    expect(within(group).getByRole('radio', { name: 'Final inspection' })).toHaveFocus();
+    // On a phone the bar stacks; Scan comes first so it sits above the search field.
+    const bar = document.querySelector('.order-finder__bar')!;
+    expect(bar.firstElementChild).toHaveTextContent('Scan');
+    expect(bar.lastElementChild).toHaveAttribute('type', 'search');
+  });
+
   it('needs the order number when the order is entered by hand', async () => {
     const { api } = renderApp('/inspect/new');
     const user = userEvent.setup();

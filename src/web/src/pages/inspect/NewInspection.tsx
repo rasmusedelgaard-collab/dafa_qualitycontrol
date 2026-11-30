@@ -5,7 +5,7 @@ import { ApiError } from '../../api/api';
 import type { Id, Order } from '../../api/types';
 import { permissions, qk, useApi, useLookups, useMe, useSites } from '../../app/context';
 import { Button, Card, CardTitle, EmptyState, Field, NumberValueInput, Scanner, Segmented, Select, SkeletonRows, TextInput, useToast } from '../../components';
-import { useT, useText } from '../../i18n';
+import { useI18n, useT, useText } from '../../i18n';
 import { formatDate } from '../../lib/dates';
 import { formatNumber } from '../../lib/displayFormat';
 import { useDebouncedValue } from '../../lib/useDebouncedValue';
@@ -16,6 +16,7 @@ export function NewInspection() {
   const me = useMe();
   const t = useT();
   const text = useText();
+  const { language } = useI18n();
   const toast = useToast();
   const navigate = useNavigate();
   const sites = useSites();
@@ -150,8 +151,11 @@ export function NewInspection() {
 
       <Card pad>
         <CardTitle>{t('inspect.type')}</CardTitle>
-        {types.length <= 4 ? (
-          <Segmented mode="radio" block ariaLabel={t('inspect.type')} options={types.map((x) => ({ value: x.id, label: text(x.name) }))} value={typeId} onChange={chooseType} />
+        {types.length <= 6 ? (
+          // The language on the cards lets the browser hyphenate long type names correctly.
+          <div lang={language}>
+            <Segmented mode="radio" look="cards" ariaLabel={t('inspect.type')} options={types.map((x) => ({ value: x.id, label: text(x.name) }))} value={typeId} onChange={chooseType} />
+          </div>
         ) : (
           <Select aria-label={t('inspect.type')} options={types.map((x) => ({ value: x.id, label: text(x.name) }))} value={typeId} onChange={(e) => chooseType(e.target.value)} />
         )}

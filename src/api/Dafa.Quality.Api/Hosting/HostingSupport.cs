@@ -445,14 +445,15 @@ public static class SignInRateLimit
 /// <summary>
 /// The supplier boundary (R3): a supplier user's session reaches only the API routes made for
 /// suppliers (api/supplier), their own profile and notifications, the reference look-ups (already
-/// cut down to their supplier) and sign-in. Everything else answers 403, whatever the service
+/// cut down to their supplier), global search (which answers supplier users from the supplier
+/// portal only) and sign-in. Everything else answers 403, whatever the service
 /// behind it would do, so a new internal endpoint is closed to suppliers by default.
 /// </summary>
 public sealed class SupplierBoundaryMiddleware
 {
     private static readonly string[] Allowed =
     {
-        "/api/me", "/api/notifications", "/api/supplier", "/api/lookups", "/api/auth", "/api/dev"
+        "/api/me", "/api/notifications", "/api/supplier", "/api/lookups", "/api/search", "/api/auth", "/api/dev"
     };
 
     private readonly RequestDelegate _next;

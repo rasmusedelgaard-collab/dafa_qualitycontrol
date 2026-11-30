@@ -162,7 +162,8 @@ public sealed class EmailSetupTests : IClassFixture<ApiFactory>
             ["Email:Graph:ClientId"] = "client-id",
             ["Email:Graph:ClientSecret"] = "secret-value-not-real"
         });
-        Assert.IsType<Azure.Identity.ClientSecretCredential>(GraphCredentials.Create(app));
+        // By name: the test project sees ClientSecretCredential in two Azure assemblies (CS0433).
+        Assert.Equal("ClientSecretCredential", GraphCredentials.Create(app).GetType().Name);
         var setup = GraphEmailSender.Describe(app);
         Assert.Equal("App registration (client secret)", setup.Authentication);
         Assert.True(setup.SecretConfigured);

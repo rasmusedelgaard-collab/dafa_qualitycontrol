@@ -5,6 +5,7 @@ import type { AuditChange, Id, Me, ProblemDetails } from '../types';
 import { addAudit, canSeeSite, seesAllSites, type MockDb, type MockUser } from './db';
 import { seedDb } from './seed';
 import { referenceApi } from './reference';
+import { specificationsApi } from './specifications';
 import { ordersApi } from './orders';
 import { templatesApi } from './templates';
 import { inspectionsApi } from './inspections';
@@ -164,6 +165,7 @@ export function createMockApi(options: MockOptions = {}): Api & { ctx: MockConte
   return {
     ctx,
     ...wrap(referenceApi(ctx), { allow: ['getLookups'] }),
+    ...wrap(specificationsApi(ctx), {}),
     ...wrap(orders, {}),
     ...wrap(templates, {}),
     ...wrap(inspections, {}),

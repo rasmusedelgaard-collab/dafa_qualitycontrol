@@ -7,6 +7,8 @@ import { result, type MockInspection } from './inspections';
 import { TYPE_IDS } from './seedReference';
 import { SITE_IDS } from './seed';
 import { computeSampling } from './templates';
+import { evaluate, normalizeContent } from '../../lib/checklist';
+import { applySpecifications } from './specifications';
 
 function random(seed: number): () => number {
   let a = seed >>> 0;
@@ -214,6 +216,8 @@ export function seedHistory(db: MockDb, now = Date.now()): void {
     made.push(i);
   }
 
+  made.push(...showcase(db, now));
+
   // Numbers in time order, per year, so new inspections continue the sequence.
   made.sort((a, b) => a.createdAt.localeCompare(b.createdAt));
   const seq = new Map<string, number>();
@@ -224,4 +228,113 @@ export function seedHistory(db: MockDb, now = Date.now()): void {
     i.number = `QC-${year}-${String(n).padStart(5, '0')}`;
   }
   db.inspections.push(...made);
+}
+
+/**
+ * Release 4 showcase: approved outgoing-delivery audits over the last months (so the average score
+ * has a trend) and one open audit in Denmark with a low rating, so its follow-up question shows.
+ * From a generator of its own, so the history above stays as it was.
+ */
+function showcase(db: MockDb, now: number): MockInspection[] {
+  const rnd = random(20261201);
+  const template = db.templates.find((t) => t.status === 'Published' && t.inspectionTypeIds.includes(TYPE_IDS.Outgoing));
+  if (!template) return [];
+  const people = [
+    { site: SITE_IDS.DK, inspector: db.users.find((u) => u.name === 'Jonas Berg')!, manager: db.users.find((u) => u.name === 'Mette Holm')! },
+    { site: SITE_IDS.PL, inspector: db.users.find((u) => u.name === 'Piotr Nowak')!, manager: db.users.find((u) => u.name === 'Anna Kowalska')! },
+  ];
+  const out: MockInspection[] = [];
+  for (let n = 0; n < 9; n++) {
+    const who = people[n % 3 === 2 ? 1 : 0]!;
+    const orders = db.orders.filter((o) => o.siteId === who.site && o.kind === 'Production' && o.productTypeCode === 'PROFILE');
+    if (orders.length === 0) continue;
+    const order = orders[Math.floor(rnd() * orders.length)]!;
+    const open = n === 6;
+    const created = open ? now - 3 * HOUR : now - (8 + Math.floor(rnd() * 150)) * 24 * HOUR;
+    const at = (ms: number) => new Date(ms).toISOString();
+    const productTypeId = db.productTypes.find((p) => p.code === order.productTypeCode)?.id ?? null;
+    const content = normalizeContent(structuredClone(template.content));
+    const specification = applySpecifications(db, content, productTypeId);
+    if (specification) specification.copiedAt = at(created);
+    const lot = Math.max(50, Math.round(order.quantity));
+    const sampling = computeSampling(template.sampling, lot);
+    // Mostly good lots; every fourth one is weaker so some scores fall below the pass mark.
+    const weak = n % 4 === 3;
+    const pick = (good: number, bad: number) => (weak ? bad : good);
+    const values: Record<string, { n?: number; t?: string; c?: string[]; o?: 'Pass' | 'Fail' }> = {
+      complete: { c: ['yes'] },
+      pallets: { n: 4 + Math.floor(rnd() * 12) },
+      proddate: { t: at(created - (2 + Math.floor(rnd() * 10)) * 24 * HOUR).slice(0, 10) },
+      pickup: { c: [n % 3 === 0 ? 'yes' : 'no'] },
+      overall: { n: open ? 2 : pick(4 + Math.floor(rnd() * 2), 2 + Math.floor(rnd() * 2)) },
+      clean: { n: pick(7 + Math.floor(rnd() * 4), 4 + Math.floor(rnd() * 3)) },
+      labels: { n: pick(7 + Math.floor(rnd() * 4), 5 + Math.floor(rnd() * 3)) },
+      width: { n: Math.round((11.85 + rnd() * 0.3) * 100) / 100 },
+      wall: { n: weak ? 1.83 : Math.round((1.95 + rnd() * 0.12) * 100) / 100 },
+      truck: { o: 'Pass' },
+      loadtime: { t: `${String(6 + Math.floor(rnd() * 8)).padStart(2, '0')}:${rnd() < 0.5 ? '15' : '40'}` },
+    };
+    if (values.overall!.n! < 3) values.seen = { c: ['scratch'] };
+    const answers: (Answer & { answeredById: string })[] = [];
+    for (const item of content.sections.flatMap((s) => s.items)) {
+      const v = values[item.id];
+      if (!v || (open && ['width', 'wall', 'truck', 'loadtime', 'labels', 'clean'].includes(item.id))) continue;
+      const outcome = evaluate(item, v.o ?? 'None', v.n ?? null, v.t ?? null, v.c ?? [], false, false);
+      answers.push({
+        itemId: item.id,
+        outcome,
+        numberValue: v.n ?? null,
+        textValue: v.t ?? null,
+        choices: v.c ?? [],
+        comment: item.id === 'overall' && v.n! < 3 && !open ? 'Scratches on the outer layer of two pallets.' : null,
+        answeredAt: at(created + 25 * 60_000),
+        answeredByName: who.inspector.name,
+        answeredById: who.inspector.id,
+      });
+    }
+    const i: MockInspection = {
+      id: newId(),
+      number: '',
+      siteId: who.site,
+      inspectionTypeId: TYPE_IDS.Outgoing,
+      orderId: order.id,
+      orderKind: order.kind,
+      orderNo: order.orderNo,
+      itemNo: order.itemNo,
+      itemName: order.itemName,
+      productTypeId,
+      supplierId: null,
+      customerName: order.customerName,
+      templateId: template.id,
+      templateName: template.name,
+      templateVersion: template.version,
+      content,
+      specification,
+      samplingSettings: structuredClone(template.sampling),
+      sampling,
+      lotSize: lot,
+      sampleSize: sampling.sampleSize ?? 0,
+      inspectorId: who.inspector.id,
+      status: open ? 'InProgress' : 'Approved',
+      computedResult: 'Pass',
+      result: 'None',
+      overrideComment: null,
+      comment: null,
+      returnComment: null,
+      returnCount: 0,
+      createdAt: at(created),
+      submittedAt: open ? null : at(created + 2 * HOUR),
+      approvedAt: open ? null : at(created + 20 * HOUR),
+      approvedById: open ? null : who.manager.id,
+      version: newId(),
+      answers,
+      defects: [],
+      photos: [],
+      signatures: [],
+    };
+    i.computedResult = result(i);
+    if (!open) i.result = i.computedResult;
+    out.push(i);
+  }
+  return out;
 }

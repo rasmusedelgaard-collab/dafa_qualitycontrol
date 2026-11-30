@@ -18,6 +18,27 @@ public class LookupsController : ApiControllerBase
     public Task<LookupsDto> Get(CancellationToken cancellationToken) => _service.GetAsync(cancellationToken);
 }
 
+/// <summary>Release 4 (P05): specifications per product type.</summary>
+[Route("api/product-types")]
+public class SpecificationsController : ApiControllerBase
+{
+    private readonly Dafa.Quality.Core.MasterData.SpecificationService _service;
+
+    public SpecificationsController(Dafa.Quality.Core.MasterData.SpecificationService service)
+    {
+        _service = service;
+    }
+
+    [HttpGet("{id:guid}/specifications")]
+    public Task<Dafa.Quality.Core.MasterData.ProductSpecificationsDto> Get(Guid id, CancellationToken ct) => _service.GetAsync(id, ct);
+
+    [HttpPut("{id:guid}/specifications")]
+    public Task<Dafa.Quality.Core.MasterData.ProductSpecificationsDto> Save(Guid id, [FromBody] Dafa.Quality.Core.MasterData.ProductSpecificationsInput input, CancellationToken ct) => _service.SaveAsync(id, input, ct);
+
+    [HttpGet("specification-keys")]
+    public Task<List<Dafa.Quality.Core.MasterData.SpecKeyDto>> Keys(CancellationToken ct) => _service.KeysAsync(ct);
+}
+
 [Route("api/admin/reference")]
 public class ReferenceAdminController : ApiControllerBase
 {

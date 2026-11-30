@@ -31,7 +31,7 @@ public sealed partial class AppDbContext
     private static readonly HashSet<string> UnauditedProperties = new(StringComparer.Ordinal)
     {
         "Id", "Version", "UpdatedAt", "ContentJson", "TemplateSnapshotJson", "SamplingPlanJson",
-        "ExternalId", "LastSignInAt", "Initials", "TokenHash", "NotificationPrefs", "SyncedAt"
+        "ExternalId", "LastSignInAt", "Initials", "TokenHash", "NotificationPrefs", "SyncedAt", "SpecificationsJson", "SpecUpdatedAt", "SpecUpdatedById", "Score"
     };
 
     private int _auditMaintenance;

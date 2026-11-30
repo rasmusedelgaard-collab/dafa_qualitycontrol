@@ -96,6 +96,9 @@
   --logo-preview-dark-text: #9fb0c2;
   --logo-preview-light-text: #5b6672;
   --scrollbar: #c3ccd6;
+  /* Release 4 (C2): star rating and the text on a red / amber / green answer. */
+  --star: #d99100;
+  --on-grade: #ffffff;
   --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%231d2733' stroke-width='2.4' stroke-linecap='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
 }
 
@@ -184,6 +187,8 @@
   --logo-preview-dark-text: #9fb0c2;
   --logo-preview-light-text: #5b6672;
   --scrollbar: #364556;
+  --star: #f1c46a;
+  --on-grade: #0f1620;
   --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23e8edf3' stroke-width='2.4' stroke-linecap='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
 }
 

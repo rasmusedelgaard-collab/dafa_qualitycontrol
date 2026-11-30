@@ -19,7 +19,7 @@ import { CAPA_ACTION_KINDS, SEVERITIES } from '../types';
 import { addAudit, canSeeSite, newId, nowIso, type MockDb, type MockUser } from './db';
 import { fail, invalid, type MockContext } from './mockApi';
 import { addDays, todayIso, type MockCapa, type MockCapaAction } from './capas';
-import { canShare, counts, toDto, type MockInspection } from './inspections';
+import { assess, canShare, counts, toDto, type MockInspection } from './inspections';
 import { notifyInspectionShared, notifySupplierUpdated, type SupplierUpdateWhat } from './supplierNotify';
 
 const name = (t: Text | undefined, lang: LanguageCode) => (t ? (t[lang] ?? '') || t.en : '');
@@ -240,7 +240,8 @@ export function supplierApi(ctx: MockContext): SupplierApi {
         itemNo: i.itemNo,
         itemName: i.itemName,
         templateName: i.templateName,
-        content: i.content,
+        // Rules are internal (who is notified); the supplier sees the questions.
+        content: { ...i.content, sections: i.content.sections.map((sec) => ({ ...sec, items: sec.items.map(({ rules: _r, ...item }) => (void _r, { ...item, rules: [] })) })) },
         lotSize: i.lotSize,
         sampleSize: i.sampleSize,
         status: i.status,
@@ -252,6 +253,8 @@ export function supplierApi(ctx: MockContext): SupplierApi {
         defects: [...defects].sort((a, b) => a.createdAt.localeCompare(b.createdAt)).map((d) => toDefect(i, d, u.language)),
         photos: visiblePhotos(i, u.supplierId).map((p) => ({ id: p.id, itemId: p.itemId, defectId: p.defectId, caption: p.caption, annotated: p.annotated, uploadedAt: p.uploadedAt })),
         counts: counts({ ...i, defects }),
+        score: assess(i).score,
+        hiddenItemIds: [...assess(i).state.hiddenItems],
         capas: escalated(u.supplierId)
           .filter((c) => c.inspectionId === i.id)
           .sort((a, b) => b.createdAt.localeCompare(a.createdAt))

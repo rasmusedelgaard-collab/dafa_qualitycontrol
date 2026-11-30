@@ -5,7 +5,8 @@ import { ApiError } from '../../api/api';
 import type { AnswerOutcome, InspectionResult, SupplierAnswer, SupplierInspectionSummary, SupplierPhoto, TemplateItem } from '../../api/types';
 import { qk, useApi } from '../../app/context';
 import { Card, CardTitle, ChipSelect, EmptyState, ErrorState, Icon, Modal, Pager, Pill, SkeletonRows, Table, TextInput, usePaging, type Column } from '../../components';
-import { useT, useText, type MessageKey } from '../../i18n';
+import { useI18n, useT, useText, type MessageKey } from '../../i18n';
+import { answerValue } from '../../lib/answerText';
 import { formatDate, formatDateTime } from '../../lib/dates';
 import { NotFound } from '../NotFound';
 import { RESULT_TONE, SEVERITY_TONE } from '../inspect/labels';
@@ -100,6 +101,7 @@ export function SupplierInspectionDetail() {
   const answers = new Map(i.answers.map((a) => [a.itemId, a]));
   const photosOf = (pred: (p: SupplierPhoto) => boolean) => i.photos.filter(pred);
   const general = photosOf((p) => !p.itemId && !p.defectId);
+  const hidden = new Set(i.hiddenItemIds ?? []);
 
   return (
     <div className="page page--narrow">
@@ -120,6 +122,12 @@ export function SupplierInspectionDetail() {
       <Card pad>
         <CardTitle>{t('inspect.result')}</CardTitle>
         <p className="secondary">{t('portal.lot', { lot: i.lotSize, sample: i.sampleSize })}</p>
+        {i.score ? (
+          <p className="secondary">
+            {t('inspect.score')}: <strong>{formatNumber(i.score.percent, 1)} %</strong>
+            {i.score.passPercent !== null ? ` · ${t('inspect.scorePass', { pass: formatNumber(i.score.passPercent, 1) })}` : ''}
+          </p>
+        ) : null}
         <table className="counts">
           <thead>
             <tr>
@@ -175,11 +183,13 @@ export function SupplierInspectionDetail() {
         )}
       </Card>
 
-      {i.content.sections.map((section) => (
+      {i.content.sections
+        .filter((section) => section.items.some((item) => !hidden.has(item.id)))
+        .map((section) => (
         <Card pad key={section.id} className="run-section">
           <CardTitle>{text(section.title)}</CardTitle>
           <ol className="run-items">
-            {section.items.map((item) => (
+            {section.items.filter((item) => !hidden.has(item.id)).map((item) => (
               <AnswerRow key={item.id} item={item} answer={answers.get(item.id)} photos={photosOf((p) => p.itemId === item.id && !p.defectId)} inspectionId={i.id} onOpen={setPhoto} />
             ))}
           </ol>
@@ -221,7 +231,8 @@ function AnswerRow({ item, answer, photos, inspectionId, onOpen }: { item: Templ
   const t = useT();
   const text = useText();
   const outcome = answer?.outcome ?? 'None';
-  const value = answerValue(item, answer, text);
+  const { language } = useI18n();
+  const value = answerValue(item, answer ?? null, language);
   return (
     <li className={`run-item${outcome === 'Fail' ? ' run-item--fail' : outcome === 'Pass' ? ' run-item--pass' : ''}`}>
       <div className="run-item__head">
@@ -231,7 +242,7 @@ function AnswerRow({ item, answer, photos, inspectionId, onOpen }: { item: Templ
         </Pill>
       </div>
       {value ? <p className="secondary">{value}</p> : null}
-      {item.type === 'Measurement' || item.type === 'Number' ? (
+      {item.type === 'Measurement' || item.type === 'Number' || item.type === 'Counter' ? (
         item.min !== null || item.max !== null ? (
           <p className="caption">
             {t('inspect.limits')}: {[item.min ?? '–', item.max ?? '–'].join(' – ')} {item.unit ?? ''}
@@ -244,22 +255,4 @@ function AnswerRow({ item, answer, photos, inspectionId, onOpen }: { item: Templ
   );
 }
 
-function answerValue(item: TemplateItem, answer: SupplierAnswer | undefined, text: (t: TemplateItem['text']) => string): string {
-  if (!answer) return '';
-  switch (item.type) {
-    case 'Measurement':
-    case 'Number':
-      return answer.numberValue === null ? '' : `${answer.numberValue}${item.unit ? ` ${item.unit}` : ''}`;
-    case 'Text':
-      return answer.textValue ?? '';
-    case 'SingleChoice':
-    case 'MultiChoice':
-      return item.choices
-        .filter((c) => answer.choices.includes(c.id))
-        .map((c) => text(c.text))
-        .join(', ');
-    default:
-      return '';
-  }
-}
 

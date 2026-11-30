@@ -31,8 +31,60 @@ Status is ticked in this file by the builder of each batch.
 
 ## Batch C: checklist answer types and photos
 
-- [ ] C1 Photos can be attached to each question/answer or to the checklist as documentation, but "Photo" is no longer an answer type.
-- [ ] C2 New answer types: star rating, number scale, and a colour-coded slider from worst to best; plus a few more useful types (see QarmaInspect). Must look good and be quick to use on a phone.
+- [x] C1 Photos can be attached to each question/answer or to the checklist as documentation, but "Photo" is no longer an answer type.
+- [x] C2 New answer types: star rating, number scale, and a colour-coded slider from worst to best; plus a few more useful types (see QarmaInspect). Must look good and be quick to use on a phone.
+
+
+## Batch C additions (approved 2026-11-30)
+
+- [x] P05 Specifications per product type (not per item): limits, nominal, tolerances and critical-to-quality flags on the product type; a product-type checklist measurement item takes the limits from the inspected item's product type.
+- [x] P10 Conditional logic in checklists: rules on an answer (fail, a choice, a value outside a range) show follow-up questions, require a photo or note, notify someone, or skip a section.
+- [x] P13 Weighted scoring: points per item and section with weights, a score (%) per inspection with a pass threshold, next to or instead of AQL.
+
+## Approved additions: full list, defaults and build order
+
+Source: go/no-go page and approval of the instruction-documents mockup.
+
+## Go (to build)
+- P01 Re-inspection after rework or sorting
+- P03 E-mail notifications through Microsoft Graph (owner note: NOT Teams; set up Graph so the system sends notification e-mails to users)
+- P05 Specifications per product type (owner note: not per item for now; limits live on the product type, which each item links to)
+- P06 AQL switching rules (normal, tightened, reduced)
+- P07 8D report on a CAPA
+- P10 Conditional logic in checklists
+- P11 Power BI template and reporting API
+- P12 Defect photo gallery
+- P13 Weighted scoring on checklists
+- P14 Non-conformance report (NCR) with hold review
+- P15 Supplier self-inspection before shipment
+- P18 Customer complaints
+- P22 Multi-level approvals and concessions
+- P24 AI assistance (defect and root-cause suggestions)
+- D1 Instruction documents with version control (as in the mockup)
+
+## Later: P02 planning calendar, P19 process audits (LPA, 5S), P21 gauge register
+## No: P04 cost recovery, P08 Bluetooth gauges, P09 certificates (kept in the document and contract system), P16 offline, P17 SPC, P20 training records, P23 video/voice notes, P25 regulated e-signatures
+
+## Defaults for the instruction documents (owner can change any)
+1. Approval: one approver, the site QC manager; admins and group QC can approve for every site.
+2. "I have read this": required for documents marked as work instructions; it must be confirmed before the inspection can be submitted (it does not block starting).
+3. Who reads: internal inspectors of the linked sites. Suppliers only see documents explicitly marked "Share with supplier" (used for supplier self-inspection).
+4. Files: PDF, Word, Excel, JPG, PNG, HEIC; size limit = the system upload setting (default 25 MB).
+5. Languages: one master file (English) required; Danish, Polish, Italian and Chinese copies optional per revision.
+6. Numbering: DOC-<site>-#### generated, revisions A, B, C. No import of existing documents now.
+7. Review cycle: every 24 months, with a reminder to the document owner 30 days before.
+8. Retention: superseded versions kept as long as the inspections that used them (10 years); drafts can be deleted.
+9. Source: files are uploaded here (no SharePoint link for now).
+10. Suppliers: per-document "Share with supplier" flag, off by default.
+
+## Build order (each batch merged and deployed when CI is green)
+1. Batch B (in progress): settings, master data, ERP/Power BI sync.
+2. Batch C: checklist engine: photos per question, new answer types (C1, C2), plus P05 product-type specifications, P10 conditional logic, P13 weighted scoring.
+3. Batch F: inspection flow: P01 re-inspection, P06 AQL switching, P22 multi-level approvals and concessions, P14 NCR with hold review.
+4. Batch G: D1 instruction documents.
+5. Batch H: P07 8D report, P18 customer complaints, P15 supplier self-inspection, P12 defect photo gallery.
+6. Batch I: P03 Graph e-mail set-up, P11 Power BI template and reporting API, P24 AI assistance (off until configured).
+7. Batch E: performance (last).
 
 ## Batch D: proposals (no implementation)
 

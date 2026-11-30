@@ -23,9 +23,42 @@ public sealed class InspectionSummaryDto
     public string Status { get; set; } = "";
     public string Result { get; set; } = "";
     public int DefectCount { get; set; }
+    /// <summary>Release 4 (P13): the score in percent, for checklists that score.</summary>
+    public decimal? Score { get; set; }
     public DateTime CreatedAt { get; set; }
     public DateTime? SubmittedAt { get; set; }
     public DateTime? ApprovedAt { get; set; }
+}
+
+/// <summary>Release 4 (P13): the weighted score of an inspection.</summary>
+public sealed class ScoreDto
+{
+    /// <summary>Weighted score in percent, one decimal.</summary>
+    public decimal Percent { get; set; }
+    /// <summary>The checklist's pass mark in percent (null: no pass mark).</summary>
+    public decimal? PassPercent { get; set; }
+    public bool Passed { get; set; }
+    /// <summary>The checklist's result rule: Score or Both.</summary>
+    public string Rule { get; set; } = "";
+    public List<SectionScoreDto> Sections { get; set; } = new();
+}
+
+public sealed class SectionScoreDto
+{
+    public string SectionId { get; set; } = "";
+    public decimal Earned { get; set; }
+    public decimal Possible { get; set; }
+    public decimal Percent { get; set; }
+    public decimal Weight { get; set; }
+}
+
+/// <summary>Release 4 (P05): the specification revision whose limits the inspection uses.</summary>
+public sealed class InspectionSpecDto
+{
+    public string ProductTypeCode { get; set; } = "";
+    public int Revision { get; set; }
+    public DateTime? RevisionDate { get; set; }
+    public DateTime CopiedAt { get; set; }
 }
 
 public sealed class AnswerDto
@@ -150,6 +183,17 @@ public sealed class InspectionDto
     public List<PhotoDto> Photos { get; set; } = new();
     public List<SignatureDto> Signatures { get; set; } = new();
     public List<SeverityCountDto> Counts { get; set; } = new();
+    /// <summary>Release 4 (P13): the score, for checklists that score.</summary>
+    public ScoreDto? Score { get; set; }
+    /// <summary>Release 4 (P10): items and sections hidden by conditional logic (not required, not counted).</summary>
+    public List<string> HiddenItemIds { get; set; } = new();
+    public List<string> HiddenSectionIds { get; set; } = new();
+    /// <summary>Visible items that need a photo now (always, when failed, or by a rule).</summary>
+    public List<string> PhotoRequiredItemIds { get; set; } = new();
+    /// <summary>Visible items a rule asks a comment for.</summary>
+    public List<string> CommentRequiredItemIds { get; set; } = new();
+    /// <summary>Release 4 (P05): the product type specification the limits came from.</summary>
+    public InspectionSpecDto? Specification { get; set; }
     /// <summary>Why the inspection cannot be submitted yet (empty when it can).</summary>
     public List<string> Missing { get; set; } = new();
     public InspectionPermissionsDto Can { get; set; } = new();

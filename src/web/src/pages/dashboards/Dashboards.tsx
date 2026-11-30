@@ -192,6 +192,9 @@ export function Dashboards() {
             <KpiTile label={t('dash.per100')} hint={t('dash.hintPer100')} kind="per100" current={d.current.defectsPer100} previous={d.previous.defectsPer100} good="down" to={defects()} />
             <KpiTile label={t('dash.leadTime')} hint={t('dash.hintLead')} kind="hours" current={d.current.avgLeadTimeHours} previous={d.previous.avgLeadTimeHours} good="down" />
             <KpiTile label={t('dash.approvalWait')} hint={t('dash.hintWait')} kind="hours" current={d.current.avgApprovalWaitHours} previous={d.previous.avgApprovalWaitHours} good="down" />
+            {d.score && (d.score.scored > 0 || d.score.previousScored > 0) ? (
+              <KpiTile label={t('dash.avgScore')} hint={t('dash.avgScoreOf', { n: d.score.scored })} kind="pct" current={d.score.average} previous={d.score.previousAverage} good="up" />
+            ) : null}
             <StatTile
               label={t('dash.open')}
               value={formatNumber(d.open.total)}

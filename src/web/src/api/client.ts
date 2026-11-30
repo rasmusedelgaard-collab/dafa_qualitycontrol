@@ -139,6 +139,9 @@ export function createHttpApi(): Api {
     },
     deleteLogo: (variant) => json(`admin/settings/logo${qs({ variant })}`, { method: 'DELETE' }),
 
+    getSpecifications: (id) => get(`product-types/${id}/specifications`),
+    saveSpecifications: (id, input) => put(`product-types/${id}/specifications`, input),
+    getSpecKeys: () => get('product-types/specification-keys'),
     getItems: (query) => get(`admin/items${qs(query)}`),
     saveItem: (id, input) => (id ? put(`admin/items/${id}`, input) : post('admin/items', input)),
     getMasterData: () => get('admin/master-data'),

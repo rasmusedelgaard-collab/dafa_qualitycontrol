@@ -315,6 +315,14 @@ public sealed class MigraDocInspectionReportRenderer : IInspectionReportRenderer
             facts.Add((T("lotSize"), Num(_i.LotSize)));
             var method = T("sampling." + Known(_i.Sampling.Method, "None"));
             facts.Add((T("sampleSize"), _i.SampleSize > 0 ? $"{Num(_i.SampleSize)} · {method}" : method));
+            if (_i.Specification is { } spec)
+            {
+                facts.Add((T("specification"), F("specRevision", spec.ProductTypeCode, spec.Revision)));
+            }
+            if (_i.Score is { } score)
+            {
+                facts.Add((T("score"), ScoreText(score)));
+            }
             facts.Add((T("inspector"), _i.InspectorName));
             facts.Add((T("created"), Time(_i.CreatedAt)));
             if (_i.SubmittedAt is not null)
@@ -376,6 +384,18 @@ public sealed class MigraDocInspectionReportRenderer : IInspectionReportRenderer
                 line.AddText("   (" + T("computedResult") + ": " + T("result." + _i.ComputedResult) + ")");
             }
 
+            if (_i.Score is { } score)
+            {
+                var scoreLine = _section.AddParagraph();
+                scoreLine.Format.SpaceAfter = Unit.FromPoint(4);
+                scoreLine.AddFormattedText(T("score") + ": ", TextFormat.Bold);
+                scoreLine.AddFormattedText(ScoreText(score), TextFormat.Bold).Color = score.Passed ? Green : Red;
+                if (score.PassPercent is not null)
+                {
+                    scoreLine.AddText("   (" + T("scoreResult." + (score.Passed ? "Pass" : "Fail")) + ")");
+                }
+            }
+
             var table = NewTable(4.0, 2.6, 2.6, 2.6);
             HeaderRow(table, T("severity"), T("found"), T("accept"), T("reject"));
             foreach (var count in _i.Counts)
@@ -403,9 +423,16 @@ public sealed class MigraDocInspectionReportRenderer : IInspectionReportRenderer
             {
                 answers[answer.ItemId] = answer;
             }
+            var hidden = _i.HiddenItemIds.ToHashSet(StringComparer.Ordinal);
             foreach (var section in _i.Content.Sections)
             {
-                var title = _section.AddParagraph(ReportTexts.Pick(section.Title, _lang));
+                // Release 4 (P10): items and sections the checklist's rules left out are not printed.
+                if (_i.HiddenSectionIds.Contains(section.Id) || section.Items.All(x => hidden.Contains(x.Id)))
+                {
+                    continue;
+                }
+                var sectionScore = _i.Score?.Sections.FirstOrDefault(x => x.SectionId == section.Id);
+                var title = _section.AddParagraph(ReportTexts.Pick(section.Title, _lang) + (sectionScore is null ? "" : " · " + T("score") + " " + Num(sectionScore.Percent) + " %"));
                 title.Format.Font.Bold = true;
                 title.Format.Font.Size = 10;
                 title.Format.Font.Color = Navy;
@@ -415,11 +442,26 @@ public sealed class MigraDocInspectionReportRenderer : IInspectionReportRenderer
 
                 var table = NewTable(6.2, 5.0, 2.0, 4.6);
                 HeaderRow(table, T("check"), T("answer"), T("outcome"), T("comment"));
-                foreach (var item in section.Items)
+                foreach (var item in section.Items.Where(x => !hidden.Contains(x.Id)))
                 {
                     answers.TryGetValue(item.Id, out var answer);
                     var row = table.AddRow();
                     row.Cells[0].AddParagraph(ReportTexts.Pick(item.Text, _lang));
+                    if (item.Spec is { } applied)
+                    {
+                        var parts = new List<string> { applied.Characteristic };
+                        if (applied.CriticalToQuality)
+                        {
+                            parts.Add(T("ctq"));
+                        }
+                        if (!string.IsNullOrWhiteSpace(applied.DrawingRef))
+                        {
+                            parts.Add(F("drawing", applied.DrawingRef));
+                        }
+                        var specLine = row.Cells[0].AddParagraph(string.Join(" · ", parts));
+                        specLine.Format.Font.Size = 7.5;
+                        specLine.Format.Font.Color = applied.CriticalToQuality ? Red : Muted;
+                    }
                     AnswerCell(row.Cells[1], item, answer);
                     var outcome = answer?.Outcome ?? "None";
                     if (outcome is "Pass" or "Fail" or "NotApplicable")
@@ -435,34 +477,13 @@ public sealed class MigraDocInspectionReportRenderer : IInspectionReportRenderer
 
         private void AnswerCell(Cell cell, TemplateItem item, AnswerDto? answer)
         {
-            string text;
-            switch (item.Type)
+            var text = AnswerText.Format(item, answer, _lang,
+                _i.Photos.Count(p => p.ItemId == item.Id),
+                _i.Signatures.Where(s => s.ItemId == item.Id).Select(s => s.Name));
+            if (item.Type is ItemTypes.Info && text.Length == 0)
             {
-                case ItemTypes.Measurement:
-                case ItemTypes.Number:
-                    text = answer?.NumberValue is decimal value ? WithUnit(Num(value), item.Unit) : "";
-                    break;
-                case ItemTypes.Text:
-                    text = answer?.TextValue ?? "";
-                    break;
-                case ItemTypes.SingleChoice:
-                case ItemTypes.MultiChoice:
-                    text = string.Join(", ", (answer?.Choices ?? new List<string>()).Select(id =>
-                    {
-                        var choice = item.Choices.FirstOrDefault(c => c.Id == id);
-                        return choice is null ? id : ReportTexts.Pick(choice.Text, _lang);
-                    }));
-                    break;
-                case ItemTypes.Photo:
-                    var photos = _i.Photos.Count(p => p.ItemId == item.Id);
-                    text = photos > 0 ? F("photoCount", photos) : "";
-                    break;
-                case ItemTypes.Signature:
-                    text = string.Join("; ", _i.Signatures.Where(s => s.ItemId == item.Id).Select(s => F("signedBy", s.Name)));
-                    break;
-                default:
-                    text = "";
-                    break;
+                // Information without photos has nothing to show.
+                return;
             }
             var hasAnswer = text.Length > 0 || answer is not null && answer.Outcome is "Pass" or "Fail" or "NotApplicable";
             if (!hasAnswer)
@@ -476,7 +497,7 @@ public sealed class MigraDocInspectionReportRenderer : IInspectionReportRenderer
                 cell.AddParagraph(text);
             }
 
-            if (item.Type is ItemTypes.Measurement or ItemTypes.Number && (item.Min is not null || item.Max is not null || item.Nominal is not null))
+            if (item.Type is ItemTypes.Measurement or ItemTypes.Number or ItemTypes.Counter && (item.Min is not null || item.Max is not null || item.Nominal is not null))
             {
                 var parts = new List<string>();
                 if (item.Nominal is decimal nominal)
@@ -495,7 +516,11 @@ public sealed class MigraDocInspectionReportRenderer : IInspectionReportRenderer
             }
         }
 
-        private static string WithUnit(string value, string? unit) => string.IsNullOrWhiteSpace(unit) ? value : value + " " + unit;
+        private static string WithUnit(string value, string? unit) => AnswerText.WithUnit(value, unit);
+
+        private string ScoreText(ScoreDto score) => score.PassPercent is decimal mark
+            ? F("scoreLine", Num(score.Percent), Num(mark))
+            : F("scoreNoMark", Num(score.Percent));
 
         // ----- Defects -----
 
@@ -592,7 +617,8 @@ public sealed class MigraDocInspectionReportRenderer : IInspectionReportRenderer
                 var caption = cell.AddParagraph();
                 caption.Format.SpaceBefore = Unit.FromPoint(2);
                 caption.Format.Font.Size = 8;
-                var label = photo.ItemId is not null && _items.TryGetValue(photo.ItemId, out var item) ? ReportTexts.Pick(item.Text, _lang) : T("other");
+                var label = photo.ItemId is not null && _items.TryGetValue(photo.ItemId, out var item) ? ReportTexts.Pick(item.Text, _lang)
+                    : photo.DefectId is not null ? T("defect") : T("generalPhotos");
                 caption.AddFormattedText(label, TextFormat.Bold);
                 if (!string.IsNullOrWhiteSpace(photo.Caption))
                 {

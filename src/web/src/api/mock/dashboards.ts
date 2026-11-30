@@ -24,7 +24,8 @@ import { DISPOSITIONS, SEVERITIES } from '../types';
 import { computeCapaStats, computeCopq, computeKpis, percent, round, supplierRating, supplierScore, type CapaInput, type KpiInput } from '../../lib/kpi';
 import { canSeeSite } from './db';
 import { fail, invalid, type MockContext } from './mockApi';
-import type { MockInspection } from './inspections';
+import { assess, type MockInspection } from './inspections';
+import { round as roundAway } from '../../lib/checklist';
 import type { MockCapa } from './capas';
 
 const MAX_DAYS = 732;
@@ -301,7 +302,17 @@ export function dashboardsApi(ctx: MockContext): DashboardsApi {
       sites,
       inspectors,
       capas: computeCapaStats(capaRows(query, data).map(capaInput), new Date().toISOString().slice(0, 10), data.start, data.end),
+      score: scoreKpi(current, data.previous),
     };
+  };
+
+  /** Release 4 (P13): the mean score of the scored inspections (DashboardService.AverageScore). */
+  const scoreKpi = (current: Row[], previous: Row[]) => {
+    const scores = (rows: Row[]) => rows.map((r) => assess(r.i).score?.percent).filter((x): x is number => x !== undefined);
+    const avg = (xs: number[]) => (xs.length ? roundAway(xs.reduce((a, b) => a + b, 0) / xs.length, 1) : null);
+    const c = scores(current);
+    const p = scores(previous);
+    return { scored: c.length, average: avg(c), previousScored: p.length, previousAverage: avg(p) };
   };
 
   const costOfPoorQuality = (query: DashboardQuery = {}): CopqDashboard => {

@@ -99,6 +99,9 @@ public sealed class SupplierInspectionDto
     public List<SupplierDefectDto> Defects { get; set; } = new();
     public List<SupplierPhotoDto> Photos { get; set; } = new();
     public List<SeverityCountDto> Counts { get; set; } = new();
+    /// <summary>Release 4: the score, and the items conditional logic left out.</summary>
+    public ScoreDto? Score { get; set; }
+    public List<string> HiddenItemIds { get; set; } = new();
     /// <summary>Escalated CAPAs raised from this inspection.</summary>
     public List<SupplierCapaSummaryDto> Capas { get; set; } = new();
 }

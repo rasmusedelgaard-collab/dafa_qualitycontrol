@@ -6,6 +6,7 @@ import { permissions, qk, useApi, useLookups, useMe, useSites } from '../../app/
 import { Button, ButtonLink, Card, ChipSelect, EmptyState, ErrorState, Pager, Pill, SearchSelect, Segmented, SkeletonRows, Table, TextInput, usePaging, useToast, type Column } from '../../components';
 import { useT, useText, type MessageKey } from '../../i18n';
 import { formatDate } from '../../lib/dates';
+import { formatNumber } from '../../lib/displayFormat';
 import { saveBlob } from '../../lib/format';
 import { useUrlFilters, useUrlSearchText } from '../../lib/urlFilters';
 import { InspectionCards } from './InspectionCards';
@@ -26,7 +27,17 @@ export function InspectionTable({ rows, caption, filters }: { rows: InspectionSu
   const base: Column<InspectionSummary>[] = [
     { key: 'number', header: t('inspect.number'), className: 'nowrap', render: (x) => <strong>{x.number}</strong> },
     { key: 'status', header: t('inspect.status'), render: (x) => <Pill small tone={STATUS_TONE[x.status]}>{t(`status.${x.status}` as MessageKey)}</Pill> },
-    { key: 'result', header: t('inspect.result'), render: (x) => (x.result === 'None' ? '–' : <Pill small tone={RESULT_TONE[x.result]}>{t(`result.${x.result}` as MessageKey)}</Pill>) },
+    {
+      key: 'result',
+      header: t('inspect.result'),
+      render: (x) => (
+        <>
+          {x.result === 'None' ? '–' : <Pill small tone={RESULT_TONE[x.result]}>{t(`result.${x.result}` as MessageKey)}</Pill>}
+          {/* Release 4 (P13): the score of a checklist that scores. */}
+          {x.score !== null && x.score !== undefined ? <span className="caption cell-score">{t('list.score')} {formatNumber(x.score, 1)} %</span> : null}
+        </>
+      ),
+    },
     { key: 'type', header: t('inspect.type'), render: (x) => text(inspectionTypes.find((y) => y.id === x.inspectionTypeId)?.name) || '–' },
     {
       key: 'item',

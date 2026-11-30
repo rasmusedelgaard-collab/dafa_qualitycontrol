@@ -112,6 +112,8 @@ public sealed class QualityDashboardDto
     public DateOnly PreviousTo { get; set; }
     public KpiSetDto Current { get; set; } = new();
     public KpiSetDto Previous { get; set; } = new();
+    /// <summary>Release 4 (P13): scores of the completed inspections whose checklist scores.</summary>
+    public ScoreKpiDto Score { get; set; } = new();
     /// <summary>Open inspections now (not limited to the period).</summary>
     public OpenWorkloadDto Open { get; set; } = new();
     public List<TrendPointDto> Trend { get; set; } = new();
@@ -121,6 +123,15 @@ public sealed class QualityDashboardDto
     public List<SiteKpiDto> Sites { get; set; } = new();
     public List<InspectorWorkloadDto> Inspectors { get; set; } = new();
     public CapaStatsDto Capas { get; set; } = new();
+}
+
+/// <summary>Mean score (percent, one decimal) of the scored inspections in the period and the one before.</summary>
+public sealed class ScoreKpiDto
+{
+    public int Scored { get; set; }
+    public double? Average { get; set; }
+    public int PreviousScored { get; set; }
+    public double? PreviousAverage { get; set; }
 }
 
 /// <summary>CAPA counts now (open, overdue, in verification) and closures in the period.</summary>

@@ -25,6 +25,7 @@ public sealed partial class DatabaseInitializer
         steps.Add(SeedSuppliersAsync);
         steps.Add(SeedDemoItemsAsync);
         steps.Add(SeedDemoOrdersAsync);
+        steps.Add(SeedDemoSpecificationsAsync);
         steps.Add(SeedDemoTemplatesAsync);
         steps.Add(SeedDemoHistoryAsync);
         steps.Add(SeedDemoCapasAsync);
@@ -96,6 +97,38 @@ public sealed partial class DatabaseInitializer
         foreach (var t in types)
         {
             _db.ProductTypes.Add(new ProductType { Id = Guid.NewGuid(), Code = t.Code, Name = t.En, NameDa = t.Da, NamePl = t.Pl, NameIt = t.It, SortOrder = order++ });
+        }
+        await _db.SaveChangesAsync(cancellationToken);
+    }
+
+    /// <summary>Release 4 (P05): demo specifications, so the spec-bound measurements of the demo checklist have limits.</summary>
+    private async Task SeedDemoSpecificationsAsync(CancellationToken cancellationToken)
+    {
+        if (await _db.ProductTypes.AnyAsync(p => p.SpecificationsJson != null, cancellationToken))
+        {
+            return;
+        }
+        var specs = new Dictionary<string, Core.MasterData.SpecCharacteristicDto[]>
+        {
+            ["PROFILE"] = new[]
+            {
+                new Core.MasterData.SpecCharacteristicDto { Key = "WIDTH", Name = "Profile width", Nominal = 12, Lower = 11.7m, Upper = 12.3m, Unit = "mm", DrawingRef = "DWG-P-1042 rev C" },
+                new Core.MasterData.SpecCharacteristicDto { Key = "HEIGHT", Name = "Profile height", Nominal = 8, Lower = 7.8m, Upper = 8.2m, Unit = "mm", DrawingRef = "DWG-P-1042 rev C" },
+                new Core.MasterData.SpecCharacteristicDto { Key = "WALL", Name = "Wall thickness", Nominal = 2, Lower = 1.85m, Upper = 2.15m, Unit = "mm", CriticalToQuality = true, DrawingRef = "DWG-P-1042 rev C" }
+            },
+            ["TAPE"] = new[]
+            {
+                new Core.MasterData.SpecCharacteristicDto { Key = "WIDTH", Name = "Tape width", Nominal = 19, Lower = 18.5m, Upper = 19.5m, Unit = "mm" },
+                new Core.MasterData.SpecCharacteristicDto { Key = "WALL", Name = "Tape thickness", Nominal = 3, Lower = 2.8m, Upper = 3.2m, Unit = "mm", CriticalToQuality = true }
+            }
+        };
+        var json = new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web);
+        var codes = specs.Keys.ToList();
+        foreach (var type in await _db.ProductTypes.Where(p => codes.Contains(p.Code)).ToListAsync(cancellationToken))
+        {
+            type.SpecificationsJson = System.Text.Json.JsonSerializer.Serialize(specs[type.Code], json);
+            type.SpecRevision = 1;
+            type.SpecUpdatedAt = DateTime.UtcNow;
         }
         await _db.SaveChangesAsync(cancellationToken);
     }

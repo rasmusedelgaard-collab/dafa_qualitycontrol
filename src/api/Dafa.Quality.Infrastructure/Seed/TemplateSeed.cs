@@ -78,7 +78,7 @@ public sealed partial class DatabaseInitializer
                             }
                         },
                         PassFail("pack", T("Packed and labelled as specified", "Pakket og mærket som specificeret", "Zapakowane i oznaczone zgodnie ze specyfikacją", "Imballato ed etichettato come specificato"), "Minor"),
-                        new TemplateItem { Id = "photo", Type = ItemTypes.Photo, Text = T("Photo of the packed goods", "Foto af de pakkede varer", "Zdjęcie zapakowanego towaru", "Foto della merce imballata"), Severity = "Minor", Required = false },
+                        new TemplateItem { Id = "photo", Type = ItemTypes.Info, Text = T("Photo of the packed goods", "Foto af de pakkede varer", "Zdjęcie zapakowanego towaru", "Foto della merce imballata"), Severity = "Minor", Required = false, Points = 0 },
                         new TemplateItem { Id = "sign", Type = ItemTypes.Signature, Text = T("Inspector signature", "Inspektørens underskrift", "Podpis kontrolera", "Firma del controllore"), Severity = "Minor" }
                     }
                 }
@@ -100,6 +100,8 @@ public sealed partial class DatabaseInitializer
                 }
             }
         };
+
+        var outgoing = OutgoingShowcase();
 
         ChecklistTemplate Make(string name, Guid typeId, Guid? productTypeId, SamplingMethod method, TemplateContent content, int? fixedN = null) => new()
         {
@@ -127,7 +129,121 @@ public sealed partial class DatabaseInitializer
             Make("Incoming goods – raw materials", TypeIncoming, null, SamplingMethod.Aql, incoming),
             Make("Final inspection – extruded profiles", TypeFinal, profile, SamplingMethod.Aql, final),
             Make("Final inspection – general", TypeFinal, null, SamplingMethod.Aql, final),
-            Make("In-line check", TypeInLine, null, SamplingMethod.Fixed, inLine, 5));
+            Make("In-line check", TypeInLine, null, SamplingMethod.Fixed, inLine, 5),
+            Make("Outgoing delivery – visual and packing audit", TypeOutgoing, null, SamplingMethod.Fixed, outgoing, 5));
         await _db.SaveChangesAsync(cancellationToken);
+    }
+
+    /// <summary>
+    /// Release 4 (C2, P05, P10, P13): a checklist that shows the newer answer types, a conditional
+    /// follow-up, a skipped section, a measurement bound to the product type's specification and a
+    /// weighted score (same as the web app's demo seed).
+    /// </summary>
+    internal static TemplateContent OutgoingShowcase()
+    {
+        TemplateChoice Choice(string id, TextDto text, bool fail = false) => new() { Id = id, Text = text, IsFail = fail };
+        return new TemplateContent
+        {
+            Scoring = new TemplateScoring { Rule = ResultRules.Both, PassPercent = 80 },
+            Sections =
+            {
+                new TemplateSection
+                {
+                    Id = "delivery", Title = T("Delivery", "Levering", "Dostawa", "Consegna"), Weight = 1,
+                    Items =
+                    {
+                        new TemplateItem
+                        {
+                            Id = "complete", Type = ItemTypes.YesNo, Severity = "Major",
+                            Text = T("Is the delivery complete according to the packing list?", "Er leveringen komplet i henhold til pakkelisten?", "Czy dostawa jest kompletna zgodnie z listą pakowania?", "La consegna è completa secondo la packing list?"),
+                            Choices = { Choice("yes", T("Yes", "Ja", "Tak", "Sì")), Choice("no", T("No", "Nej", "Nie", "No"), true) },
+                            Rules = { new ItemRule { Id = "r-missing", When = RuleConditions.Choice, ChoiceIds = { "no" }, ShowItemIds = { "missing" }, RequirePhoto = true, NotifyRoles = { "QcManager" } } }
+                        },
+                        new TemplateItem
+                        {
+                            Id = "missing", Type = ItemTypes.Text, Severity = "Minor", Points = 0,
+                            Text = T("Which items or quantities are missing?", "Hvilke varer eller mængder mangler?", "Jakich pozycji lub ilości brakuje?", "Quali articoli o quantità mancano?")
+                        },
+                        new TemplateItem { Id = "pallets", Type = ItemTypes.Counter, Severity = "Minor", Min = 1, Max = 40, Unit = "pal.", Text = T("Number of pallets", "Antal paller", "Liczba palet", "Numero di pallet") },
+                        new TemplateItem { Id = "proddate", Type = ItemTypes.Date, Severity = "Minor", Points = 0, Text = T("Production date on the label", "Produktionsdato på etiketten", "Data produkcji na etykiecie", "Data di produzione sull'etichetta") },
+                        new TemplateItem
+                        {
+                            Id = "pickup", Type = ItemTypes.YesNo, Severity = "Minor", Points = 0,
+                            Text = T("Does the customer collect the goods themselves?", "Henter kunden selv varerne?", "Czy klient odbiera towar sam?", "Il cliente ritira la merce da sé?"),
+                            Choices = { Choice("yes", T("Yes", "Ja", "Tak", "Sì")), Choice("no", T("No", "Nej", "Nie", "No")) },
+                            Rules = { new ItemRule { Id = "r-pickup", When = RuleConditions.Choice, ChoiceIds = { "yes" }, SkipSectionIds = { "transport" } } }
+                        }
+                    }
+                },
+                new TemplateSection
+                {
+                    Id = "appearance", Title = T("Appearance", "Udseende", "Wygląd", "Aspetto"), Weight = 2,
+                    Items =
+                    {
+                        new TemplateItem
+                        {
+                            Id = "overall", Type = ItemTypes.Rating, Severity = "Major", ScaleMin = 1, ScaleMax = 5, PassThreshold = 3,
+                            Text = T("Overall appearance", "Samlet udseende", "Ogólny wygląd", "Aspetto generale"),
+                            Rules = { new ItemRule { Id = "r-overall", When = RuleConditions.Below, Value = 3, ShowItemIds = { "seen" }, RequireComment = true } }
+                        },
+                        new TemplateItem
+                        {
+                            Id = "seen", Type = ItemTypes.MultiChoice, Severity = "Minor", Points = 0,
+                            Text = T("What did you see?", "Hvad så du?", "Co zauważono?", "Cosa hai notato?"),
+                            Choices =
+                            {
+                                Choice("scratch", T("Scratches", "Ridser", "Rysy", "Graffi")),
+                                Choice("dent", T("Dents or deformation", "Buler eller deformation", "Wgniecenia lub odkształcenia", "Ammaccature o deformazioni")),
+                                Choice("dirt", T("Dirt or dust", "Snavs eller støv", "Brud lub kurz", "Sporco o polvere")),
+                                Choice("colour", T("Colour deviation", "Farveafvigelse", "Odchylenie koloru", "Differenza di colore"))
+                            }
+                        },
+                        new TemplateItem
+                        {
+                            Id = "clean", Type = ItemTypes.Slider, Severity = "Minor", ScaleMin = 0, ScaleMax = 10, Step = 1, PassThreshold = 6,
+                            Text = T("Cleanliness of the goods", "Varernes renhed", "Czystość towaru", "Pulizia della merce"),
+                            LowLabel = T("Dirty", "Snavset", "Brudny", "Sporco"), HighLabel = T("Clean", "Ren", "Czysty", "Pulito")
+                        },
+                        new TemplateItem
+                        {
+                            Id = "labels", Type = ItemTypes.Scale, Severity = "Minor", ScaleMin = 1, ScaleMax = 10, PassThreshold = 6,
+                            Text = T("Print quality of the labels", "Etiketternes printkvalitet", "Jakość nadruku etykiet", "Qualità di stampa delle etichette"),
+                            LowLabel = T("Unreadable", "Ulæselig", "Nieczytelna", "Illeggibile"), HighLabel = T("Perfect", "Perfekt", "Doskonała", "Perfetta")
+                        }
+                    }
+                },
+                new TemplateSection
+                {
+                    Id = "dims", Title = T("Dimensions", "Dimensioner", "Wymiary", "Dimensioni"), Weight = 2,
+                    Items =
+                    {
+                        new TemplateItem { Id = "width", Type = ItemTypes.Measurement, SpecKey = "WIDTH", Severity = "Major", PhotoOnFail = true, Nominal = 12, Min = 11.7m, Max = 12.3m, Unit = "mm", Text = T("Width", "Bredde", "Szerokość", "Larghezza") },
+                        new TemplateItem { Id = "wall", Type = ItemTypes.Measurement, SpecKey = "WALL", Severity = "Major", PhotoOnFail = true, Nominal = 2, Min = 1.8m, Max = 2.2m, Unit = "mm", Text = T("Wall thickness", "Godstykkelse", "Grubość ścianki", "Spessore della parete") }
+                    }
+                },
+                new TemplateSection
+                {
+                    Id = "transport", Title = T("Transport", "Transport", "Transport", "Trasporto"), Weight = 1,
+                    Items =
+                    {
+                        PassFail("truck", T("Truck clean, dry and without odour", "Lastbil ren, tør og uden lugt", "Ciężarówka czysta, sucha i bez zapachu", "Camion pulito, asciutto e senza odori"), "Major", false),
+                        new TemplateItem { Id = "loadtime", Type = ItemTypes.Time, Severity = "Minor", Required = false, Points = 0, Text = T("Loading started at", "Læsning startede kl.", "Załadunek rozpoczęto o", "Carico iniziato alle") }
+                    }
+                },
+                new TemplateSection
+                {
+                    Id = "docs", Title = T("Documentation", "Dokumentation", "Dokumentacja", "Documentazione"), Weight = 0,
+                    Items =
+                    {
+                        new TemplateItem
+                        {
+                            Id = "overview", Type = ItemTypes.Info, Severity = "Minor", Required = false, PhotoRequired = true, Points = 0,
+                            Text = T("Overview photo of the loaded goods", "Oversigtsfoto af de læssede varer", "Zdjęcie poglądowe załadowanego towaru", "Foto d'insieme della merce caricata"),
+                            Help = T("Take it from the back of the truck when loading is finished.", "Tag det fra lastbilens bagende, når læsningen er færdig.", "Zrób je od tyłu ciężarówki po zakończeniu załadunku.", "Scattala dal retro del camion a carico finito.")
+                        }
+                    }
+                }
+            }
+        };
     }
 }

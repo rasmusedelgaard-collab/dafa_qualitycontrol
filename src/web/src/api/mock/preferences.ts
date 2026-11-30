@@ -17,6 +17,7 @@ export const NOTIFICATION_TYPES: { type: NotificationType; kinds: string[]; conc
   { type: 'inspectionFailed', kinds: ['InspectionFailed'], concerns: getsFailed },
   { type: 'inspectionReturned', kinds: ['InspectionReturned'], concerns: inspects },
   { type: 'inspectionApproved', kinds: ['InspectionApproved'], concerns: inspects },
+  { type: 'checklistAlert', kinds: ['ChecklistAlert'], concerns: internal },
   { type: 'capaAssigned', kinds: ['CapaAssigned'], concerns: internal },
   { type: 'capaActionAssigned', kinds: ['CapaActionAssigned'], concerns: internal },
   { type: 'capaDue', kinds: ['CapaDueSoon', 'CapaActionDueSoon'], concerns: internal },

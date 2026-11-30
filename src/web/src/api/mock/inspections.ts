@@ -1,11 +1,13 @@
 // Inspection endpoints of the mock, with the same rules as InspectionService / InspectionRules.
 import type { Api } from '../api';
-import type { InspectionQuery, Answer, AnswerOutcome, Defect, Id, Inspection, InspectionResult, InspectionStatus, InspectionSummary, Photo, SamplingResult, SamplingSettings, SeverityCount, Signature, TemplateContent, TemplateItem } from '../types';
+import type { InspectionQuery, Answer, Defect, Id, Inspection, InspectionResult, InspectionSpec, InspectionStatus, InspectionSummary, Photo, SamplingResult, SamplingSettings, SeverityCount, Signature, TemplateContent } from '../types';
+import { checklistState, counts as countsOf, evaluate, factsOf, isNumeric, missing as missingOf, normalizeContent, range, resultByDefects, resultByRule, score as scoreOf, stepOf, usesScore } from '../../lib/checklist';
 import { canSeeSite, MAX_PAGE_SIZE, newId, nowIso, type MockDb, type MockUser } from './db';
 import { fail, invalid, type MockContext } from './mockApi';
 import { computeSampling } from './templates';
 import { placeholderPdf } from './reportPdf';
-import { notifyApproved, notifyFailed, notifyReturned, notifySubmitted } from './notifications';
+import { notifyApproved, notifyFailed, notifyReturned, notifyRule, notifySubmitted } from './notifications';
+import { applySpecifications } from './specifications';
 
 /** What the mock stores: the inspection without derived fields. */
 export interface MockInspection {
@@ -50,62 +52,31 @@ export interface MockInspection {
   defects: Defect[];
   photos: (Photo & { dataUrl?: string; annotatedDataUrl?: string })[];
   signatures: (Signature & { dataUrl?: string })[];
+  /** Release 4 (P05): the specification revision the limits came from. */
+  specification?: InspectionSpec | null;
+  /** Rule notifications already sent (once per inspection, item and rule). */
+  ruleAlerts?: string[];
 }
 
 const allItems = (c: TemplateContent) => c.sections.flatMap((s) => s.items);
 
-export function evaluate(item: TemplateItem, given: AnswerOutcome, number: number | null, text: string | null, choices: string[], hasPhoto: boolean, hasSignature: boolean): AnswerOutcome {
-  if (given === 'NotApplicable') return 'NotApplicable';
-  switch (item.type) {
-    case 'PassFail':
-      return given;
-    case 'Measurement':
-    case 'Number':
-      if (number === null || number === undefined) return 'None';
-      return (item.min === null || number >= item.min) && (item.max === null || number <= item.max) ? 'Pass' : 'Fail';
-    case 'Text':
-      return text?.trim() ? 'Pass' : 'None';
-    case 'SingleChoice':
-    case 'MultiChoice':
-      if (choices.length === 0) return 'None';
-      return item.choices.some((c) => c.isFail && choices.includes(c.id)) ? 'Fail' : 'Pass';
-    case 'Photo':
-      return hasPhoto ? 'Pass' : 'None';
-    case 'Signature':
-      return hasSignature ? 'Pass' : 'None';
-    default:
-      return given;
-  }
+export { evaluate };
+
+/** Conditional logic, counts, score and result of the stored inspection (InspectionRules.Assess). */
+export function assess(i: MockInspection) {
+  const facts = factsOf(i.answers);
+  const state = checklistState(i.content, facts);
+  const c = countsOf(i.content, state, facts, i.defects, i.sampling);
+  const s = usesScore(i.content.scoring?.rule) ? scoreOf(i.content, state, facts) : null;
+  return { facts, state, counts: c, score: s, result: resultByRule(i.content.scoring?.rule, resultByDefects(c, i.sampling), s) };
 }
 
-export function counts(i: MockInspection): SeverityCount[] {
-  const items = new Map(allItems(i.content).map((x) => [x.id, x]));
-  return (['Critical', 'Major', 'Minor'] as const).map((severity) => {
-    const logged = i.defects.filter((d) => d.severity === severity).reduce((n, d) => n + d.quantity, 0);
-    const failedWithoutDefect = i.answers.filter((a) => a.outcome === 'Fail' && items.get(a.itemId)?.severity === severity && !i.defects.some((d) => d.itemId === a.itemId)).length;
-    const plan = i.sampling.plans.find((p) => p.severity === severity);
-    return { severity, found: logged + failedWithoutDefect, accept: plan?.accept ?? null, reject: plan?.reject ?? null };
-  });
-}
-
-export function result(i: MockInspection): InspectionResult {
-  const c = counts(i);
-  const critical = c[0]!;
-  if (critical.found > 0 && (critical.reject === null || critical.found >= critical.reject)) return 'Fail';
-  if (i.sampling.method === 'Aql' && i.sampling.plans.length > 0) {
-    if (c.some((x) => x.reject !== null && x.found >= x.reject)) return 'Fail';
-  } else if (c[1]!.found > 0) return 'Fail';
-  return c.some((x) => x.found > 0) ? 'ConditionalPass' : 'Pass';
-}
+export const counts = (i: MockInspection): SeverityCount[] => assess(i).counts;
+export const result = (i: MockInspection): InspectionResult => assess(i).result;
 
 export function missing(i: MockInspection): string[] {
-  const out: string[] = [];
-  const outcome = (id: string) => i.answers.find((a) => a.itemId === id)?.outcome ?? 'None';
-  const unanswered = allItems(i.content).filter((x) => x.required && outcome(x.id) === 'None');
-  if (unanswered.length) out.push(unanswered.length === 1 ? `Answer "${unanswered[0]!.text.en}".` : `Answer ${unanswered.length} required items.`);
-  const noPhoto = allItems(i.content).filter((x) => x.photoOnFail && outcome(x.id) === 'Fail' && !i.photos.some((p) => p.itemId === x.id));
-  if (noPhoto.length) out.push(noPhoto.length === 1 ? `Add a photo to "${noPhoto[0]!.text.en}".` : `Add photos to ${noPhoto.length} failed items.`);
-  return out;
+  const a = assess(i);
+  return missingOf(i.content, a.state, a.facts, new Set(i.photos.map((p) => p.itemId).filter((x): x is string => !!x)));
 }
 
 const label = (r: InspectionResult) => (r === 'ConditionalPass' ? 'Conditional pass' : r);
@@ -121,9 +92,12 @@ export function toDto(db: MockDb, i: MockInspection, u: MockUser): Inspection {
   const site = db.sites.find((s) => s.id === i.siteId)!;
   const name = (id: Id | null) => db.users.find((x) => x.id === id)?.name ?? '';
   const editable = isEditable(i, u);
-  const { samplingSettings: _s, returnCount: _r, approvedById, sharedWithSupplierById, answers, photos, signatures, ...rest } = i;
+  const { samplingSettings: _s, returnCount: _r, ruleAlerts: _ra, approvedById, sharedWithSupplierById, answers, photos, signatures, ...rest } = i;
   void _s;
   void _r;
+  void _ra;
+  const a = assess(i);
+  const visible = (id: string) => !a.state.hiddenItems.has(id);
   return {
     ...rest,
     siteCode: site.code,
@@ -137,8 +111,14 @@ export function toDto(db: MockDb, i: MockInspection, u: MockUser): Inspection {
     answers: answers.map(({ answeredById: _a, ...a }) => (void _a, a)),
     photos: photos.map(({ dataUrl: _d, annotatedDataUrl: _a, ...p }) => (void _d, void _a, p)),
     signatures: signatures.map(({ dataUrl: _d, ...s }) => (void _d, s)),
-    counts: counts(i),
+    counts: a.counts,
     missing: missing(i),
+    score: a.score,
+    specification: i.specification ?? null,
+    hiddenItemIds: [...a.state.hiddenItems],
+    hiddenSectionIds: [...a.state.hiddenSections],
+    photoRequiredItemIds: [...a.state.photoRequired].filter(visible),
+    commentRequiredItemIds: [...a.state.commentRequired].filter(visible),
     can: { canEdit: editable, canSubmit: editable, canApprove: isApprover(i, u), canDelete: editable && !i.submittedAt, canShare: canShare(i, u) },
   };
 }
@@ -223,6 +203,7 @@ export function inspectionsApi(ctx: MockContext): InspectionsApi {
         status: i.status,
         result: i.result,
         defectCount: i.defects.length,
+        score: assess(i).score?.percent ?? null,
         createdAt: i.createdAt,
         submittedAt: i.submittedAt,
         approvedAt: i.approvedAt,
@@ -237,7 +218,7 @@ export function inspectionsApi(ctx: MockContext): InspectionsApi {
         const safe = /^[=+\-@\t\r]/.test(x) ? `'${x}` : x;
         return /[;"\n\r]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
       };
-      const head = ['Number', 'Site', 'Inspection type', 'Status', 'Result', 'Order', 'Item no', 'Item name', 'Supplier', 'Checklist', 'Lot size', 'Sample size', 'Defects', 'Inspector', 'Created (UTC)'];
+      const head = ['Number', 'Site', 'Inspection type', 'Status', 'Result', 'Order', 'Item no', 'Item name', 'Supplier', 'Checklist', 'Lot size', 'Sample size', 'Defects', 'Score (%)', 'Inspector', 'Created (UTC)'];
       const lines = filtered(query, u).map((i) =>
         [
           i.number,
@@ -253,6 +234,10 @@ export function inspectionsApi(ctx: MockContext): InspectionsApi {
           i.lotSize,
           i.sampleSize,
           i.defects.length,
+          (() => {
+            const sc = assess(i).score;
+            return sc ? sc.percent.toFixed(1) : '';
+          })(),
           db.users.find((x) => x.id === i.inspectorId)?.name,
           i.createdAt.slice(0, 16).replace('T', ' '),
         ]
@@ -318,13 +303,16 @@ export function inspectionsApi(ctx: MockContext): InspectionsApi {
           itemNo: input.itemNo?.trim() ?? '',
           itemName: input.itemName?.trim() ?? '',
           customerName: input.customerName?.trim() || null,
-          productTypeId: null,
+          // Like the server: the item master gives the product type of a typed-in item number.
+          productTypeId: db.productTypes.find((p) => p.code === db.items.find((x) => x.number === input.itemNo?.trim())?.productTypeCode)?.id ?? null,
           supplierId: input.supplierId ?? null,
         };
       }
       const lot = input.lotSize ?? defaultLot;
       if (template.sampling.method !== 'None' && !(lot >= 1)) invalid('lotSize', 'Give the lot size: the checklist samples from it.');
       const sampling = computeSampling(template.sampling, Math.ceil(lot));
+      const content = normalizeContent(structuredClone(template.content));
+      const specification = applySpecifications(db, content, base.productTypeId);
       const year = new Date().getUTCFullYear();
       const seq = db.inspections.filter((i) => i.number.startsWith(`QC-${year}-`)).length + 1;
       const i: MockInspection = {
@@ -335,7 +323,8 @@ export function inspectionsApi(ctx: MockContext): InspectionsApi {
         templateId: template.id,
         templateName: template.name,
         templateVersion: template.version,
-        content: structuredClone(template.content),
+        content,
+        specification,
         samplingSettings: structuredClone(template.sampling),
         sampling,
         lotSize: lot,
@@ -386,20 +375,32 @@ export function inspectionsApi(ctx: MockContext): InspectionsApi {
       forbid(isEditable(i, u), 'This inspection cannot be changed now.');
       const item = allItems(i.content).find((x) => x.id === itemId) ?? fail(404, 'Not found', 'The checklist item was not found.');
       const given = input.outcome ?? 'None';
-      if (given === 'NotApplicable' && item.required && item.type !== 'PassFail') invalid('outcome', 'This item must be answered.');
+      if (given === 'NotApplicable' && item.required && item.type !== 'PassFail' && item.type !== 'YesNo') invalid('outcome', 'This item must be answered.');
       const choices = [...new Set(input.choices ?? [])];
       if (choices.some((c) => !item.choices.some((x) => x.id === c))) invalid('choices', 'Unknown choice.');
-      if (item.type === 'SingleChoice' && choices.length > 1) invalid('choices', 'Choose one option.');
-      const number = input.numberValue ?? null;
-      const outcome = evaluate(item, given, number, input.textValue ?? null, choices, i.photos.some((p) => p.itemId === itemId), i.signatures.some((s) => s.itemId === itemId));
-      const empty = outcome === 'None' && number === null && !input.textValue?.trim() && choices.length === 0 && !input.comment?.trim();
+      if ((item.type === 'SingleChoice' || item.type === 'YesNo') && choices.length > 1) invalid('choices', 'Choose one option.');
+      const number = isNumeric(item.type) ? input.numberValue ?? null : null;
+      if (number !== null) {
+        if (item.type === 'Counter' && !(number >= 0 && Number.isInteger(number))) invalid('numberValue', 'Count whole units (0 or more).');
+        if (item.type === 'Rating' || item.type === 'Scale' || item.type === 'Slider') {
+          const [min, max] = range(item);
+          const step = stepOf(item);
+          const n = (number - min) / step;
+          if (number < min || number > max || Math.abs(n - Math.round(n)) > 1e-9) invalid('numberValue', 'Choose a value on the scale.');
+        }
+      }
+      const textValue = input.textValue?.trim() || null;
+      if (item.type === 'Date' && textValue && !/^\d{4}-\d{2}-\d{2}$/.test(textValue)) invalid('textValue', 'Give a date (yyyy-mm-dd).');
+      if (item.type === 'Time' && textValue && !/^([01]\d|2[0-3]):[0-5]\d$/.test(textValue)) invalid('textValue', 'Give a time (hh:mm).');
+      const outcome = evaluate(item, given, number, textValue, choices, i.photos.some((p) => p.itemId === itemId), i.signatures.some((s) => s.itemId === itemId));
+      const empty = outcome === 'None' && number === null && !textValue && choices.length === 0 && !input.comment?.trim();
       i.answers = i.answers.filter((a) => a.itemId !== itemId);
       if (!empty) {
         i.answers.push({
           itemId,
           outcome,
-          numberValue: item.type === 'Measurement' || item.type === 'Number' ? number : null,
-          textValue: input.textValue?.trim() || null,
+          numberValue: number,
+          textValue: item.type === 'Text' || item.type === 'Date' || item.type === 'Time' ? textValue : null,
           choices,
           comment: input.comment?.trim() || null,
           answeredAt: nowIso(),
@@ -407,6 +408,17 @@ export function inspectionsApi(ctx: MockContext): InspectionsApi {
           answeredById: u.id,
         });
       }
+      recompute(i);
+      // Release 4 (P10): rules that notify someone do so once per inspection, item and rule.
+      let sent = 0;
+      for (const { item: ruled, rule } of assess(i).state.activeRules) {
+        if (!rule.notifyUserIds.length && !rule.notifyRoles.length) continue;
+        const key = `${ruled.id}:${rule.id}`;
+        if (i.ruleAlerts?.includes(key)) continue;
+        (i.ruleAlerts ??= []).push(key);
+        sent += notifyRule(db, i, ruled, rule, i.answers.find((x) => x.itemId === ruled.id) ?? null, u);
+      }
+      if (sent > 0) ctx.audit('Inspection', i.id, 'Checklist alert', `Inspection ${i.number}: a checklist rule notified ${sent === 1 ? '1 person' : `${sent} people`}.`);
       recompute(i);
       return toDto(db, i, u);
     },

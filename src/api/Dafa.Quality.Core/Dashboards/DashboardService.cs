@@ -33,7 +33,7 @@ public sealed partial class DashboardService
 
     private DateOnly Today => DateOnly.FromDateTime(_clock.UtcNow);
 
-    private sealed record Row(Guid Id, Guid SiteId, Guid InspectorId, Guid? SupplierId, KpiInput Kpi);
+    private sealed record Row(Guid Id, Guid SiteId, Guid InspectorId, Guid? SupplierId, KpiInput Kpi, decimal? Score = null);
 
     private sealed record OpenRow(Guid SiteId, Guid InspectorId, InspectionStatus Status);
 
@@ -99,6 +99,13 @@ public sealed partial class DashboardService
             PreviousTo = period.PreviousTo,
             Current = Kpis(current),
             Previous = Kpis(data.Previous),
+            Score = new ScoreKpiDto
+            {
+                Scored = current.Count(r => r.Score.HasValue),
+                Average = AverageScore(current),
+                PreviousScored = data.Previous.Count(r => r.Score.HasValue),
+                PreviousAverage = AverageScore(data.Previous)
+            },
             Open = Workload(open),
             Trend = Months(period).Select(m => new TrendPointDto
             {
@@ -163,7 +170,7 @@ public sealed partial class DashboardService
         var completedQuery = Scope(query, profile, bySupplier: false).Where(i => (i.Status == InspectionStatus.Approved || i.Status == InspectionStatus.Closed)
             && i.ApprovedAt != null && i.ApprovedAt >= previousStart && i.ApprovedAt < end);
         var raw = await completedQuery
-            .Select(i => new { i.Id, i.SiteId, i.InspectorId, i.SupplierId, i.ProductTypeId, i.Result, i.ReturnCount, i.CreatedAt, i.SubmittedAt, i.ApprovedAt, i.ApprovedById, i.LotSize, i.SampleSize })
+            .Select(i => new { i.Id, i.SiteId, i.InspectorId, i.SupplierId, i.ProductTypeId, i.Result, i.ReturnCount, i.CreatedAt, i.SubmittedAt, i.ApprovedAt, i.ApprovedById, i.LotSize, i.SampleSize, i.Score })
             .ToListAsync(ct);
         var rawDefects = await _db.Defects.AsNoTracking()
             .Where(d => completedQuery.Any(i => i.Id == d.InspectionId))
@@ -183,7 +190,7 @@ public sealed partial class DashboardService
                 i.ApprovedAt!.Value,
                 i.ApprovedById != null,
                 i.SampleSize > 0 ? i.SampleSize : i.LotSize,
-                defectQty.GetValueOrDefault(i.Id))))
+                defectQty.GetValueOrDefault(i.Id)), i.Score))
             .ToList();
         var defects = new List<DefectRow>();
         foreach (var d in rawDefects)
@@ -318,6 +325,13 @@ public sealed partial class DashboardService
             .Where(s => profile.CanSeeSite(s.Id) && (query.SiteId is not Guid id || s.Id == id) && (s.IsActive || query.SiteId == s.Id))
             .OrderBy(s => s.SortOrder).ThenBy(s => s.Code, StringComparer.Ordinal)
             .ToList();
+    }
+
+    /// <summary>Release 4 (P13): mean score of the completed inspections that have one (in memory: SQLite cannot average decimals).</summary>
+    private static double? AverageScore(IEnumerable<Row> rows)
+    {
+        var scores = rows.Where(r => r.Score.HasValue).Select(r => (double)r.Score!.Value).ToList();
+        return scores.Count == 0 ? null : Math.Round(scores.Average(), 1, MidpointRounding.AwayFromZero);
     }
 
     private static KpiSetDto Kpis(IEnumerable<Row> rows) => DashboardMath.Compute(rows.Select(r => r.Kpi).ToList());

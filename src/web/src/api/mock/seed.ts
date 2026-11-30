@@ -5,6 +5,7 @@ import { demoOrders, ITEMS, PURCHASES } from './orders';
 import { seedTemplates } from './templates';
 import { seedCapas } from './capas';
 import { seedDefectCatalogue, seedInspectionTypes, seedProductTypes, seedSuppliers } from './seedReference';
+import { seedSpecs } from './specifications';
 
 export const SITE_IDS = {
   DK: '5a000000-0000-4000-8000-000000000001',
@@ -111,6 +112,7 @@ export function seedDb(): MockDb {
       powerBi: { tenantId: '', clientId: '', workspaceId: '', datasetId: '', itemsQuery: '', productTypesQuery: '', suppliersQuery: '' },
       status: {},
     },
+    specs: {},
   };
   // The item master of the demo orders, as if typed in by hand (like QualitySeed.SeedDemoItemsAsync).
   db.items = [
@@ -120,6 +122,7 @@ export function seedDb(): MockDb {
   db.orders = demoOrders(db.sites);
   const mette = db.users[0]!;
   db.suppliers = seedSuppliers(mette.id, mette.name);
+  db.specs = seedSpecs(db.users[7]!.id);
   db.templates = seedTemplates(db.users[7]!.name);
   db.users.push(...supplierUsers(db));
   db.capas = seedCapas(db);

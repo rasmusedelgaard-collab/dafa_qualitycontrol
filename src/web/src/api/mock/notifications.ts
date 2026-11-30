@@ -1,7 +1,8 @@
 // Demo-mode copy of the server's inspection notifications (Core/Notifications/InspectionNotifier.cs):
 // same recipients, kinds and wording in the recipient's language. E-mails go to the outbox as text.
-import { translate } from '../../i18n';
-import type { Id, LanguageCode } from '../types';
+import { pickText, translate } from '../../i18n';
+import type { Answer, Id, ItemRule, LanguageCode, TemplateItem } from '../types';
+import { answerText } from '../../lib/answerText';
 import { newId, nowIso, type MockDb, type MockUser } from './db';
 import type { MockInspection } from './inspections';
 import { channels } from './preferences';
@@ -26,6 +27,8 @@ const TEXTS: Record<LanguageCode, Record<string, string>> = {
     'approved.intro': '{0} approved the inspection with the result {1}.',
     'failed.title': '{0} failed',
     'failed.intro': 'The final result of this inspection is {0}.',
+    'rule.title': '{0}: checklist alert',
+    'rule.intro': '{0} answered "{1}": {2}. The checklist notifies you of this answer.',
     open: 'Open the inspection',
     approvals: 'All inspections waiting for approval',
   },
@@ -38,6 +41,8 @@ const TEXTS: Record<LanguageCode, Record<string, string>> = {
     'approved.intro': '{0} har godkendt inspektionen med resultatet {1}.',
     'failed.title': '{0} er afvist',
     'failed.intro': 'Det endelige resultat af inspektionen er {0}.',
+    'rule.title': '{0}: besked fra tjeklisten',
+    'rule.intro': '{0} besvarede "{1}" med {2}. Tjeklisten beder om at give dig besked.',
     open: 'Åbn inspektionen',
     approvals: 'Alle inspektioner, der afventer godkendelse',
   },
@@ -50,6 +55,8 @@ const TEXTS: Record<LanguageCode, Record<string, string>> = {
     'approved.intro': 'Kontrola została zatwierdzona przez: {0}. Wynik: {1}.',
     'failed.title': '{0} – wynik negatywny',
     'failed.intro': 'Ostateczny wynik tej kontroli: {0}.',
+    'rule.title': '{0}: alert z listy kontrolnej',
+    'rule.intro': '{0} odpowiedział(a) na "{1}": {2}. Lista kontrolna prosi o powiadomienie Ciebie.',
     open: 'Otwórz kontrolę',
     approvals: 'Wszystkie kontrole czekające na zatwierdzenie',
   },
@@ -62,6 +69,8 @@ const TEXTS: Record<LanguageCode, Record<string, string>> = {
     'approved.intro': "{0} ha approvato l'ispezione con esito {1}.",
     'failed.title': '{0}: esito non conforme',
     'failed.intro': "L'esito finale di questa ispezione è {0}.",
+    'rule.title': '{0}: avviso della checklist',
+    'rule.intro': '{0} ha risposto "{1}" con {2}. La checklist chiede di avvisarti.',
     open: "Apri l'ispezione",
     approvals: 'Tutte le ispezioni in attesa di approvazione',
   },
@@ -133,4 +142,32 @@ export function notifyFailed(db: MockDb, i: MockInspection, actor: MockUser) {
 export function notifyApproved(db: MockDb, i: MockInspection, actor: MockUser) {
   send(db, 'approved', i, actor, [i.inspectorId], i.overrideComment);
   if (i.result === 'Fail') notifyFailed(db, i, actor);
+}
+
+/**
+ * Release 4 (P10): a checklist rule notifies the chosen users and the site's users with the chosen
+ * roles (internal only, not the one who answered), each in their own language. Returns how many
+ * were notified.
+ */
+export function notifyRule(db: MockDb, i: MockInspection, item: TemplateItem, rule: ItemRule, answer: Answer | null, actor: MockUser): number {
+  const byRole = db.users.filter((u) => u.active && !u.isExternal && u.siteIds.includes(i.siteId) && rule.notifyRoles.some((r) => u.roles.includes(r as never))).map((u) => u.id);
+  const link = `/inspections/${i.id}`;
+  let sent = 0;
+  for (const id of new Set([...rule.notifyUserIds, ...byRole])) {
+    const user = db.users.find((x) => x.id === id && x.active && !x.isExternal);
+    if (!user || user.id === actor.id) continue;
+    sent++;
+    const wants = channels(user, 'ChecklistAlert');
+    if (!wants.inApp && !wants.email) continue;
+    const lang = user.language;
+    const title = text(lang, 'rule.title', i.number);
+    const intro = text(lang, 'rule.intro', actor.name, pickText(item.text, lang), answerText(item, answer, lang));
+    const line = [i.orderNo, i.itemName].filter(Boolean).join(' · ');
+    if (wants.inApp) db.notifications.push({ id: newId(), userId: user.id, createdAt: nowIso(), kind: 'ChecklistAlert', title, text: [intro, line].filter(Boolean).join(' '), link, read: false });
+    if (wants.email && user.email) {
+      const body = [title, '', intro, '', `${translate(lang, 'inspect.order')}: ${i.orderNo || '–'}`, `${translate(lang, 'inspect.item')}: ${[i.itemNo, i.itemName].filter(Boolean).join(' ') || '–'}`, '', `${text(lang, 'open')}: ${link}`];
+      db.outbox.unshift({ id: newId(), createdAt: nowIso(), to: user.email, subject: `DAFA Quality: ${title}`, body: body.join('\n'), htmlBody: null, sentAt: null, lastError: null });
+    }
+  }
+  return sent;
 }

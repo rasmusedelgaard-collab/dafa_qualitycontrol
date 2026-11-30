@@ -453,7 +453,7 @@ public sealed class SupplierBoundaryMiddleware
 {
     private static readonly string[] Allowed =
     {
-        "/api/me", "/api/notifications", "/api/supplier", "/api/lookups", "/api/search", "/api/auth", "/api/dev"
+        "/api/me", "/api/notifications", "/api/supplier", "/api/lookups", "/api/search", "/api/auth", "/api/dev", "/api/branding"
     };
 
     private readonly RequestDelegate _next;

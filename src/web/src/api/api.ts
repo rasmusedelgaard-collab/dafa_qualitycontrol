@@ -84,6 +84,21 @@ import type {
   Site,
   SearchResult,
   ThemePreference,
+  Branding,
+  ConnectionTest,
+  GeneralSettings,
+  Item,
+  ItemInput,
+  ItemQuery,
+  LogoVariant,
+  MasterDataEntity,
+  MasterDataSync,
+  MasterDataSyncInput,
+  NotificationAdminSettings,
+  NotificationPreference,
+  PowerBiSettingsInput,
+  Usage,
+  UsageKind,
 } from './types';
 
 function firstFieldMessage(problem: ProblemDetails): string | undefined {
@@ -139,6 +154,31 @@ export interface Api {
   saveDefectType(id: Id | null, input: DefectTypeInput): Promise<DefectType>;
   updateSite(id: Id, input: SiteInput): Promise<Site>;
   saveFxRates(rates: FxRate[]): Promise<FxRate[]>;
+  /** Admin: whether a product type, defect category or defect type was never used (and may be deleted). */
+  getUsage(kind: UsageKind, id: Id): Promise<Usage>;
+  /** Admin: only when never used (409 otherwise). A category goes with its unused types. */
+  deleteReference(kind: UsageKind, id: Id): Promise<void>;
+
+  // Branding (anonymous) and general settings (admins)
+  getBranding(): Promise<Branding>;
+  /** Address of the logo for an <img>; the dark one falls back to the light one. */
+  logoUrl(theme: LogoVariant, version: string | null): string;
+  getGeneralSettings(): Promise<GeneralSettings>;
+  saveGeneralSettings(input: { maxUploadMb: number }): Promise<GeneralSettings>;
+  saveNotificationSettings(input: NotificationAdminSettings): Promise<GeneralSettings>;
+  /** PNG, JPEG or SVG; `raster` is a PNG copy of an SVG for the PDF report. */
+  uploadLogo(variant: LogoVariant, file: File, raster: Blob | null): Promise<GeneralSettings>;
+  deleteLogo(variant: LogoVariant): Promise<GeneralSettings>;
+
+  // Items and master data sync (admins)
+  getItems(query?: ItemQuery): Promise<Paged<Item>>;
+  saveItem(id: Id | null, input: ItemInput): Promise<Item>;
+  getMasterData(): Promise<MasterDataSync>;
+  saveMasterDataSync(input: MasterDataSyncInput): Promise<MasterDataSync>;
+  savePowerBi(input: PowerBiSettingsInput): Promise<MasterDataSync>;
+  testMasterDataSource(source: 'sql' | 'power-bi'): Promise<ConnectionTest>;
+  /** One entity, or every entity that has a source. */
+  syncMasterData(entity?: MasterDataEntity): Promise<MasterDataSync>;
 
   // Orders
   searchOrders(query?: OrderQuery): Promise<Paged<Order>>;
@@ -161,6 +201,8 @@ export interface Api {
   copyTemplate(id: Id): Promise<Template>;
   retireTemplate(id: Id): Promise<Template>;
   deleteTemplate(id: Id): Promise<void>;
+  /** A checklist no inspection ever used: every version (409 otherwise). */
+  deleteTemplateFamily(id: Id): Promise<void>;
 
   // Inspections
   getInspections(query?: InspectionQuery): Promise<Paged<InspectionSummary>>;
@@ -264,6 +306,9 @@ export interface Api {
   getNotifications(): Promise<NotificationList>;
   markNotificationRead(id: Id): Promise<void>;
   markAllNotificationsRead(): Promise<void>;
+  /** In-app and e-mail per notification type that concerns the user. */
+  getNotificationPreferences(): Promise<NotificationPreference[]>;
+  saveNotificationPreferences(preferences: NotificationPreference[]): Promise<NotificationPreference[]>;
 
   // System administration
   getAudit(query?: AuditQuery): Promise<Paged<AuditEvent>>;

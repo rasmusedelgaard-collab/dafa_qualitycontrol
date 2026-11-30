@@ -21,6 +21,7 @@ public sealed partial class AppDbContext
         ["Site"] = typeof(Site),
         ["Supplier"] = typeof(Supplier),
         ["ProductType"] = typeof(ProductType),
+        ["Item"] = typeof(Item),
         ["InspectionType"] = typeof(InspectionType),
         ["DefectCategory"] = typeof(DefectCategory),
         ["DefectType"] = typeof(DefectType)
@@ -30,7 +31,7 @@ public sealed partial class AppDbContext
     private static readonly HashSet<string> UnauditedProperties = new(StringComparer.Ordinal)
     {
         "Id", "Version", "UpdatedAt", "ContentJson", "TemplateSnapshotJson", "SamplingPlanJson",
-        "ExternalId", "LastSignInAt", "Initials", "TokenHash"
+        "ExternalId", "LastSignInAt", "Initials", "TokenHash", "NotificationPrefs", "SyncedAt"
     };
 
     private int _auditMaintenance;

@@ -77,7 +77,7 @@ public class GeneralController : ApiControllerBase
 }
 
 /// <summary>
-/// Settings › System and Settings › Audit log (admins; the services check). The audit log is read
+/// Settings › Background jobs, E-mail outbox and Audit log (admins; the services check). The audit log is read
 /// here only: there is deliberately no endpoint that changes or deletes audit events.
 /// </summary>
 [Route("api/admin/system")]

@@ -17,6 +17,7 @@ import { CAPA_ACTION_KINDS, SEVERITIES } from '../types';
 import { canSeeSite, MAX_PAGE_SIZE, newId, nowIso, type MockDb, type MockUser } from './db';
 import { fail, invalid, type MockContext } from './mockApi';
 import { notifyCapaEscalated } from './supplierNotify';
+import { channels } from './preferences';
 
 export interface MockCapaAction {
   id: Id;
@@ -204,14 +205,17 @@ function notify(db: MockDb, event: CapaEvent, c: MockCapa, recipients: Id[], act
     if (!user || user.id === actor?.id) continue;
     const key = opts.dedup ? `${opts.dedup}:${user.id}` : undefined;
     if (key && db.notifications.some((n) => n.dedupKey === key)) continue;
+    const wants = channels(user, KIND[event]);
+    if (!wants.inApp && !wants.email) continue;
     const lang = user.language;
     const date = opts.date ? formatDate(lang, opts.date) : '';
     const t = (k: string) => TEXTS[lang][k] ?? TEXTS.en[k] ?? k;
     const title = fill(t(`${event}.title`), [c.number, date]);
     const intro = fill(t(`${event}.intro`), [actor?.name ?? '', date]);
     const body = [intro, c.title, opts.note ? `“${opts.note}”` : ''].filter(Boolean).join(' ');
-    db.notifications.push({ id: newId(), userId: user.id, createdAt: nowIso(), kind: KIND[event], title, text: body, link, read: false, dedupKey: key });
-    if (user.email) {
+    // In-app off: a hidden, read row still keeps the dedup key, so the reminder is not sent again.
+    if (wants.inApp || key) db.notifications.push({ id: newId(), userId: user.id, createdAt: nowIso(), kind: KIND[event], title, text: body, link, read: !wants.inApp, dedupKey: key, hidden: !wants.inApp });
+    if (wants.email && user.email) {
       db.outbox.unshift({ id: newId(), createdAt: nowIso(), to: user.email, subject: `DAFA Quality: ${title}`, body: [title, '', intro, '', c.title, ...(opts.note ? ['', opts.note] : []), '', `${t('open')}: ${link}`].join('\n'), htmlBody: null, sentAt: null, lastError: null });
     }
     count += 1;
@@ -221,6 +225,13 @@ function notify(db: MockDb, event: CapaEvent, c: MockCapa, recipients: Id[], act
 
 const siteManagers = (db: MockDb, siteId: Id): Id[] =>
   db.users.filter((x) => x.active && !x.isExternal && x.roles.includes('QcManager') && x.siteIds.includes(siteId)).map((x) => x.id);
+
+/** The owner, the site's QC managers (when Settings › General says so) and the extra recipients. */
+function overdueRecipients(db: MockDb, c: MockCapa): Id[] {
+  const s = db.notificationAdmin;
+  const extra = s.overdueExtraUserIds.filter((id) => db.users.some((u) => u.id === id && u.active && !u.isExternal));
+  return [c.ownerId, ...(s.overdueToSiteManagers ? siteManagers(db, c.siteId) : []), ...extra];
+}
 
 /** The hourly reminder job (CapaReminderJob): due within 3 days, overdue (with escalation to the site's QC managers). */
 export function runCapaReminders(db: MockDb, today: string = todayIso()): string {
@@ -232,7 +243,7 @@ export function runCapaReminders(db: MockDb, today: string = todayIso()): string
   for (const c of db.capas) {
     if (c.status === 'Closed' || c.dueDate > soon) continue;
     if (c.dueDate < today) {
-      if (notify(db, 'overdue', c, [c.ownerId, ...siteManagers(db, c.siteId)], null, { date: c.dueDate, dedup: `capa-overdue:${c.id}:${c.dueDate}` }) > 0) overdue += 1;
+      if (notify(db, 'overdue', c, overdueRecipients(db, c), null, { date: c.dueDate, dedup: `capa-overdue:${c.id}:${c.dueDate}` }) > 0) overdue += 1;
     } else if (c.status !== 'Verification' && notify(db, 'due', c, [c.ownerId], null, { date: c.dueDate, dedup: `capa-due:${c.id}:${c.dueDate}` }) > 0) {
       dueSoon += 1;
     }

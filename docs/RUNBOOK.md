@@ -310,7 +310,7 @@ Without step 6 the app runs for DAFA staff only; supplier users cannot be invite
 ### Step 7. E-mail
 
 The app writes every e-mail to its outbox table and the "Send e-mails" job sends them every five
-minutes (up to 5 attempts each; failures are visible in Settings › System › E-mail outbox).
+minutes (up to 5 attempts each; failures are visible in Settings › E-mail outbox).
 
 **Recommended: Microsoft Graph with the managed identity** (`emailProvider = 'Graph'`, no secret).
 
@@ -363,6 +363,68 @@ See [`ORDER_SOURCE.md`](ORDER_SOURCE.md) for the views and columns. Per site:
   Service **Hybrid Connection**. Neither is in the template, because the network design is not known.
   Sites without a configured source are skipped; inspections can be started with a manual order entry
   meanwhile.
+
+### Step 8a. Items, product types and suppliers from the ERP or Power BI (optional)
+
+Release 4. Items, product types and suppliers can be kept by hand in the app, or synced from the ERP
+(SQL) or from a Power BI dataset. The admin chooses the source per list under **Settings › Data
+sync** (with the schedule) and enters the Power BI ids under **Settings › Power BI**. Secrets and
+connection strings are server settings only; the app never stores or shows them. A sync adds and
+updates rows by key and never deletes: rows the source no longer returns are set inactive. Each run
+is in the audit log with its counts; the last status and error are on Settings › Data sync.
+
+**Columns.** Names are matched without regard to case; the first name found is used. Power BI
+results named `Table[Column]` count as `Column`. Missing optional columns leave the app's value alone.
+
+| List (key) | Required | Optional |
+|---|---|---|
+| Items (item number) | `ItemNo` (or `ItemNumber`, `Number`) | `ItemName`/`Name`/`Description`, `ProductTypeCode`/`ProductType`, `Unit`/`UnitOfMeasure` (default `pcs`), `IsActive`/`Active` |
+| Product types (code) | `ProductTypeCode` (or `Code`) | `Name`/`NameEn`/`ProductTypeName`/`Description`, `NameDa`, `NamePl`, `NameIt`, `IsActive`/`Active` |
+| Suppliers (supplier number) | `SupplierNumber` (or `SupplierNo`, `Number`) | `SupplierName`/`Name`, `Email`, `Country`, `RegistrationNumber`/`VatNumber`/`CompanyRegistrationNumber`, `IsActive`/`Active` |
+
+`IsActive` may be a bit, a boolean or text; `0`, `false`, `no`, `inactive`, `blocked` and `closed`
+mean inactive, anything else (or no column) active. Rows without a key are skipped and counted. A
+result with no rows changes nothing and is reported as an error; more than 200,000 rows are refused.
+
+**ERP SQL** (same pattern as the order source):
+
+- Queries (not secret) in `extraAppSettings`: `MasterData__Sql__ItemsQuery`,
+  `MasterData__Sql__ProductTypesQuery`, `MasterData__Sql__SuppliersQuery` (only the lists that will
+  be synced), optionally `MasterData__Sql__CommandTimeoutSeconds` (default 120). Best a `SELECT` from
+  a view per list, e.g. `SELECT ItemNo, ItemName, ProductTypeCode, Unit, IsActive FROM qc.v_items`.
+- Connection string (secret) in Key Vault as `MasterData--Sql--ConnectionString`, referenced in
+  `keyVaultReferences` as `MasterData__Sql__ConnectionString`. A login with `SELECT` on the views
+  only, `ApplicationIntent=ReadOnly;Encrypt=True`. `MasterData__Sql__Provider` stays `SqlServer`
+  (the default). The network path is the same as for the order source (step 8).
+- **Settings › Data sync › Test connection** runs `SELECT 1` with it.
+
+**Power BI** (REST `executeQueries`, DAX, signed in as a service principal):
+
+1. Entra ID › App registrations › New registration, e.g. "DAFA Quality – Power BI read". No redirect
+   URI, no API permissions are needed (Power BI checks the workspace access, not delegated
+   permissions). Note the **Directory (tenant) id** and **Application (client) id**. Under
+   *Certificates & secrets* create a client secret and note its expiry.
+2. Put the secret in Key Vault as `MasterData--PowerBi--ClientSecret` and reference it in
+   `keyVaultReferences` as `MasterData__PowerBi__ClientSecret`. Deploy. It is never typed into the
+   app; Settings › Power BI only says whether the server has it.
+3. Power BI admin portal › Tenant settings › Developer settings: enable **Service principals can use
+   Fabric/Power BI APIs** for a security group, and add the app's service principal to that group.
+   Also under Integration settings, **Dataset Execute Queries REST API** must be enabled (it is by
+   default).
+4. In the workspace that holds the dataset: *Manage access* › add the app as **Viewer** (or
+   Contributor/Member). The dataset must allow the app to read it (Viewer workspace access plus
+   **Build** permission on the semantic model, or Contributor). Datasets with row-level security
+   cannot be queried by a service principal through this API; use a model without RLS for the lists.
+5. Note the **workspace id** and **dataset id** from the dataset's address in Power BI
+   (`…/groups/<workspace id>/datasets/<dataset id>/…`).
+6. In the app, Settings › Power BI: tenant id (or the tenant's domain), client id, workspace id,
+   dataset id, and per list either a table name (becomes `EVALUATE 'Table'`) or a full DAX query
+   (starting with `EVALUATE` or `DEFINE`). Save, then **Test connection** (runs
+   `EVALUATE ROW("Ok", 1)`). Then choose Power BI as the source under Settings › Data sync and press
+   **Sync now** once to check the counts. The API returns at most 100,000 rows (and 1,000,000 values)
+   per query; split or filter the query if a list is larger.
+7. Rotate the secret before it expires (section 9.6). An expired secret shows as a failed run with
+   the sign-in error (e.g. `AADSTS7000222`) on Settings › Data sync and in the audit log.
 
 ### Step 9. GitHub environment and OIDC (deploys without stored secrets)
 
@@ -441,12 +503,20 @@ from the parameter named; "KV" = Key Vault reference; "default" = `appsettings.j
 | `Orders:SyncMinutes` | Order sync interval | `15` (default) | default |
 | `Orders:Sources:<site>:ProductionQuery`, `PurchaseQuery`, `CommandTimeoutSeconds` | ERP views per site | per site | `extraAppSettings` |
 | `Orders:Sources:<site>:ConnectionString` | ERP database per site | per site | KV |
+| `MasterData:Sql:ItemsQuery`, `ProductTypesQuery`, `SuppliersQuery`, `CommandTimeoutSeconds` | ERP queries for the master data sync (step 8a) | per list, only if used | `extraAppSettings` |
+| `MasterData:Sql:ConnectionString` | ERP database for the master data sync | read-only login | KV |
+| `MasterData:Sql:Provider` | `SqlServer` (default) or `Sqlite` (tests) | `SqlServer` | default |
+| `MasterData:PowerBi:ClientSecret` | Secret of the Power BI app registration (never stored in the database or shown) | secret `MasterData--PowerBi--ClientSecret` | KV |
+| `MasterData:PowerBi:AuthorityUrl`, `ApiUrl` | Sign-in and Power BI addresses (tests point them at a stub) | `https://login.microsoftonline.com`, `https://api.powerbi.com` (default) | default |
 | `Jobs:Enabled` | Background jobs in this slot | `true` production, `false` staging (sticky) | Template |
 | `Jobs:TickMinutes`, `Jobs:StartupDelaySeconds` | Scheduler tick, delay after start | `5`, `30` (default) | default |
 | `Logging:LogLevel:*` | Log levels | defaults | default / `extraAppSettings` |
 
 Retention periods, the deletion switch, hourly rates, FX rates, checklists and texts are **data**,
-changed in the app (Settings), not app settings.
+changed in the app (Settings), not app settings. So are (Release 4) the logo, the largest upload
+(Settings › General, default 15 MB, at most 25 MB because the API refuses bigger requests), the
+system notification recipients, the sync source per list and schedule, and the Power BI tenant,
+client, workspace and dataset ids and queries (not the secret).
 
 ## 7. Data from the test site
 
@@ -492,9 +562,9 @@ Verification on production
 - [ ] Settings › Orders: each site syncs (or is intentionally not configured).
 - [ ] Create an inspection with photos and a signature; open the photo again after an app restart (Blob Storage works).
 - [ ] Approve it; the PDF downloads in all four languages.
-- [ ] An e-mail arrives from the sender mailbox (Settings › System › E-mail outbox shows it sent).
+- [ ] An e-mail arrives from the sender mailbox (Settings › E-mail outbox shows it sent).
 - [ ] Sign out and in again after a deploy/swap: still signed in (cookie keys shared).
-- [ ] Settings › System › Run jobs now: every job reports a result, none "Failed".
+- [ ] Settings › Background jobs › Run jobs now: every job reports a result, none "Failed".
 - [ ] Supplier: invite a test supplier user, accept, see only the shared inspection (if External ID is live).
 - [ ] Reference data reviewed: product types, defect catalogue, hourly rates, FX rates, inspection types and retention rules.
 - [ ] Data retention: periods confirmed; the deletion switch stays **off** until Quality decides.
@@ -508,9 +578,10 @@ Verification on production
 - **Application Insights** (`appi-…`): requests, failures, dependencies (SQL, Blob, Graph), logs.
   Logs › `AppTraces`, `AppExceptions`, `AppRequests`.
 - **App Service** › Log stream for live console logs; Diagnose and solve problems.
-- **In the app**: Settings › System shows the job log (last run and result per job) and the e-mail
-  outbox (attempts and last error); Settings › Orders the sync status per site; Settings › Audit log
-  every change and sign-in.
+- **In the app**: Settings › Background jobs runs the jobs and shows their result; Settings › E-mail
+  outbox the e-mails (attempts and last error); Settings › Orders the sync status per site; Settings ›
+  Data sync the last master data run per list; Settings › Audit log every change and sign-in (the
+  screen shows the last 30 days; export a CSV for older entries).
 - **SQL auditing** (sign-ins, permission and schema changes) goes to the Log Analytics workspace
   (`SQLSecurityAuditEvents`); Key Vault access to `AuditEvent`.
 
@@ -522,8 +593,8 @@ Verification on production
 | health-check (sev 1) | App Service health check reports unhealthy instances | Log stream: start-up errors (schema mismatch, missing migration, Key Vault reference not resolved). |
 | http-5xx (sev 2) | More than `http5xxThreshold` (10) server errors in 15 min | App Insights › Failures, the exception and the endpoint. |
 | sql-cpu (sev 3) | Database above 90 % CPU for 30 min | Query Performance Insight; consider the next SKU. |
-| job-failed (sev 2) | A background job threw ("Background job failed: …") | Settings › System job log; section 9.7. |
-| email-failed (sev 2) | An e-mail failed 5 times and is no longer retried | Outbox in Settings › System; section 9.8. |
+| job-failed (sev 2) | A background job threw ("Background job failed: …") | Settings › Background jobs; section 9.7. |
+| email-failed (sev 2) | An e-mail failed 5 times and is no longer retried | Settings › E-mail outbox; section 9.8. |
 
 Log alerts query the workspace every 15 minutes (e-mail: hourly); they do not resolve themselves
 (`autoMitigate=false`): close them in Monitor › Alerts after handling.
@@ -588,6 +659,8 @@ For a breaking migration, deploy outside working hours and accept a short interr
 | External ID app secret | Key Vault `ExternalId--ClientSecret` | Before expiry. |
 | ERP logins | Key Vault `Orders--Sources--<site>--ConnectionString` | Per DAFA policy. |
 | SMTP password (if used) | Key Vault `Email--Smtp--Password` | Per policy. |
+| Power BI app registration secret (if used) | Key Vault `MasterData--PowerBi--ClientSecret` | Before expiry. |
+| ERP login for the master data sync (if used) | Key Vault `MasterData--Sql--ConnectionString` | Per DAFA policy. |
 
 Procedure: create the new secret in the app registration (keep the old one), `az keyvault secret set`
 the new value, restart the app (`az webapp restart -g <rg> -n <app>`, and the slot), check sign-in,
@@ -597,11 +670,16 @@ identities, the cookie key and the SQL access have nothing to rotate.
 
 ### 9.7 Background job failures
 
-Jobs: order sync (15 min), send e-mails (5 min), CAPA reminders, data retention (daily), and others
-listed in Settings › System. A failure is logged as "Background job failed: <job>. <reason>" and the
+Jobs: order sync (15 min), send e-mails (5 min), CAPA reminders, data retention (daily), master data
+sync (checked every 15 min, each list on the schedule set under Settings › Data sync), and others
+listed in Settings › Background jobs. A failure is logged as "Background job failed: <job>. <reason>" and the
 job runs again at its next interval.
 
-- Settings › System shows the last result per job; "Run jobs now" repeats all at once.
+- Settings › Background jobs shows the last result per job; "Run jobs now" repeats all at once.
+- Master data sync: a failed list keeps its data as it was and shows the error on Settings › Data sync
+  (and in the audit log, action "Sync failed"); the next scheduled run tries again. Typical causes:
+  expired Power BI secret, the service principal lost workspace access, a renamed view or column,
+  or an empty result.
 - Order sync per site: a failing site is reported in its result and in Settings › Orders without
   stopping the others (ERP down, network path, changed view, expired password).
 - Retention: the run is idempotent; it continues where it stopped.

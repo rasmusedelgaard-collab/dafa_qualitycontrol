@@ -5,7 +5,7 @@ import type { Order, Site } from '../types';
 import { canSeeSite, MAX_PAGE_SIZE, newId, type MockDb } from './db';
 import { fail, type MockContext } from './mockApi';
 
-const ITEMS = [
+export const ITEMS = [
   ['10-2041', 'EPDM door seal profile 12x8 mm', 'PROFILE', 'm', 500, 5000],
   ['10-2177', 'Silicone window gasket profile D-shape', 'PROFILE', 'm', 300, 3000],
   ['20-3310', 'PE foam tape 19x3 mm, single-sided', 'TAPE', 'roll', 50, 400],
@@ -16,7 +16,7 @@ const ITEMS = [
   ['50-0855', 'Moulded NBR grommet 22 mm', 'MOULDED', 'pcs', 1000, 15000],
 ] as const;
 const CUSTOMERS = ['Nordic Ventilation A/S', 'Euro Window Systems GmbH', 'Scandi Appliances AB', 'Alpine Doors S.p.A.', 'Baltic Bus Bodies', 'Harbour Marine Ltd.'];
-const PURCHASES = [
+export const PURCHASES = [
   ['S-1001', 'Nordic Polymer Supply ApS', 'R-100', 'EPDM compound 70 Shore A', 'kg'],
   ['S-1002', 'Baltic Rubber Compounds', 'R-210', 'Silicone compound 60 Shore A', 'kg'],
   ['S-1003', 'Adhesive Coatings GmbH', 'R-330', 'Acrylic adhesive transfer film', 'm2'],

@@ -27,7 +27,21 @@ public static class TextMapping
         v.RequireText(text?.En, field + ".en", label + " (English)");
     }
 
-    public static ProductTypeDto ToDto(ProductType p) => new() { Id = p.Id, Code = p.Code, Name = ToText(p), IsActive = p.IsActive, SortOrder = p.SortOrder };
+    public static ProductTypeDto ToDto(ProductType p) => new() { Id = p.Id, Code = p.Code, Name = ToText(p), IsActive = p.IsActive, SortOrder = p.SortOrder, Source = p.Source.ToString() };
+
+    public static SupplierDto ToDto(Supplier s, string? responsibleName) => new()
+    {
+        Id = s.Id,
+        Number = s.Number,
+        Name = s.Name,
+        Email = s.Email,
+        Country = s.Country,
+        RegistrationNumber = s.RegistrationNumber,
+        ResponsibleUserId = s.ResponsibleUserId,
+        ResponsibleName = responsibleName,
+        IsActive = s.IsActive,
+        Source = s.Source.ToString()
+    };
 
     public static InspectionTypeDto ToDto(InspectionType t) => new()
     {
@@ -85,17 +99,7 @@ public sealed class LookupService
             Sites = sites.Where(s => profile.CanSeeSite(s.Id)).Select(MeService.ToDto).ToList(),
             InspectionTypes = (await _db.InspectionTypes.AsNoTracking().OrderBy(t => t.SortOrder).ToListAsync(cancellationToken)).Select(TextMapping.ToDto).ToList(),
             ProductTypes = (await _db.ProductTypes.AsNoTracking().OrderBy(t => t.SortOrder).ToListAsync(cancellationToken)).Select(TextMapping.ToDto).ToList(),
-            Suppliers = suppliers.Select(s => new SupplierDto
-            {
-                Id = s.Id,
-                Number = s.Number,
-                Name = s.Name,
-                Email = s.Email,
-                Country = s.Country,
-                ResponsibleUserId = s.ResponsibleUserId,
-                ResponsibleName = s.ResponsibleUserId is Guid rid && names.TryGetValue(rid, out var n) ? n : null,
-                IsActive = s.IsActive
-            }).ToList(),
+            Suppliers = suppliers.Select(s => TextMapping.ToDto(s, s.ResponsibleUserId is Guid rid && names.TryGetValue(rid, out var n) ? n : null)).ToList(),
             DefectCategories = categories.Select(c => new DefectCategoryDto
             {
                 Id = c.Id,
@@ -134,12 +138,14 @@ public sealed class ReferenceAdminService
     private readonly IAppDbContext _db;
     private readonly ICurrentUser _currentUser;
     private readonly AuditService _audit;
+    private readonly MasterData.MasterDataStore _masterData;
 
-    public ReferenceAdminService(IAppDbContext db, ICurrentUser currentUser, AuditService audit)
+    public ReferenceAdminService(IAppDbContext db, ICurrentUser currentUser, AuditService audit, MasterData.MasterDataStore masterData)
     {
         _db = db;
         _currentUser = currentUser;
         _audit = audit;
+        _masterData = masterData;
     }
 
     private async Task RequireAdminAsync(CancellationToken cancellationToken)
@@ -209,6 +215,10 @@ public sealed class ReferenceAdminService
         ProductType entity;
         if (id is null)
         {
+            if (await _masterData.SyncActiveAsync(MasterData.MasterDataEntity.ProductTypes, cancellationToken))
+            {
+                throw new ConflictException("Product types are synced from the ERP or Power BI. Add new ones there.");
+            }
             entity = new ProductType { Id = Guid.NewGuid() };
             _db.ProductTypes.Add(entity);
         }
@@ -291,6 +301,10 @@ public sealed class ReferenceAdminService
         Supplier entity;
         if (id is null)
         {
+            if (await _masterData.SyncActiveAsync(MasterData.MasterDataEntity.Suppliers, cancellationToken))
+            {
+                throw new ConflictException("Suppliers are synced from the ERP or Power BI. Add new ones there.");
+            }
             entity = new Supplier { Id = Guid.NewGuid() };
             _db.Suppliers.Add(entity);
         }
@@ -302,20 +316,13 @@ public sealed class ReferenceAdminService
         entity.Name = input.Name.Trim();
         entity.Email = TextMapping.Clean(input.Email, 320);
         entity.Country = TextMapping.Clean(input.Country, 64);
+        entity.RegistrationNumber = TextMapping.Clean(input.RegistrationNumber, 64);
         entity.ResponsibleUserId = input.ResponsibleUserId;
         entity.IsActive = input.IsActive;
         _audit.Record("Supplier", entity.Id, id is null ? "Created" : "Updated", entity.Number + " " + entity.Name);
         await _db.SaveChangesAsync(cancellationToken);
-        return new SupplierDto
-        {
-            Id = entity.Id,
-            Number = entity.Number,
-            Name = entity.Name,
-            Email = entity.Email,
-            Country = entity.Country,
-            ResponsibleUserId = entity.ResponsibleUserId,
-            IsActive = entity.IsActive
-        };
+        var responsible = entity.ResponsibleUserId is Guid r ? await _db.Users.AsNoTracking().Where(u => u.Id == r).Select(u => u.Name).FirstOrDefaultAsync(cancellationToken) : null;
+        return TextMapping.ToDto(entity, responsible);
     }
 
     // ----- Defect catalogue -----
@@ -385,6 +392,118 @@ public sealed class ReferenceAdminService
         return TextMapping.ToDto(entity);
     }
 
+    // ----- Deleting unused reference data (Release 4, B4 and B6) -----
+
+    /// <summary>
+    /// Whether a product type, defect category or defect type may be deleted, and why not. Only rows
+    /// that were never used can go; used ones are set inactive instead, so history keeps its names.
+    /// </summary>
+    public async Task<UsageDto> UsageAsync(string kind, Guid id, CancellationToken cancellationToken)
+    {
+        await RequireAdminAsync(cancellationToken);
+        var reason = kind switch
+        {
+            "product-types" => await ProductTypeBlockAsync(id, cancellationToken),
+            "defect-categories" => await DefectCategoryBlockAsync(id, cancellationToken),
+            "defect-types" => await DefectTypeBlockAsync(id, cancellationToken),
+            _ => throw new NotFoundException("Unknown kind.")
+        };
+        return new UsageDto { CanDelete = reason is null, Reason = reason };
+    }
+
+    private async Task<string?> ProductTypeBlockAsync(Guid id, CancellationToken ct)
+    {
+        var type = await _db.ProductTypes.AsNoTracking().FirstOrDefaultAsync(p => p.Id == id, ct) ?? throw new NotFoundException("Product type not found.");
+        if (await _masterData.SyncActiveAsync(MasterData.MasterDataEntity.ProductTypes, ct))
+        {
+            return "Product types are synced from the ERP or Power BI, so they can only be set inactive here.";
+        }
+        var reasons = new List<string>();
+        var items = await _db.Items.CountAsync(i => i.ProductTypeCode == type.Code, ct);
+        if (items > 0)
+        {
+            reasons.Add(items == 1 ? "1 item" : items + " items");
+        }
+        var marker = "|" + id + "|";
+        var templates = await _db.Templates.CountAsync(t => t.ProductTypeIds.Contains(marker), ct);
+        if (templates > 0)
+        {
+            reasons.Add(templates == 1 ? "1 checklist version" : templates + " checklist versions");
+        }
+        var inspections = await _db.Inspections.CountAsync(i => i.ProductTypeId == id, ct);
+        if (inspections > 0)
+        {
+            reasons.Add(inspections == 1 ? "1 inspection" : inspections + " inspections");
+        }
+        return reasons.Count == 0 ? null : "It is used by " + string.Join(", ", reasons) + ". Set it inactive instead.";
+    }
+
+    private async Task<string?> DefectTypeBlockAsync(Guid id, CancellationToken ct)
+    {
+        if (!await _db.DefectTypes.AnyAsync(t => t.Id == id, ct))
+        {
+            throw new NotFoundException("Defect type not found.");
+        }
+        var defects = await _db.Defects.CountAsync(d => d.DefectTypeId == id, ct);
+        return defects == 0 ? null : $"It is used by {(defects == 1 ? "1 logged defect" : defects + " logged defects")}. Set it inactive instead.";
+    }
+
+    private async Task<string?> DefectCategoryBlockAsync(Guid id, CancellationToken ct)
+    {
+        if (!await _db.DefectCategories.AnyAsync(c => c.Id == id, ct))
+        {
+            throw new NotFoundException("Defect category not found.");
+        }
+        var typeIds = await _db.DefectTypes.Where(t => t.CategoryId == id).Select(t => t.Id).ToListAsync(ct);
+        var defects = typeIds.Count == 0 ? 0 : await _db.Defects.CountAsync(d => d.DefectTypeId != null && typeIds.Contains(d.DefectTypeId.Value), ct);
+        return defects == 0 ? null : $"Its defect types are used by {(defects == 1 ? "1 logged defect" : defects + " logged defects")}. Set it inactive instead.";
+    }
+
+    public async Task DeleteProductTypeAsync(Guid id, CancellationToken cancellationToken)
+    {
+        await RequireAdminAsync(cancellationToken);
+        var reason = await ProductTypeBlockAsync(id, cancellationToken);
+        if (reason is not null)
+        {
+            throw new ConflictException(reason);
+        }
+        var entity = await _db.ProductTypes.FirstAsync(p => p.Id == id, cancellationToken);
+        _db.ProductTypes.Remove(entity);
+        _audit.Record("ProductType", entity.Id, "Deleted", entity.Code + " " + entity.Name + " (never used).", Array.Empty<AuditChange>());
+        await _db.SaveChangesAsync(cancellationToken);
+    }
+
+    public async Task DeleteDefectTypeAsync(Guid id, CancellationToken cancellationToken)
+    {
+        await RequireAdminAsync(cancellationToken);
+        var reason = await DefectTypeBlockAsync(id, cancellationToken);
+        if (reason is not null)
+        {
+            throw new ConflictException(reason);
+        }
+        var entity = await _db.DefectTypes.FirstAsync(t => t.Id == id, cancellationToken);
+        _db.DefectTypes.Remove(entity);
+        _audit.Record("DefectType", entity.Id, "Deleted", entity.Code + " " + entity.Name + " (never used).", Array.Empty<AuditChange>());
+        await _db.SaveChangesAsync(cancellationToken);
+    }
+
+    /// <summary>Deletes an unused category together with its (equally unused) defect types.</summary>
+    public async Task DeleteDefectCategoryAsync(Guid id, CancellationToken cancellationToken)
+    {
+        await RequireAdminAsync(cancellationToken);
+        var reason = await DefectCategoryBlockAsync(id, cancellationToken);
+        if (reason is not null)
+        {
+            throw new ConflictException(reason);
+        }
+        var entity = await _db.DefectCategories.FirstAsync(c => c.Id == id, cancellationToken);
+        var types = await _db.DefectTypes.Where(t => t.CategoryId == id).ToListAsync(cancellationToken);
+        _db.DefectTypes.RemoveRange(types);
+        _db.DefectCategories.Remove(entity);
+        _audit.Record("DefectCategory", entity.Id, "Deleted", entity.Name + (types.Count == 0 ? "" : $" with {types.Count} unused defect type(s)") + " (never used).", Array.Empty<AuditChange>());
+        await _db.SaveChangesAsync(cancellationToken);
+    }
+
     // ----- Sites and rates -----
 
     public async Task<SiteDto> UpdateSiteAsync(Guid id, SiteInput input, CancellationToken cancellationToken)
@@ -393,12 +512,14 @@ public sealed class ReferenceAdminService
         var v = new Validator();
         v.RequireText(input.Name, "name", "Name");
         v.RequireText(input.LegalEntity, "legalEntity", "Legal entity");
+        v.Require((input.RegistrationNumber ?? "").Trim().Length <= 64, "registrationNumber", "Registration number can be at most 64 characters.");
         v.Require(!string.IsNullOrWhiteSpace(input.Currency) && input.Currency.Trim().Length == 3, "currency", "Currency must be a 3-letter code.");
         v.Require(input.HourlyRate >= 0, "hourlyRate", "Hourly rate cannot be negative.");
         v.ThrowIfInvalid();
         var site = await _db.Sites.FirstOrDefaultAsync(s => s.Id == id, cancellationToken) ?? throw new NotFoundException("Site not found.");
         site.Name = input.Name.Trim();
         site.LegalEntity = input.LegalEntity.Trim();
+        site.RegistrationNumber = TextMapping.Clean(input.RegistrationNumber, 64);
         site.Currency = input.Currency.Trim().ToUpperInvariant();
         site.HourlyRate = input.HourlyRate;
         site.IsActive = input.IsActive;

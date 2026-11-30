@@ -1,7 +1,7 @@
 // In-browser mock database. Plain arrays, mutated by mockApi; seeded by seed.ts.
 import type { MockInspection } from './inspections';
 import type { MockCapa } from './capas';
-import type { AppNotification, AuditChange, DefectCategory, FxRate, Id, InspectionType, LanguageCode, Order, OutboxMessage, RetentionAction, RetentionSettings, Template, ProductType, Role, Site, Supplier, Text, ThemePreference } from '../types';
+import type { AppNotification, AuditChange, Item, LogoInfo, MasterDataEntity, MasterDataStatus, NotificationAdminSettings, NotificationType, PowerBiSettingsInput, SyncSource, DefectCategory, FxRate, Id, InspectionType, LanguageCode, Order, OutboxMessage, RetentionAction, RetentionSettings, Template, ProductType, Role, Site, Supplier, Text, ThemePreference } from '../types';
 
 export interface MockUser {
   id: Id;
@@ -24,6 +24,21 @@ export interface MockUser {
   /** Set when an admin anonymised the user ("Former user N"). */
   anonymisedAt?: string | null;
   theme?: ThemePreference;
+  /** My settings › Notifications: the user's choice per type (both channels when not chosen). */
+  notificationPrefs?: Partial<Record<NotificationType, { inApp: boolean; email: boolean }>>;
+}
+
+/** An uploaded logo; the mock keeps the file as a data URL. */
+export interface MockLogo extends LogoInfo {
+  dataUrl: string;
+}
+
+/** Settings › Data sync and Power BI (the mock has no ERP or Power BI to reach). */
+export interface MockMasterData {
+  sources: Record<MasterDataEntity, SyncSource>;
+  scheduleHours: number;
+  powerBi: PowerBiSettingsInput;
+  status: Partial<Record<MasterDataEntity, Omit<MasterDataStatus, 'entity' | 'source' | 'notConfigured' | 'nextRunAt'>>>;
 }
 
 /** An audit event as stored (labels, existence and site codes are worked out when it is read). */
@@ -55,6 +70,8 @@ export interface MockNotification extends AppNotification {
   userId: Id;
   /** Idempotency key (reminder jobs): one notification per key. */
   dedupKey?: string;
+  /** Kept only for its dedup key (in-app switched off); never shown. */
+  hidden?: boolean;
 }
 
 export interface MockDb {
@@ -83,7 +100,22 @@ export interface MockDb {
   retentionLastRun: { at: string; result: string } | null;
   /** Running number of "Former user N". */
   formerUserSeq: number;
+  /** Release 4: item master, general settings, system notification recipients, master data sync. */
+  items: Item[];
+  general: { maxUploadMb: number; logo: MockLogo | null; darkLogo: MockLogo | null };
+  notificationAdmin: NotificationAdminSettings;
+  masterData: MockMasterData;
 }
+
+export const DEFAULT_MAX_UPLOAD_MB = 15;
+export const MAX_UPLOAD_CEILING_MB = 25;
+
+export const NOTIFICATION_ADMIN_DEFAULTS: NotificationAdminSettings = {
+  failedToSiteManagers: true,
+  failedExtraUserIds: [],
+  overdueToSiteManagers: true,
+  overdueExtraUserIds: [],
+};
 
 export const RETENTION_DEFAULTS: RetentionSettings = {
   deletionEnabled: false,

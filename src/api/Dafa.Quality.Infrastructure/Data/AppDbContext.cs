@@ -50,6 +50,7 @@ public sealed partial class AppDbContext : DbContext, IAppDbContext
             e.Property(x => x.Initials).HasMaxLength(8);
             e.Property(x => x.JobTitle).HasMaxLength(200);
             e.Property(x => x.Theme).HasMaxLength(8);
+            e.Property(x => x.NotificationPrefs).HasMaxLength(4000);
             e.Property(x => x.ExternalId).HasMaxLength(200);
             e.HasIndex(x => x.ExternalId).IsUnique();
             e.HasIndex(x => x.Email);
@@ -68,6 +69,7 @@ public sealed partial class AppDbContext : DbContext, IAppDbContext
             e.Property(x => x.Code).HasMaxLength(16);
             e.Property(x => x.Name).HasMaxLength(200);
             e.Property(x => x.LegalEntity).HasMaxLength(200);
+            e.Property(x => x.RegistrationNumber).HasMaxLength(64);
             e.Property(x => x.Country).HasMaxLength(64);
             e.Property(x => x.Currency).HasMaxLength(3);
             e.Property(x => x.TimeZone).HasMaxLength(64);

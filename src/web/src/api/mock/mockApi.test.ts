@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { ApiError } from '../api';
 import { createMockApi } from './mockApi';
+import { auditScreenEarliest } from './auditLog';
 import { USERS } from '../../test/renderApp';
 
 describe('mock API foundation', () => {
@@ -28,10 +29,17 @@ describe('mock API foundation', () => {
     await api.devLogin(USERS.inspectorDk);
     await expect(api.getAudit()).rejects.toMatchObject({ status: 403 });
     await api.devLogin(USERS.admin);
-    // The "Created" entries of the five demo CAPAs (like CapaSeed.cs) and the two sign-ins.
+    // The screen shows the last 30 days only (Release 4): the two sign-ins and the recent demo CAPAs.
     const audit = await api.getAudit();
-    expect(audit.items.filter((a) => a.entityType === 'Capa').map((a) => a.action)).toEqual(Array(5).fill('Created'));
+    const earliest = Date.parse(auditScreenEarliest() + 'T00:00:00Z');
+    expect(audit.items.every((a) => Date.parse(a.at) >= earliest)).toBe(true);
     expect(audit.items.filter((a) => a.entityType === 'User').map((a) => a.action)).toEqual(['Signed in', 'Signed in']);
+    // Older entries are kept: an earlier "from" is moved up to the window, the export has them all
+    // (the "Created" entries of the five demo CAPAs, like CapaSeed.cs).
+    expect((await api.getAudit({ from: '2000-01-01' })).total).toBe(audit.total);
+    const csv = new TextDecoder().decode(await (await api.exportAudit({ entityType: 'Capa' })).blob.arrayBuffer());
+    expect(csv.split('\r\n').filter((line) => line.includes(';Created;'))).toHaveLength(5);
+    expect(audit.items.filter((a) => a.entityType === 'Capa').length).toBeLessThan(5);
   });
 
   it('changes the language', async () => {

@@ -16,6 +16,8 @@ public sealed class ProductTypeDto
     public TextDto Name { get; set; } = new();
     public bool IsActive { get; set; }
     public int SortOrder { get; set; }
+    /// <summary>Manual, Sql or PowerBi (Release 4).</summary>
+    public string Source { get; set; } = "Manual";
 }
 
 public sealed class InspectionTypeDto
@@ -37,9 +39,12 @@ public sealed class SupplierDto
     public string Name { get; set; } = "";
     public string? Email { get; set; }
     public string? Country { get; set; }
+    public string? RegistrationNumber { get; set; }
     public Guid? ResponsibleUserId { get; set; }
     public string? ResponsibleName { get; set; }
     public bool IsActive { get; set; }
+    /// <summary>Manual, Sql or PowerBi (Release 4).</summary>
+    public string Source { get; set; } = "Manual";
 }
 
 public sealed class DefectTypeDto
@@ -115,6 +120,7 @@ public sealed class SupplierInput
     public string Name { get; set; } = "";
     public string? Email { get; set; }
     public string? Country { get; set; }
+    public string? RegistrationNumber { get; set; }
     public Guid? ResponsibleUserId { get; set; }
     public bool IsActive { get; set; } = true;
 }
@@ -140,6 +146,7 @@ public sealed class SiteInput
 {
     public string Name { get; set; } = "";
     public string LegalEntity { get; set; } = "";
+    public string? RegistrationNumber { get; set; }
     public string Currency { get; set; } = "DKK";
     public decimal HourlyRate { get; set; }
     public bool IsActive { get; set; } = true;

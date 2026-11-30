@@ -16,6 +16,11 @@ namespace Dafa.Quality.Core.Audit;
 public sealed class AuditLogService
 {
     public const int MaxExportRows = 10_000;
+    /// <summary>
+    /// Release 4 (B9): the screen lists the last 30 days (today and the 30 days before). Older events
+    /// stay in the database and come out of the CSV export, which takes any date range.
+    /// </summary>
+    public const int ScreenDays = 30;
 
     private readonly IAppDbContext _db;
     private readonly ICurrentUser _currentUser;
@@ -39,6 +44,11 @@ public sealed class AuditLogService
         await RequireAdminAsync(ct);
         var page = Math.Max(1, query.Page);
         var pageSize = Math.Clamp(query.PageSize, 1, Paging.MaxPageSize);
+        var earliest = DateOnly.FromDateTime(DateTime.UtcNow).AddDays(-ScreenDays);
+        if (query.From is null || query.From < earliest)
+        {
+            query.From = earliest;
+        }
         var filtered = await FilterAsync(query, ct);
         var total = await filtered.CountAsync(ct);
         var rows = await filtered.OrderByDescending(a => a.At).ThenByDescending(a => a.Id).Skip((page - 1) * pageSize).Take(pageSize).ToListAsync(ct);

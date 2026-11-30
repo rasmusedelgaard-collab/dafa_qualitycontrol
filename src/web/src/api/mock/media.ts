@@ -7,7 +7,8 @@ import { fail, invalid, type MockContext } from './mockApi';
 
 type MediaApi = Pick<Api, 'addPhoto' | 'annotatePhoto' | 'deletePhoto' | 'addSignature' | 'deleteSignature'>;
 
-export const MAX_PHOTO_BYTES = 15 * 1024 * 1024;
+/** The ceiling; the admin's setting (Settings › General) is at most this. */
+export const MAX_PHOTO_BYTES = 25 * 1024 * 1024;
 
 function toDataUrl(blob: Blob): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -57,7 +58,8 @@ export function mediaApi(ctx: MockContext): MediaApi {
     addPhoto: async (id, file, input) => {
       const { u, i } = editable(id);
       if (!isImage(file)) invalid('file', 'Upload a JPEG, PNG or WebP photo.');
-      if (file.size > MAX_PHOTO_BYTES) invalid('file', 'The photo is too large (at most 15 MB).');
+      const maxMb = db.general.maxUploadMb;
+      if (file.size > Math.min(MAX_PHOTO_BYTES, maxMb * 1024 * 1024)) invalid('file', `The photo is too large (at most ${maxMb} MB).`);
       if (input.itemId && !itemOf(i, input.itemId)) invalid('itemId', 'The checklist item was not found.');
       if (input.defectId && !i.defects.some((d) => d.id === input.defectId)) invalid('defectId', 'The defect was not found.');
       const dataUrl = await toDataUrl(file);

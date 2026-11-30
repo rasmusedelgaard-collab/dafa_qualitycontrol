@@ -32,6 +32,8 @@ public sealed class TemplateSummaryDto
     public DateTime CreatedAt { get; set; }
     public DateTime? PublishedAt { get; set; }
     public string? PublishedByName { get; set; }
+    /// <summary>Inspections made with any version of this checklist (Release 4: 0 means it can be deleted).</summary>
+    public int InspectionCount { get; set; }
 }
 
 public sealed class TemplateDto

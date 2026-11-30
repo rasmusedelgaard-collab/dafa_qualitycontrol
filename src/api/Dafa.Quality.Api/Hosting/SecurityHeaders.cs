@@ -48,7 +48,11 @@ public sealed class SecurityHeadersMiddleware
 
     public static void Apply(IHeaderDictionary headers, bool https)
     {
-        headers["Content-Security-Policy"] = ContentSecurityPolicy;
+        // An answer may set a stricter policy of its own (the SVG logo is served sandboxed).
+        if (!headers.ContainsKey("Content-Security-Policy"))
+        {
+            headers["Content-Security-Policy"] = ContentSecurityPolicy;
+        }
         headers["X-Content-Type-Options"] = "nosniff";
         headers["X-Frame-Options"] = "DENY";
         headers["Referrer-Policy"] = "same-origin";

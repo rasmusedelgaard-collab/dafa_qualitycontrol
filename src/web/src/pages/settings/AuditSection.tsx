@@ -31,6 +31,12 @@ function utc(iso: string): string {
   return `${iso.slice(0, 19).replace('T', ' ')} UTC`;
 }
 
+/** The screen shows today and the 30 days before (the server enforces it); the export takes any range. */
+const SCREEN_DAYS = 30;
+function earliestDate(): string {
+  return new Date(Date.parse(new Date().toISOString().slice(0, 10) + 'T00:00:00Z') - SCREEN_DAYS * 86_400_000).toISOString().slice(0, 10);
+}
+
 /** Settings › Audit log. */
 export function AuditSection() {
   const api = useApi();
@@ -57,7 +63,16 @@ export function AuditSection() {
     placeholderData: keepPreviousData,
   });
   const options = useQuery({ queryKey: qk.admin('audit-options'), queryFn: () => api.getAuditOptions() });
-  const exportCsv = useMutation({ mutationFn: () => api.exportAudit(query), onSuccess: (f) => saveBlob(f.blob, f.fileName), onError: (e) => toast.error(e) });
+  const [exporting, setExporting] = useState(false);
+  const exportCsv = useMutation({
+    mutationFn: (range: { from?: string; to?: string }) => api.exportAudit({ ...query, from: range.from, to: range.to }),
+    onSuccess: (f) => {
+      saveBlob(f.blob, f.fileName);
+      setExporting(false);
+    },
+    onError: (e) => toast.error(e),
+  });
+  const earliest = earliestDate();
   const set = (patch: Partial<AuditQuery>) => setFilters((f) => ({ ...f, ...patch }));
   const filtered = Object.values(query).some((v) => v !== undefined && v !== '');
   const clear = () => {
@@ -104,7 +119,7 @@ export function AuditSection() {
       <Card pad>
         <CardTitle
           action={
-            <Button variant="secondary" size="md" icon="download" loading={exportCsv.isPending} onClick={() => exportCsv.mutate()}>
+            <Button variant="secondary" size="md" icon="download" onClick={() => setExporting(true)}>
               Export CSV
             </Button>
           }
@@ -112,7 +127,8 @@ export function AuditSection() {
           Audit log
         </CardTitle>
         <p className="muted settings-intro">
-          Every change, approval, sign-in, user change and retention run, newest first. Entries cannot be changed or deleted; the data retention rules remove them only after their retention period. Times are shown in your time zone and exported in UTC (at most 10,000 rows per export).
+          Every change, approval, sign-in, user change and retention run, newest first. <strong>This screen shows the last {SCREEN_DAYS} days.</strong> Older entries are kept: export a CSV with any date range to see them. Entries cannot be changed or
+          deleted; the data retention rules remove them only after their retention period. Times are shown in your time zone and exported in UTC (at most 10,000 rows per export).
         </p>
         <div className="toolbar">
           <TextInput type="search" className="toolbar__search" aria-label="Search the details" placeholder="Search details, user or action" value={q} onChange={(e) => setQ(e.target.value)} />
@@ -121,11 +137,18 @@ export function AuditSection() {
         <div className="toolbar">
           <label className="date-filter">
             <span>From</span>
-            <input type="date" className="input input--sm" aria-label="From" value={filters.from ?? ''} onChange={(e) => set({ from: e.target.value || undefined })} />
+            <input
+              type="date"
+              className="input input--sm"
+              aria-label="From"
+              min={earliest}
+              value={filters.from ?? earliest}
+              onChange={(e) => set({ from: e.target.value && e.target.value > earliest ? e.target.value : undefined })}
+            />
           </label>
           <label className="date-filter">
             <span>To</span>
-            <input type="date" className="input input--sm" aria-label="To" value={filters.to ?? ''} onChange={(e) => set({ to: e.target.value || undefined })} />
+            <input type="date" className="input input--sm" aria-label="To" min={earliest} value={filters.to ?? ''} onChange={(e) => set({ to: e.target.value || undefined })} />
           </label>
           <ChipSelect label="User" options={options.data?.users ?? []} value={filters.userId} onChange={(v) => set({ userId: v || undefined })} />
           <ChipSelect label="Action" options={(options.data?.actions ?? []).map((a) => ({ value: a, label: a }))} value={filters.action} onChange={(v) => set({ action: v || undefined })} />
@@ -152,7 +175,7 @@ export function AuditSection() {
         ) : list.isError ? (
           <ErrorState onRetry={() => void list.refetch()} />
         ) : !data || data.items.length === 0 ? (
-          <EmptyState compact title={filtered ? 'No entries match the filters' : 'Nothing recorded yet'} />
+          <EmptyState compact title={filtered ? 'No entries match the filters' : `Nothing recorded in the last ${SCREEN_DAYS} days`} text="Older entries are in the CSV export." />
         ) : (
           <>
             <div className="hide-phone">
@@ -185,6 +208,7 @@ export function AuditSection() {
           </>
         )}
       </Card>
+      {exporting ? <ExportDialog from={filters.from} to={filters.to} busy={exportCsv.isPending} onExport={(range) => exportCsv.mutate(range)} onClose={() => setExporting(false)} /> : null}
       {shown ? (
         <AuditDetail
           event={shown}
@@ -196,6 +220,51 @@ export function AuditSection() {
         />
       ) : null}
     </>
+  );
+}
+
+/** The export takes any date range (the screen only the last 30 days); the other filters on screen apply too. */
+function ExportDialog({ from: initialFrom, to: initialTo, busy, onExport, onClose }: { from?: string; to?: string; busy: boolean; onExport: (range: { from?: string; to?: string }) => void; onClose: () => void }) {
+  const [from, setFrom] = useState(initialFrom ?? '');
+  const [to, setTo] = useState(initialTo ?? '');
+  const bad = from && to && from > to;
+  return (
+    <Modal
+      title="Export the audit log"
+      subtitle="Any date range; the other filters on screen apply too."
+      onClose={onClose}
+      onSubmit={() => {
+        if (!bad) onExport({ from: from || undefined, to: to || undefined });
+      }}
+      footer={
+        <>
+          <Button variant="secondary" type="button" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button type="submit" icon="download" loading={busy} disabled={!!bad}>
+            Export CSV
+          </Button>
+        </>
+      }
+    >
+      <div className="form-grid">
+        <label className="field">
+          <span className="field__label">From</span>
+          <input type="date" className="input" aria-label="Export from" value={from} onChange={(e) => setFrom(e.target.value)} />
+        </label>
+        <label className="field">
+          <span className="field__label">To</span>
+          <input type="date" className="input" aria-label="Export to" value={to} onChange={(e) => setTo(e.target.value)} />
+        </label>
+      </div>
+      {bad ? (
+        <p className="field__error" role="alert">
+          The start date is after the end date.
+        </p>
+      ) : (
+        <p className="caption">Leave both empty to export everything that is kept (at most 10,000 rows, newest first).</p>
+      )}
+    </Modal>
   );
 }
 

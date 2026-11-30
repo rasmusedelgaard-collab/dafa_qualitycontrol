@@ -1,4 +1,5 @@
 using Dafa.Quality.Core.Abstractions;
+using Dafa.Quality.Core.MasterData;
 using Dafa.Quality.Core.Notifications;
 using Dafa.Quality.Core.Orders;
 using Dafa.Quality.Infrastructure.Data;
@@ -119,5 +120,13 @@ public static class DependencyInjection
         services.AddSingleton(AppLinkOptions.From(configuration["App:BaseUrl"]));
 
         services.AddSingleton<IInspectionReportRenderer, MigraDocInspectionReportRenderer>();
+
+        // Master data sync (Release 4): ERP SQL and Power BI, chosen per entity in Settings › Data sync.
+        services.AddHttpClient(PowerBiMasterDataSource.HttpClientName, client => client.Timeout = TimeSpan.FromSeconds(120));
+        services.AddSingleton<SqlMasterDataSource>();
+        services.AddSingleton<PowerBiMasterDataSource>();
+        services.AddSingleton<IMasterDataSource>(sp => sp.GetRequiredService<SqlMasterDataSource>());
+        services.AddSingleton<IMasterDataSource>(sp => sp.GetRequiredService<PowerBiMasterDataSource>());
+        services.AddSingleton<IMasterDataSourceInfo, MasterDataSourceInfo>();
     }
 }

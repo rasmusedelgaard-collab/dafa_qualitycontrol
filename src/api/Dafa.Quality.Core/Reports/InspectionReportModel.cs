@@ -18,6 +18,11 @@ public sealed class InspectionReportModel
     /// <summary>"en", "da", "pl" or "it".</summary>
     public string Language { get; init; } = "en";
     public string SiteName { get; init; } = "";
+    /// <summary>The site's legal entity and its company registration number (Release 4), for the footer.</summary>
+    public string LegalEntity { get; init; } = "";
+    public string? RegistrationNumber { get; init; }
+    /// <summary>The company logo (PNG or JPEG; an SVG logo's PNG copy), or null for the text mark.</summary>
+    public byte[]? Logo { get; init; }
     /// <summary>IANA id of the site's time zone; times in the report are shown in it.</summary>
     public string TimeZoneId { get; init; } = "UTC";
     public string InspectionTypeName { get; init; } = "";

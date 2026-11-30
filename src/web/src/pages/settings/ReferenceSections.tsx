@@ -1,12 +1,13 @@
 // Admin screens for reference data: sites and rates, inspection types, product types, the defect
 // catalogue, suppliers and exchange rates. Every save refreshes the session's lookups.
 import { useState, type ReactNode } from 'react';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { qk, useApi, useLookups } from '../../app/context';
 import { Button, Card, CardTitle, EmptyState, Field, Modal, NumberInput, Pill, Select, PagedTable, TextInput, useToast, type Column } from '../../components';
-import { LANGUAGES, SEVERITIES, type DefectCategory, type DefectType, type FxRate, type Id, type InspectionType, type OrderKind, type ProductType, type Severity, type Site, type Supplier, type Text } from '../../api/types';
+import { LANGUAGES, SEVERITIES, type DefectCategory, type DefectType, type FxRate, type Id, type InspectionType, type OrderKind, type ProductType, type Severity, type Site, type Supplier, type Text, type UsageKind } from '../../api/types';
 import { fieldErrors } from '../../lib/errors';
 import { useText } from '../../i18n';
+import { SyncNotice } from './MasterDataSections';
 
 // ----- Shared pieces -----
 
@@ -77,11 +78,64 @@ function EditorFooter({ onClose, saving }: { onClose: () => void; saving: boolea
   );
 }
 
+/** Whether product types or suppliers are synced (Settings › Data sync): then they cannot be added here. */
+function useSynced(entity: 'productTypes' | 'suppliers'): boolean {
+  const api = useApi();
+  const md = useQuery({ queryKey: qk.admin('master-data'), queryFn: () => api.getMasterData() });
+  return (md.data?.[entity] ?? 'None') !== 'None';
+}
+
+/**
+ * Delete for reference data that was never used (Release 4, B4 and B6). The server says whether it
+ * may be deleted and, if not, why; deleting asks once more.
+ */
+function DeleteRow({ kind, id, what, onDeleted }: { kind: UsageKind; id: Id; what: string; onDeleted: () => void }) {
+  const api = useApi();
+  const client = useQueryClient();
+  const toast = useToast();
+  const [confirming, setConfirming] = useState(false);
+  const usage = useQuery({ queryKey: qk.admin('usage', kind, id), queryFn: () => api.getUsage(kind, id) });
+  const remove = useMutation({
+    mutationFn: () => api.deleteReference(kind, id),
+    onSuccess: async () => {
+      await client.invalidateQueries({ queryKey: qk.lookups });
+      toast.show(`${what} deleted.`);
+      onDeleted();
+    },
+    onError: (e) => toast.error(e),
+  });
+  if (!usage.data) return null;
+  if (!usage.data.canDelete) {
+    return <p className="usage-note">Delete is not available. {usage.data.reason}</p>;
+  }
+  return confirming ? (
+    <div className="delete-confirm" role="alert">
+      <span>Delete {what.toLowerCase()} for good? This cannot be undone.</span>
+      <span className="settings-actions">
+        <Button variant="secondary" size="sm" type="button" onClick={() => setConfirming(false)}>
+          Keep it
+        </Button>
+        <Button variant="danger" size="sm" type="button" loading={remove.isPending} onClick={() => remove.mutate()}>
+          Delete
+        </Button>
+      </span>
+    </div>
+  ) : (
+    <div>
+      <Button variant="ghost" size="sm" icon="trash" type="button" onClick={() => setConfirming(true)}>
+        Delete {what.toLowerCase()}
+      </Button>
+      <p className="usage-note">Never used, so it can be deleted.</p>
+    </div>
+  );
+}
+
 const active = (isActive: boolean) => <Pill tone={isActive ? 'green' : 'gray'}>{isActive ? 'Active' : 'Inactive'}</Pill>;
+const sourceLabel = (source?: string) => (source === 'Sql' ? 'ERP SQL' : source === 'PowerBi' ? 'Power BI' : 'Manual');
 const emptyText = (): Text => ({ en: '', da: '', pl: '', it: '' });
 
 /** A card with a title, an optional add button and a table whose rows open the editor. */
-function ListCard<T>({ title, addLabel, onAdd, columns, rows, rowKey, onOpen, empty, intro }: { title: string; addLabel?: string; onAdd?: () => void; columns: Column<T>[]; rows: T[]; rowKey: (row: T) => string; onOpen: (row: T) => void; empty: string; intro?: ReactNode }) {
+function ListCard<T>({ title, addLabel, onAdd, columns, rows, rowKey, onOpen, empty, intro, notice }: { title: string; addLabel?: string; onAdd?: () => void; columns: Column<T>[]; rows: T[]; rowKey: (row: T) => string; onOpen: (row: T) => void; empty: string; intro?: ReactNode; notice?: ReactNode }) {
   return (
     <Card pad>
       <CardTitle
@@ -96,6 +150,7 @@ function ListCard<T>({ title, addLabel, onAdd, columns, rows, rowKey, onOpen, em
         {title}
       </CardTitle>
       {intro ? <p className="muted settings-intro">{intro}</p> : null}
+      {notice}
       {rows.length === 0 ? <EmptyState compact title={empty} /> : <PagedTable tableId={`ref-${title}`} caption={title} columns={columns} rows={rows} rowKey={rowKey} onRowClick={onOpen} />}
     </Card>
   );
@@ -110,6 +165,7 @@ export function SitesSection() {
     { key: 'code', header: 'Code', render: (s) => s.code },
     { key: 'name', header: 'Site', render: (s) => s.name },
     { key: 'entity', header: 'Legal entity', render: (s) => s.legalEntity },
+    { key: 'reg', header: 'Registration no.', render: (s) => s.registrationNumber ?? '–' },
     { key: 'rate', header: 'Hourly rate', render: (s) => `${s.hourlyRate.toLocaleString()} ${s.currency}` },
     { key: 'active', header: 'Status', render: (s) => active(s.isActive) },
   ];
@@ -117,7 +173,7 @@ export function SitesSection() {
     <>
       <ListCard
         title="Sites and rates"
-        intro="The hourly rate prices the hours spent on a defect (cost of poor quality), in the site's own currency."
+        intro="The legal entity and its company registration number are printed in the footer of the PDF reports. The hourly rate prices the hours spent on a defect (cost of poor quality), in the site's own currency."
         columns={columns}
         rows={sites}
         rowKey={(s) => s.id}
@@ -133,18 +189,24 @@ function SiteEditor({ site, onClose }: { site: Site; onClose: () => void }) {
   const api = useApi();
   const [name, setName] = useState(site.name);
   const [legalEntity, setLegalEntity] = useState(site.legalEntity);
+  const [registrationNumber, setRegistration] = useState(site.registrationNumber ?? '');
   const [currency, setCurrency] = useState(site.currency);
   const [rate, setRate] = useState(String(site.hourlyRate));
   const [isActive, setActive] = useState(site.isActive);
-  const { save, saving, errors } = useSave(() => api.updateSite(site.id, { name, legalEntity, currency: currency.trim().toUpperCase(), hourlyRate: Number(rate) || 0, isActive }), onClose, 'Site saved.');
+  const { save, saving, errors } = useSave(() => api.updateSite(site.id, { name, legalEntity, registrationNumber: registrationNumber.trim() || null, currency: currency.trim().toUpperCase(), hourlyRate: Number(rate) || 0, isActive }), onClose, 'Site saved.');
   return (
     <Modal title={`Site ${site.code}`} onClose={onClose} onSubmit={() => save(undefined)} footer={<EditorFooter onClose={onClose} saving={saving} />}>
       <Field label="Name" error={errors.name}>
         {(p) => <TextInput {...p} value={name} onChange={(e) => setName(e.target.value)} />}
       </Field>
-      <Field label="Legal entity" error={errors.legalEntity}>
-        {(p) => <TextInput {...p} value={legalEntity} onChange={(e) => setLegalEntity(e.target.value)} />}
-      </Field>
+      <div className="form-grid">
+        <Field label="Legal entity" error={errors.legalEntity}>
+          {(p) => <TextInput {...p} value={legalEntity} onChange={(e) => setLegalEntity(e.target.value)} />}
+        </Field>
+        <Field label="Company registration number" optional error={errors.registrationNumber} hint="E.g. the CVR, KRS or VAT number; shown in the report footer.">
+          {(p) => <TextInput {...p} value={registrationNumber} onChange={(e) => setRegistration(e.target.value)} />}
+        </Field>
+      </div>
       <div className="form-grid">
         <Field label="Currency" error={errors.currency} hint="Three letters, e.g. DKK.">
           {(p) => <TextInput {...p} maxLength={3} value={currency} onChange={(e) => setCurrency(e.target.value)} />}
@@ -225,30 +287,37 @@ export function ProductTypesSection() {
   const { productTypes } = useLookups();
   const text = useText();
   const [editing, setEditing] = useState<ProductType | 'new' | null>(null);
+  const synced = useSynced('productTypes');
   const columns: Column<ProductType>[] = [
     { key: 'code', header: 'Code', render: (x) => x.code },
     { key: 'name', header: 'Name', render: (x) => text(x.name) },
+    { key: 'source', header: 'Source', render: (x) => sourceLabel(x.source) },
     { key: 'active', header: 'Status', render: (x) => active(x.isActive) },
   ];
   return (
     <>
       <ListCard
         title="Product types"
-        intro="Checklists are chosen by inspection type and product type. The code matches the product group in the order data."
+        intro={
+          <>
+            Checklists are chosen by inspection type and product type. The code matches the product group in the order data. A product type that no item, checklist or inspection uses can be deleted; otherwise set it inactive.
+          </>
+        }
+        notice={<SyncNotice entity="ProductTypes" />}
         addLabel="Add product type"
-        onAdd={() => setEditing('new')}
+        onAdd={synced ? undefined : () => setEditing('new')}
         columns={columns}
         rows={productTypes}
         rowKey={(x) => x.id}
         onOpen={setEditing}
         empty="No product types"
       />
-      {editing ? <ProductTypeEditor item={editing === 'new' ? null : editing} onClose={() => setEditing(null)} /> : null}
+      {editing ? <ProductTypeEditor item={editing === 'new' ? null : editing} synced={synced} onClose={() => setEditing(null)} /> : null}
     </>
   );
 }
 
-function ProductTypeEditor({ item, onClose }: { item: ProductType | null; onClose: () => void }) {
+function ProductTypeEditor({ item, synced, onClose }: { item: ProductType | null; synced: boolean; onClose: () => void }) {
   const api = useApi();
   const [code, setCode] = useState(item?.code ?? '');
   const [name, setName] = useState<Text>(item?.name ?? emptyText());
@@ -256,13 +325,21 @@ function ProductTypeEditor({ item, onClose }: { item: ProductType | null; onClos
   const [sortOrder, setSort] = useState(item?.sortOrder ?? 0);
   const { save, saving, errors } = useSave(() => api.saveProductType(item?.id ?? null, { code, name, isActive, sortOrder }), onClose, 'Product type saved.');
   return (
-    <Modal title={item ? 'Edit product type' : 'New product type'} wide onClose={onClose} onSubmit={() => save(undefined)} footer={<EditorFooter onClose={onClose} saving={saving} />}>
+    <Modal
+      title={item ? 'Edit product type' : 'New product type'}
+      subtitle={synced && item?.source && item.source !== 'Manual' ? 'Synced: the code and name come from the source. You can set it inactive and change the sort order.' : undefined}
+      wide
+      onClose={onClose}
+      onSubmit={() => save(undefined)}
+      footer={<EditorFooter onClose={onClose} saving={saving} />}
+    >
       <Field label="Code" error={errors.code}>
         {(p) => <TextInput {...p} value={code} onChange={(e) => setCode(e.target.value)} />}
       </Field>
       <TextFields label="Name" value={name} onChange={setName} errors={errors} />
       <Check label="Active" checked={isActive} onChange={setActive} />
       <SortField value={sortOrder} onChange={setSort} />
+      {item ? <DeleteRow kind="product-types" id={item.id} what="Product type" onDeleted={onClose} /> : null}
     </Modal>
   );
 }
@@ -294,7 +371,7 @@ export function DefectsSection() {
         >
           Defect catalogue
         </CardTitle>
-        <p className="muted settings-intro">Inspectors pick defects from this list. The severity can be changed on each defect.</p>
+        <p className="muted settings-intro">Inspectors pick defects from this list. The severity can be changed on each defect. A category or defect that no logged defect uses can be deleted (open it); otherwise set it inactive.</p>
         {defectCategories.length === 0 ? <EmptyState compact title="No categories" /> : null}
       </Card>
       {defectCategories.map((c) => (
@@ -338,6 +415,7 @@ function DefectCategoryEditor({ item, onClose }: { item: DefectCategory | null; 
       <TextFields label="Name" value={name} onChange={setName} errors={errors} />
       <Check label="Active" checked={isActive} onChange={setActive} />
       <SortField value={sortOrder} onChange={setSort} />
+      {item ? <DeleteRow kind="defect-categories" id={item.id} what="Category" onDeleted={onClose} /> : null}
     </Modal>
   );
 }
@@ -369,6 +447,7 @@ function DefectTypeEditor({ item, categoryId, onClose }: { item: DefectType | nu
       </Field>
       <Check label="Active" checked={isActive} onChange={setActive} />
       <SortField value={sortOrder} onChange={setSort} />
+      {item ? <DeleteRow kind="defect-types" id={item.id} what="Defect" onDeleted={onClose} /> : null}
     </Modal>
   );
 }
@@ -378,10 +457,13 @@ function DefectTypeEditor({ item, categoryId, onClose }: { item: DefectType | nu
 export function SuppliersSection() {
   const { suppliers } = useLookups();
   const [editing, setEditing] = useState<Supplier | 'new' | null>(null);
+  const synced = useSynced('suppliers');
   const columns: Column<Supplier>[] = [
     { key: 'number', header: 'Number', render: (x) => x.number },
     { key: 'name', header: 'Supplier', render: (x) => x.name },
     { key: 'country', header: 'Country', render: (x) => x.country ?? '' },
+    { key: 'reg', header: 'Registration no.', render: (x) => x.registrationNumber ?? '' },
+    { key: 'source', header: 'Source', render: (x) => sourceLabel(x.source) },
     { key: 'owner', header: 'Responsible', render: (x) => x.responsibleName ?? '' },
     { key: 'active', header: 'Status', render: (x) => active(x.isActive) },
   ];
@@ -389,9 +471,10 @@ export function SuppliersSection() {
     <>
       <ListCard
         title="Suppliers"
-        intro="The responsible person follows up on supplier defects and escalates to the supplier."
+        intro="The responsible person follows up on supplier defects and escalates to the supplier. Suppliers can be synced from the ERP or Power BI by supplier number (Data sync)."
+        notice={<SyncNotice entity="Suppliers" />}
         addLabel="Add supplier"
-        onAdd={() => setEditing('new')}
+        onAdd={synced ? undefined : () => setEditing('new')}
         columns={columns}
         rows={suppliers}
         rowKey={(x) => x.id}
@@ -410,10 +493,11 @@ function SupplierEditor({ item, onClose }: { item: Supplier | null; onClose: () 
   const [name, setName] = useState(item?.name ?? '');
   const [email, setEmail] = useState(item?.email ?? '');
   const [country, setCountry] = useState(item?.country ?? '');
+  const [registrationNumber, setRegistration] = useState(item?.registrationNumber ?? '');
   const [responsibleUserId, setResponsible] = useState(item?.responsibleUserId ?? '');
   const [isActive, setActive] = useState(item?.isActive ?? true);
   const { save, saving, errors } = useSave(
-    () => api.saveSupplier(item?.id ?? null, { number, name, email: email.trim() || null, country: country.trim() || null, responsibleUserId: responsibleUserId || null, isActive }),
+    () => api.saveSupplier(item?.id ?? null, { number, name, email: email.trim() || null, country: country.trim() || null, registrationNumber: registrationNumber.trim() || null, responsibleUserId: responsibleUserId || null, isActive }),
     onClose,
     'Supplier saved.',
   );
@@ -430,6 +514,9 @@ function SupplierEditor({ item, onClose }: { item: Supplier | null; onClose: () 
       </div>
       <Field label="Name" error={errors.name}>
         {(p) => <TextInput {...p} value={name} onChange={(e) => setName(e.target.value)} />}
+      </Field>
+      <Field label="Company registration number" optional error={errors.registrationNumber} hint="E.g. the VAT or company number.">
+        {(p) => <TextInput {...p} value={registrationNumber} onChange={(e) => setRegistration(e.target.value)} />}
       </Field>
       <Field label="E-mail for quality matters" optional error={errors.email}>
         {(p) => <TextInput {...p} type="email" value={email} onChange={(e) => setEmail(e.target.value)} />}

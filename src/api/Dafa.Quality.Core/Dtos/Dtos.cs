@@ -69,6 +69,7 @@ public sealed class SiteDto
     public string Code { get; set; } = "";
     public string Name { get; set; } = "";
     public string LegalEntity { get; set; } = "";
+    public string? RegistrationNumber { get; set; }
     public string Country { get; set; } = "";
     public string Currency { get; set; } = "";
     public decimal HourlyRate { get; set; }

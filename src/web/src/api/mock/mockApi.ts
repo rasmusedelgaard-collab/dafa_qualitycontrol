@@ -18,6 +18,7 @@ import { findValidInvitation, invitationInfo, usersApi } from './users';
 import { auditApi } from './auditLog';
 import { RETENTION_JOB, retentionApi, runRetention } from './retention';
 import { searchApi } from './search';
+import { mockLogoUrl, settingsApi } from './settings';
 
 export interface MockOptions {
   latencyMs?: number;
@@ -173,6 +174,9 @@ export function createMockApi(options: MockOptions = {}): Api & { ctx: MockConte
     ...wrap(usersApi(ctx), {}),
     ...wrap(auditApi(ctx), {}),
     ...wrap(retentionApi(ctx), {}),
+    // Branding is anonymous; every user chooses their own notifications (supplier users too).
+    ...wrap(settingsApi(ctx), { allow: ['getBranding', 'getNotificationPreferences', 'saveNotificationPreferences'] }),
+    logoUrl: (theme) => mockLogoUrl(ctx, theme),
     // Supplier users search too: the search itself picks the supplier portal's queries for them.
     ...wrap(searchApi(ctx, { ...orders, ...templates, ...inspections, ...defects, ...capas, ...supplier })),
     ...wrap(supplier, { allow: ['getSupplierSummary', 'getSupplierInspections', 'getSupplierInspection', 'getSupplierDefects', 'getSupplierCapas', 'getSupplierCapa', 'respondSupplierCapa', 'addSupplierCapaAction', 'updateSupplierCapaAction', 'completeSupplierCapaAction', 'deleteSupplierCapaAction'] }),
@@ -262,7 +266,7 @@ export function createMockApi(options: MockOptions = {}): Api & { ctx: MockConte
     getNotifications: () =>
       delay(() => {
         const u = ctx.user();
-        const mine = db.notifications.filter((n) => n.userId === u.id).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+        const mine = db.notifications.filter((n) => n.userId === u.id && !n.hidden).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
         return {
           unread: mine.filter((n) => !n.read).length,
           items: mine.slice(0, 50).map((n) => ({ id: n.id, createdAt: n.createdAt, kind: n.kind, title: n.title, text: n.text, link: n.link, read: n.read })),
@@ -289,8 +293,10 @@ export function createMockApi(options: MockOptions = {}): Api & { ctx: MockConte
       delay(() => {
         ctx.requireRole('Admin');
         const u = ctx.user();
+        const synced = (['Items', 'ProductTypes', 'Suppliers'] as const).filter((e) => db.masterData.sources[e] !== 'None');
         const results = [
           { name: 'Send e-mails', result: 'Test mode: e-mails stay in the outbox.' },
+          { name: 'Sync master data', result: synced.length === 0 ? 'No sync source is chosen.' : 'The demo has no ERP or Power BI to reach.' },
           { name: 'CAPA reminders', result: runCapaReminders(db) },
           { name: RETENTION_JOB, result: runRetention(db, { id: u.id, name: u.name }).message },
         ];

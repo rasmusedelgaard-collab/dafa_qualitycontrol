@@ -4,6 +4,7 @@ import type { Id, LanguageCode } from '../types';
 import { newId, nowIso, type MockDb, type MockUser } from './db';
 import type { MockInspection } from './inspections';
 import type { MockCapa } from './capas';
+import { channels } from './preferences';
 
 const TEXTS: Record<LanguageCode, Record<string, string>> = {
   en: {
@@ -100,8 +101,9 @@ export const supplierUsers = (db: MockDb, supplierId: Id | null): MockUser[] =>
   supplierId ? db.users.filter((u) => u.active && u.isExternal && u.supplierId === supplierId) : [];
 
 function push(db: MockDb, user: MockUser, kind: string, title: string, intro: string, line: string, link: string): void {
-  db.notifications.push({ id: newId(), userId: user.id, createdAt: nowIso(), kind, title, text: [intro, line].filter(Boolean).join(' '), link, read: false });
-  if (user.email) {
+  const wants = channels(user, kind);
+  if (wants.inApp) db.notifications.push({ id: newId(), userId: user.id, createdAt: nowIso(), kind, title, text: [intro, line].filter(Boolean).join(' '), link, read: false });
+  if (wants.email && user.email) {
     db.outbox.unshift({
       id: newId(),
       createdAt: nowIso(),

@@ -224,26 +224,39 @@ public sealed class NotificationService
                     continue;
                 }
             }
-            AddFor(user, kind, build(user), key);
+            // Release 4: the user's choice per notification type (in-app and/or e-mail; neither skips the user).
+            var channels = Notifications.NotificationPreferences.For(user, kind);
+            if (!channels.Any)
+            {
+                continue;
+            }
+            AddFor(user, kind, build(user), key, channels);
             count++;
         }
         return count;
     }
 
-    private void AddFor(AppUser user, string kind, NotificationMessage message, string? key)
+    private void AddFor(AppUser user, string kind, NotificationMessage message, string? key, Notifications.NotificationChannels channels)
     {
-        _db.Notifications.Add(new Notification
+        // Without in-app the row is still stored (hidden) when it carries a dedup key, so a reminder
+        // job does not send the e-mail again on its next run.
+        if (channels.InApp || key is not null)
         {
-            Id = Guid.NewGuid(),
-            UserId = user.Id,
-            CreatedAt = _clock.UtcNow,
-            Kind = kind,
-            Title = Cut(message.Title, 300),
-            Text = message.Text,
-            Link = Cut(message.Link, 300),
-            DedupKey = key
-        });
-        if (!string.IsNullOrWhiteSpace(user.Email))
+            _db.Notifications.Add(new Notification
+            {
+                Id = Guid.NewGuid(),
+                UserId = user.Id,
+                CreatedAt = _clock.UtcNow,
+                Kind = kind,
+                Title = Cut(message.Title, 300),
+                Text = message.Text,
+                Link = Cut(message.Link, 300),
+                DedupKey = key,
+                Hidden = !channels.InApp,
+                ReadAt = channels.InApp ? null : _clock.UtcNow
+            });
+        }
+        if (channels.Email && !string.IsNullOrWhiteSpace(user.Email))
         {
             _db.Outbox.Add(new OutboxMessage
             {
@@ -351,7 +364,7 @@ public sealed record JobResult(string Name, string Result);
 /// <summary>Sends queued e-mails through the configured sender.</summary>
 public sealed class OutboxDispatchJob : IJob
 {
-    /// <summary>Attempts per message before it is left as failed (shown in Settings › System › E-mail outbox).</summary>
+    /// <summary>Attempts per message before it is left as failed (shown in Settings › E-mail outbox).</summary>
     public const int MaxAttempts = 5;
 
     private readonly IAppDbContext _db;

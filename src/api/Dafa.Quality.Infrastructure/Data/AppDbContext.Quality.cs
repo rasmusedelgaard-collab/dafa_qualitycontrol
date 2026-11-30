@@ -6,6 +6,7 @@ namespace Dafa.Quality.Infrastructure.Data;
 public sealed partial class AppDbContext
 {
     public DbSet<ProductType> ProductTypes => Set<ProductType>();
+    public DbSet<Item> Items => Set<Item>();
     public DbSet<InspectionType> InspectionTypes => Set<InspectionType>();
     public DbSet<Supplier> Suppliers => Set<Supplier>();
     public DbSet<DefectCategory> DefectCategories => Set<DefectCategory>();
@@ -34,6 +35,7 @@ public sealed partial class AppDbContext
         configurationBuilder.Properties<CapaStatus>().HaveConversion<string>().HaveMaxLength(16);
         configurationBuilder.Properties<CapaActionKind>().HaveConversion<string>().HaveMaxLength(16);
         configurationBuilder.Properties<RetentionAction>().HaveConversion<string>().HaveMaxLength(24);
+        configurationBuilder.Properties<MasterDataSource>().HaveConversion<string>().HaveMaxLength(16);
     }
 
     partial void ConfigureDomain(ModelBuilder modelBuilder)
@@ -53,6 +55,17 @@ public sealed partial class AppDbContext
             e.Property(x => x.Code).HasMaxLength(32);
             e.HasIndex(x => x.Code).IsUnique();
         });
+        modelBuilder.Entity<Item>(e =>
+        {
+            e.ToTable("Items");
+            e.Property(x => x.Number).HasMaxLength(64);
+            e.Property(x => x.Name).HasMaxLength(300);
+            e.Property(x => x.ProductTypeCode).HasMaxLength(32);
+            e.Property(x => x.Unit).HasMaxLength(16);
+            e.HasIndex(x => x.Number).IsUnique();
+            e.HasIndex(x => x.ProductTypeCode);
+            e.HasIndex(x => x.Name);
+        });
         modelBuilder.Entity<InspectionType>(e =>
         {
             e.ToTable("InspectionTypes");
@@ -67,6 +80,7 @@ public sealed partial class AppDbContext
             e.Property(x => x.Name).HasMaxLength(200);
             e.Property(x => x.Email).HasMaxLength(320);
             e.Property(x => x.Country).HasMaxLength(64);
+            e.Property(x => x.RegistrationNumber).HasMaxLength(64);
             e.HasIndex(x => x.Number).IsUnique();
         });
         modelBuilder.Entity<DefectCategory>(e =>

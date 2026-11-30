@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useParams } from 'react-router-dom';
 import { permissions, qk, useApi, useLookups, useMe } from '../../app/context';
-import { Button, Card, CardTitle, EmptyState, ErrorState, Field, Pill, Segmented, Select, SkeletonRows, TextInput, Textarea, useToast } from '../../components';
+import { Button, Card, CardTitle, EmptyState, ErrorState, Field, Modal, Pill, Segmented, Select, SkeletonRows, TextInput, Textarea, useToast } from '../../components';
 import { ITEM_TYPES, SEVERITIES, type ItemType, type SamplingSettings, type Template, type TemplateInput, type TemplateItem, type TemplateSection, type Text } from '../../api/types';
 import { AQL_VALUES } from '../../lib/aql';
 import { fieldErrors } from '../../lib/errors';
@@ -108,20 +108,31 @@ function EditorBody({ template }: { template: Template }) {
     },
     onError,
   });
+  // Release 4 (B8): a checklist no inspection used can be deleted with all its versions.
+  const list = useQuery({ queryKey: qk.templates(), queryFn: () => api.getTemplates(), enabled: canEdit });
+  const family = (list.data ?? []).filter((x) => x.familyId === template.familyId);
+  const unused = family.length > 0 && family.every((x) => x.inspectionCount === 0);
+  const [confirm, setConfirm] = useState<'delete' | 'deleteAll' | null>(null);
   const action = useMutation({
-    mutationFn: async (kind: 'version' | 'copy' | 'retire' | 'delete') => {
+    mutationFn: async (kind: 'version' | 'copy' | 'retire' | 'delete' | 'deleteAll') => {
       if (kind === 'version') return api.newTemplateVersion(template.id);
       if (kind === 'copy') return api.copyTemplate(template.id);
       if (kind === 'retire') return api.retireTemplate(template.id);
-      await api.deleteTemplate(template.id);
+      if (kind === 'deleteAll') await api.deleteTemplateFamily(template.id);
+      else await api.deleteTemplate(template.id);
       return null;
     },
-    onSuccess: async (t) => {
+    onSuccess: async (t, kind) => {
+      setConfirm(null);
       await client.invalidateQueries({ queryKey: qk.templates() });
+      if (kind === 'deleteAll') toast.show('Checklist deleted.');
       if (t) navigate(`/templates/${t.id}`);
       else navigate('/templates');
     },
-    onError: (e) => toast.error(e),
+    onError: (e) => {
+      setConfirm(null);
+      toast.error(e);
+    },
   });
 
   return (
@@ -152,9 +163,14 @@ function EditorBody({ template }: { template: Template }) {
               <Button size="md" icon="send" loading={publish.isPending} onClick={() => publish.mutate()}>
                 Publish
               </Button>
-              <Button size="md" variant="ghost" icon="trash" onClick={() => action.mutate('delete')}>
+              <Button size="md" variant="ghost" icon="trash" onClick={() => setConfirm('delete')}>
                 Delete draft
               </Button>
+              {unused && family.length > 1 ? (
+                <Button size="md" variant="ghost" icon="trash" onClick={() => setConfirm('deleteAll')}>
+                  Delete checklist
+                </Button>
+              ) : null}
             </>
           ) : (
             <>
@@ -169,9 +185,37 @@ function EditorBody({ template }: { template: Template }) {
                   Retire
                 </Button>
               ) : null}
+              {unused ? (
+                <Button size="md" variant="ghost" icon="trash" onClick={() => setConfirm('deleteAll')}>
+                  Delete checklist
+                </Button>
+              ) : null}
             </>
           )}
         </div>
+      ) : null}
+      {canEdit && list.data && !unused ? <p className="caption">This checklist has been used by inspections, so it cannot be deleted. Retire it when it should no longer be used.</p> : null}
+      {confirm ? (
+        <Modal
+          title={confirm === 'deleteAll' ? 'Delete the checklist?' : 'Delete this draft?'}
+          onClose={() => setConfirm(null)}
+          footer={
+            <>
+              <Button variant="secondary" onClick={() => setConfirm(null)}>
+                Cancel
+              </Button>
+              <Button variant="danger" icon="trash" loading={action.isPending} onClick={() => action.mutate(confirm)}>
+                {confirm === 'deleteAll' ? 'Delete checklist' : 'Delete draft'}
+              </Button>
+            </>
+          }
+        >
+          <p>
+            {confirm === 'deleteAll'
+              ? `“${template.name}” and all its ${family.length === 1 ? 'version' : `${family.length} versions`} will be deleted. No inspection has used it. This cannot be undone.`
+              : `Version ${template.version} of “${template.name}” will be deleted. Earlier versions are kept. This cannot be undone.`}
+          </p>
+        </Modal>
       ) : null}
 
       <GeneralCard value={draft} onChange={change} errors={errors} readOnly={!editable} />

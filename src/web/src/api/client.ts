@@ -123,6 +123,29 @@ export function createHttpApi(): Api {
     saveDefectType: (id, input) => (id ? put(`admin/reference/defect-types/${id}`, input) : post('admin/reference/defect-types', input)),
     updateSite: (id, input) => put(`admin/reference/sites/${id}`, input),
     saveFxRates: (rates) => put('admin/reference/fx-rates', { rates }),
+    getUsage: (kind, id) => get(`admin/reference/${kind}/${id}/usage`),
+    deleteReference: (kind, id) => del(`admin/reference/${kind}/${id}`),
+
+    getBranding: () => get('branding'),
+    logoUrl: (theme, version) => `${BASE}/branding/logo${qs({ theme: theme === 'dark' ? 'dark' : undefined, v: version })}`,
+    getGeneralSettings: () => get('admin/settings'),
+    saveGeneralSettings: (input) => put('admin/settings/general', input),
+    saveNotificationSettings: (input) => put('admin/settings/notifications', input),
+    uploadLogo: (variant, file, raster) => {
+      const form = new FormData();
+      form.append('file', file, file.name);
+      if (raster) form.append('raster', raster, 'logo.png');
+      return json(`admin/settings/logo${qs({ variant })}`, { method: 'POST', body: form });
+    },
+    deleteLogo: (variant) => json(`admin/settings/logo${qs({ variant })}`, { method: 'DELETE' }),
+
+    getItems: (query) => get(`admin/items${qs(query)}`),
+    saveItem: (id, input) => (id ? put(`admin/items/${id}`, input) : post('admin/items', input)),
+    getMasterData: () => get('admin/master-data'),
+    saveMasterDataSync: (input) => put('admin/master-data/sync', input),
+    savePowerBi: (input) => put('admin/master-data/power-bi', input),
+    testMasterDataSource: (source) => post(`admin/master-data/test/${source}`),
+    syncMasterData: (entity) => post(`admin/master-data/sync-now${qs({ entity })}`),
 
     searchOrders: (query) => get(`orders${qs(query)}`),
     lookupOrder: (code) => get(`orders/lookup${qs({ code })}`),
@@ -141,6 +164,7 @@ export function createHttpApi(): Api {
     copyTemplate: (id) => post(`templates/${id}/copy`),
     retireTemplate: (id) => post(`templates/${id}/retire`),
     deleteTemplate: (id) => del(`templates/${id}`),
+    deleteTemplateFamily: (id) => del(`templates/${id}/all`),
 
     getInspections: (query) => get(`inspections${qs(query)}`),
     getInspection: (id) => get(`inspections/${id}`),
@@ -217,6 +241,8 @@ export function createHttpApi(): Api {
     getNotifications: () => get('notifications'),
     markNotificationRead: (id) => post(`notifications/${id}/read`),
     markAllNotificationsRead: () => post('notifications/read'),
+    getNotificationPreferences: () => get('me/notifications'),
+    saveNotificationPreferences: (preferences) => put('me/notifications', { preferences }),
 
     getAudit: (query) => get(`admin/system/audit${qs(query)}`),
     getAuditOptions: () => get('admin/system/audit/options'),

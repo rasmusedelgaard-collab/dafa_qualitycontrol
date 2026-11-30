@@ -1358,7 +1358,7 @@ export const da: Messages = {
   'ai.suggestionsFor': 'Foreslåede fejltyper',
   'ai.rootCauseTitle': 'Forslag til grundårsag',
   'ai.rootCauseIntro': 'Få en 5-hvorfor-kæde, en grundårsag og handlinger at starte fra. De udfyldes kun, når du vælger dem, og du kan ændre dem, før du gemmer.',
-  'ai.notes': 'Ekstra fakta (valgfrit)',
+  'ai.notes': 'Ekstra fakta',
   'ai.notesHint': 'Alt det, CAPA\'en ikke nævner endnu. Ingen personoplysninger.',
   'ai.suggestRootCause': 'Foreslå grundårsag',
   'ai.again': 'Foreslå igen',

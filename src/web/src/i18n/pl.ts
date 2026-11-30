@@ -1358,7 +1358,7 @@ export const pl: Messages = {
   'ai.suggestionsFor': 'Proponowane typy wad',
   'ai.rootCauseTitle': 'Propozycja przyczyny źródłowej',
   'ai.rootCauseIntro': 'Otrzymaj łańcuch 5 x dlaczego, przyczynę źródłową i działania na początek. Są wpisywane dopiero po wybraniu i możesz je zmienić przed zapisaniem.',
-  'ai.notes': 'Dodatkowe fakty (opcjonalnie)',
+  'ai.notes': 'Dodatkowe fakty',
   'ai.notesHint': 'Wszystko, czego CAPA jeszcze nie zawiera. Bez danych osobowych.',
   'ai.suggestRootCause': 'Zaproponuj przyczynę',
   'ai.again': 'Zaproponuj ponownie',

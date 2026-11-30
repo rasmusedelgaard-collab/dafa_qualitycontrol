@@ -3867,3 +3867,6 @@ button.audit-card:focus-visible {
     align-items: stretch;
   }
 }
+.integration-body {
+  gap: 14px;
+}

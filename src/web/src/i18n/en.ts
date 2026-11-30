@@ -1359,7 +1359,7 @@ export const en = {
   'ai.suggestionsFor': 'Suggested defect types',
   'ai.rootCauseTitle': 'Root-cause suggestion',
   'ai.rootCauseIntro': 'Get a 5-why chain, a root cause and actions to start from. They are filled in only when you choose them, and you can change them before you save.',
-  'ai.notes': 'Extra facts (optional)',
+  'ai.notes': 'Extra facts',
   'ai.notesHint': 'Anything the CAPA does not say yet. No personal data.',
   'ai.suggestRootCause': 'Suggest root cause',
   'ai.again': 'Suggest again',

@@ -1358,7 +1358,7 @@ export const it: Messages = {
   'ai.suggestionsFor': 'Tipi di difetto suggeriti',
   'ai.rootCauseTitle': 'Suggerimento sulla causa radice',
   'ai.rootCauseIntro': 'Ottieni una catena dei 5 perché, una causa radice e azioni da cui partire. Vengono inseriti solo quando li scegli e puoi modificarli prima di salvare.',
-  'ai.notes': 'Fatti aggiuntivi (facoltativo)',
+  'ai.notes': 'Fatti aggiuntivi',
   'ai.notesHint': 'Tutto ciò che la CAPA non dice ancora. Nessun dato personale.',
   'ai.suggestRootCause': 'Suggerisci causa radice',
   'ai.again': 'Suggerisci di nuovo',

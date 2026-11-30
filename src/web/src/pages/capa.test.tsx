@@ -2,6 +2,7 @@ import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import { createMockApi } from '../api/mock/mockApi';
+import { chooseFilter } from '../test/filters';
 import { USERS, renderApp } from '../test/renderApp';
 
 /** A mock API where Mette (QC manager, Denmark) works in English. */
@@ -26,12 +27,12 @@ describe('CAPA', () => {
     expect(within(table).queryByText('Adhesive residue on release liner')).not.toBeInTheDocument();
     expect(within(table).getByText(/Overdue/)).toBeInTheDocument();
 
-    await user.selectOptions(screen.getByRole('combobox', { name: 'Due date' }), 'overdue');
+    await chooseFilter(user, 'Due date', 'Overdue');
     await waitFor(() => expect(within(screen.getByRole('table', { name: 'CAPA' })).getAllByRole('row')).toHaveLength(2));
     expect(within(screen.getByRole('table', { name: 'CAPA' })).getByText('Dimensional deviation on die-cut foam parts')).toBeInTheDocument();
 
-    await user.selectOptions(screen.getByRole('combobox', { name: 'Due date' }), '');
-    await user.selectOptions(screen.getByRole('combobox', { name: 'Status' }), 'Closed');
+    await chooseFilter(user, 'Due date', 'All');
+    await chooseFilter(user, 'Status', 'Closed');
     expect(await within(screen.getByRole('table', { name: 'CAPA' })).findByText('Adhesive residue on release liner')).toBeInTheDocument();
 
     // Sara verifies (admin): the badge counts CAPAs waiting for verification.

@@ -1,8 +1,6 @@
 // Rules and links shared by the admin screens (kept apart from the components for fast refresh).
 import type { AdminUser, AuditEvent, Id } from '../../api/types';
 
-export const AUDIT_PAGE_SIZE = 50;
-
 /** Where an audit event's entity lives in the app (null: no screen of its own). */
 export function auditEntityLink(e: Pick<AuditEvent, 'entityType' | 'entityId' | 'entityExists'>): string | null {
   if (!e.entityExists || !e.entityId) return null;

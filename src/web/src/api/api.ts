@@ -82,6 +82,8 @@ import type {
   ProblemDetails,
   SignatureInput,
   Site,
+  SearchResult,
+  ThemePreference,
 } from './types';
 
 function firstFieldMessage(problem: ProblemDetails): string | undefined {
@@ -117,6 +119,10 @@ export interface Api {
   logout(): Promise<void>;
   getMe(): Promise<Me>;
   setLanguage(language: LanguageCode): Promise<void>;
+  /** Light, dark or system, stored with the user. */
+  setTheme(theme: ThemePreference): Promise<void>;
+  /** Global search: what the user can see, grouped by kind (at least two characters). */
+  search(q: string): Promise<SearchResult>;
   /** Whether an invitation link can still be used, and whose it is (before sign-in). */
   checkInvitation(token: string): Promise<InvitationInfo>;
   /** Dev mode: use the invitation and sign in as the invited supplier user. */

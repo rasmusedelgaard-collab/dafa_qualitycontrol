@@ -3,7 +3,7 @@ import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import type { SupplierScore } from '../../api/types';
 import { permissions, useApi, useMe } from '../../app/context';
-import { Card, ChipSelect, EmptyState, ErrorState, Pill, SkeletonRows, Table, type Column } from '../../components';
+import { Card, ChipSelect, EmptyState, ErrorState, Pager, Pill, SkeletonRows, Table, useTableView, type Column } from '../../components';
 import { useI18n } from '../../i18n';
 import { formatDate } from '../../lib/dates';
 import { formatNumber } from '../../lib/displayFormat';
@@ -25,7 +25,7 @@ export function RatingPill({ score }: { score: Pick<SupplierScore, 'rating' | 's
   );
 }
 
-/** Manage › Dashboards › Suppliers: the scorecard (T18). Worst score first. */
+/** Manage › Suppliers: the scorecard (T18). Worst score first. */
 export function Suppliers() {
   const api = useApi();
   const me = useMe();
@@ -38,19 +38,30 @@ export function Suppliers() {
   const allowed = permissions(me).canSeeDashboards;
   const card = useQuery({ queryKey: ['dashboards', 'suppliers', query], queryFn: () => api.getSupplierScorecard(query), enabled: allowed, placeholderData: keepPreviousData });
 
+  const d = card.data;
+  const cur = d?.currency ?? 'DKK';
+  const href = (s: SupplierScore) => `/suppliers/${s.supplierId}${location.search}`;
+  const sorted = d ? sortSuppliers(d.suppliers, sort) : [];
+  // Sorting stays with sortSuppliers (ties by name); the view adds the heading filters and pages.
+  const view = useTableView<SupplierScore>(
+    sorted,
+    [
+      { key: 'name', filter: (s) => ({ value: s.supplierId, label: s.name }) },
+      { key: 'rating', filter: (s) => (s.rating ? { value: s.rating, label: s.rating } : { value: '-', label: '–' }) },
+      { key: 'capas', filter: (s) => (s.overdueCapas > 0 ? { value: 'overdue', label: t('capa.overdue') } : null) },
+    ],
+    { tableId: 'suppliers' },
+  );
+  const rows = view.rows;
+
   if (!allowed) {
     return (
       <div className="page">
-        <h1 className="h1">{t('nav.dashboards')}</h1>
+        <h1 className="h1">{t('nav.suppliers')}</h1>
         <EmptyState icon="chart" title={t('dash.noAccess')} />
       </div>
     );
   }
-
-  const d = card.data;
-  const cur = d?.currency ?? 'DKK';
-  const href = (s: SupplierScore) => `/dashboards/suppliers/${s.supplierId}${location.search}`;
-  const rows = d ? sortSuppliers(d.suppliers, sort) : [];
   const columns: Column<SupplierScore>[] = [
     {
       key: 'name',
@@ -102,7 +113,7 @@ export function Suppliers() {
   return (
     <div className="page dash">
       <DashboardHead
-        section="suppliers"
+        hideSupplier
         title={t('sup.title')}
         subtitle={d ? `${formatDate(d.from)} – ${formatDate(d.to)}. ${query.siteId ? t('copq.inSiteCurrency', { currency: cur }) : t('copq.inDkk')}` : undefined}
         exportFile={d ? () => api.exportSupplierScorecard(query) : undefined}
@@ -117,14 +128,14 @@ export function Suppliers() {
         <Card pad>
           <ErrorState onRetry={() => void card.refetch()} />
         </Card>
-      ) : rows.length === 0 ? (
+      ) : sorted.length === 0 ? (
         <Card pad>
           <EmptyState icon="building" title={t('sup.empty')} />
         </Card>
       ) : (
         <Card className="dash-card" aria-busy={card.isFetching || undefined}>
           <div className="hide-phone sup-table">
-            <Table caption={t('sup.title')} columns={columns} rows={rows} rowKey={(s) => s.supplierId} sort={sort} onSort={setSort} onRowClick={(s) => navigate(href(s))} minWidth={860} />
+            <Table caption={t('sup.title')} columns={view.decorate(columns)} rows={rows} rowKey={(s) => s.supplierId} sort={sort} onSort={setSort} onRowClick={(s) => navigate(href(s))} />
           </div>
           <div className="show-phone sup-cards">
             <div className="toolbar">
@@ -160,6 +171,7 @@ export function Suppliers() {
               ))}
             </ul>
           </div>
+          <Pager total={view.total} paging={view.paging} label={t('sup.title')} />
         </Card>
       )}
     </div>

@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import { permissions, qk, useApi, useLookups, useMe } from '../../app/context';
-import { Button, Card, EmptyState, ErrorState, Pill, SkeletonRows, Table, useToast, type Column } from '../../components';
+import { Button, Card, EmptyState, ErrorState, Pill, Pager, SkeletonRows, Table, useTableView, useToast, type Column } from '../../components';
 import type { TemplateSummary } from '../../api/types';
 import { SAMPLING_LABEL, STATUS_TONE, emptyTemplate } from './labels';
 import { formatDate } from '../../lib/dates';
@@ -41,7 +41,18 @@ export function TemplateList() {
     { key: 'published', header: 'Published', render: (x) => (x.publishedAt ? formatDate(x.publishedAt) : '–') },
   ];
   // Retired versions last, so the list shows what is in use first.
-  const rows = [...(list.data ?? [])].sort((a, b) => Number(a.status === 'Retired') - Number(b.status === 'Retired') || a.name.localeCompare(b.name) || b.version - a.version);
+  const sorted = [...(list.data ?? [])].sort((a, b) => Number(a.status === 'Retired') - Number(b.status === 'Retired') || a.name.localeCompare(b.name) || b.version - a.version);
+
+  const view = useTableView<TemplateSummary>(
+    sorted,
+    [
+      { key: 'name', sort: (x) => x.name.toLowerCase() },
+      { key: 'status', filter: (x) => ({ value: x.status, label: x.status }) },
+      { key: 'types', filter: (x) => (x.inspectionTypeIds.length === 1 ? { value: x.inspectionTypeIds[0]!, label: typeNames(x.inspectionTypeIds) } : null) },
+      { key: 'published', sort: (x) => x.publishedAt },
+    ],
+    { tableId: 'templates' },
+  );
 
   return (
     <div className="page">
@@ -61,10 +72,13 @@ export function TemplateList() {
           <SkeletonRows rows={5} label={t('common.loading')} />
         ) : list.isError ? (
           <ErrorState onRetry={() => void list.refetch()} />
-        ) : rows.length === 0 ? (
+        ) : sorted.length === 0 ? (
           <EmptyState icon="list" title="No checklists yet" text={canEdit ? 'Create the first checklist.' : undefined} />
         ) : (
-          <Table caption="Checklists" columns={columns} rows={rows} rowKey={(x) => x.id} onRowClick={(x) => navigate(`/templates/${x.id}`)} />
+          <>
+            <Table caption="Checklists" columns={view.decorate(columns)} rows={view.rows} rowKey={(x) => x.id} sort={view.sort} onSort={view.setSort} onRowClick={(x) => navigate(`/templates/${x.id}`)} />
+            <Pager total={view.total} paging={view.paging} label="Checklists" />
+          </>
         )}
       </Card>
     </div>

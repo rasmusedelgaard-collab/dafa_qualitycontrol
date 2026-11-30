@@ -1,6 +1,6 @@
 import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { createMockApi } from '../api/mock/mockApi';
 import { USERS, renderApp } from '../test/renderApp';
 
@@ -15,6 +15,37 @@ describe('sign-in and shell', () => {
     expect(within(nav).getByRole('link', { name: /Ny inspektion/ })).toBeInTheDocument();
     // Inspectors have no settings.
     expect(within(nav).queryByRole('link', { name: /Indstillinger/ })).not.toBeInTheDocument();
+  });
+
+  it('switches to the dark theme and stores the choice for the user', async () => {
+    const { api } = renderApp('/profile');
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: /Sara Dahl/ }));
+    const group = await screen.findByRole('radiogroup', { name: 'Theme' });
+    expect(within(group).getByRole('radio', { name: 'System' })).toBeChecked();
+    await user.click(within(group).getByRole('radio', { name: 'Dark' }));
+    expect(document.documentElement.dataset.theme).toBe('dark');
+    await vi.waitFor(async () => expect((await api.getMe()).theme).toBe('dark'));
+    await user.click(within(group).getByRole('radio', { name: 'Light' }));
+    expect(document.documentElement.dataset.theme).toBe('light');
+  });
+
+  it('finds records from the top bar with the keyboard', async () => {
+    renderApp('/');
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: /Sara Dahl/ }));
+    await screen.findByRole('heading', { name: 'Hello, Sara' });
+    await user.keyboard('{Control>}k{/Control}');
+    const box = screen.getByRole('combobox', { name: 'Search everything' });
+    expect(box).toHaveFocus();
+    await user.keyboard('foam');
+    const list = await screen.findByRole('listbox', { name: 'Search results' });
+    expect(within(list).getAllByRole('option').length).toBeGreaterThan(1);
+    expect(within(list).getAllByRole('option')[0]).toHaveAttribute('aria-selected', 'true');
+    await user.keyboard('{ArrowDown}');
+    expect(within(list).getAllByRole('option')[1]).toHaveAttribute('aria-selected', 'true');
+    await user.keyboard('{Enter}');
+    expect(screen.queryByRole('listbox', { name: 'Search results' })).not.toBeInTheDocument();
   });
 
   it('shows settings to administrators', async () => {

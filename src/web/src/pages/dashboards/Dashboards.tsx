@@ -3,17 +3,16 @@ import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import type { CapaStats, InspectorWorkload, ParetoRow, QualityDashboard, QualityExportTable, SiteKpi } from '../../api/types';
 import { permissions, useApi, useMe } from '../../app/context';
-import { Card, CardTitle, EmptyState, ErrorState, SkeletonRows, Table, type Column } from '../../components';
+import { Card, CardTitle, EmptyState, ErrorState, Pager, SkeletonRows, Table, useTableView, type Column } from '../../components';
 import { useI18n, useText, type MessageKey } from '../../i18n';
-import { formatDate } from '../../lib/dates';
 import { formatNumber } from '../../lib/displayFormat';
-import { dec, duration, pct, useDashboardFilters } from './dashboardUtils';
-import { Bars, DashboardHead, ExportButton, KpiTile, Split, StatTile, TrendCard } from './shared';
+import { dec, duration, monthRange, pct, registerLink, useDashboardFilters, usePeriodText } from './dashboardUtils';
+import { Bars, DashboardHead, ExportButton, FilterNote, KpiTile, Split, StatTile, TrendCard } from './shared';
 
 type TrendMetric = 'passRate' | 'firstPassYield' | 'defectsPer100' | 'completed';
 
 /** Top defects by quantity; bars of the types that start before 80 % are highlighted. */
-export function Pareto({ rows, title, note, action }: { rows: ParetoRow[]; title: string; note?: string; action?: ReactNode }) {
+export function Pareto({ rows, title, note, action, link }: { rows: ParetoRow[]; title: string; note?: string; action?: ReactNode; link?: (defectTypeId: string) => string }) {
   const { t } = useI18n();
   const text = useText();
   const label = (r: ParetoRow) => (r.isOther ? t('dash.other') : r.name ? text(r.name) : t('dash.uncatalogued'));
@@ -37,6 +36,7 @@ export function Pareto({ rows, title, note, action }: { rows: ParetoRow[]; title
               display: formatNumber(r.quantity, 2),
               secondary: pct(r.cumulativePercent),
               strong: r.cumulativePercent - r.percent < 80,
+              to: r.defectTypeId && link ? link(r.defectTypeId) : undefined,
             }))}
           />
         </>
@@ -90,14 +90,42 @@ function CapaCard({ capas, siteId, supplierId }: { capas: CapaStats; siteId?: st
   );
 }
 
-/** Manage › Dashboards: quality KPIs for the Group CFO and site QC managers (T14, filters and CAPAs T18). */
+/** Manage › Dashboards: quality KPIs for the Group CFO and site QC managers (T14, filters and CAPAs T18, drill-down R4). */
 export function Dashboards() {
   const api = useApi();
   const me = useMe();
   const { t } = useI18n();
-  const { query } = useDashboardFilters();
+  const period = usePeriodText();
+  const { query, setFilter, setRange } = useDashboardFilters();
   const allowed = permissions(me).canSeeDashboards;
   const dash = useQuery({ queryKey: ['dashboards', 'quality', query], queryFn: () => api.getQualityDashboard(query), enabled: allowed, placeholderData: keepPreviousData });
+  const d = dash.data;
+
+  const sites = useTableView<SiteKpi>(
+    d?.sites ?? [],
+    [
+      { key: 'site', sort: (s) => s.siteCode, filter: (s) => ({ value: s.siteId, label: s.siteCode }) },
+      { key: 'completed', sort: (s) => s.kpis.completed },
+      { key: 'pass', sort: (s) => s.kpis.passRate },
+      { key: 'fpy', sort: (s) => s.kpis.firstPassYield },
+      { key: 'per100', sort: (s) => s.kpis.defectsPer100 },
+      { key: 'lead', sort: (s) => s.kpis.avgLeadTimeHours },
+      { key: 'wait', sort: (s) => s.kpis.avgApprovalWaitHours },
+      { key: 'open', sort: (s) => s.open.total },
+    ],
+    { tableId: 'dash-sites' },
+  );
+  const workload = useTableView<InspectorWorkload>(
+    d?.inspectors ?? [],
+    [
+      { key: 'name', sort: (w) => w.name.toLowerCase(), filter: (w) => ({ value: w.userId, label: w.name || '–' }) },
+      { key: 'progress', sort: (w) => w.inProgress },
+      { key: 'waiting', sort: (w) => w.waitingApproval },
+      { key: 'returned', sort: (w) => w.returned },
+      { key: 'completed', sort: (w) => w.completed },
+    ],
+    { tableId: 'dash-workload' },
+  );
 
   if (!allowed) {
     return (
@@ -108,8 +136,9 @@ export function Dashboards() {
     );
   }
 
-  const d = dash.data;
   const csv = (table: QualityExportTable, label: string) => <ExportButton iconOnly file={() => api.exportQualityDashboard(query, table)} label={t('dash.exportOf', { name: label })} />;
+  const inspections = (extra: Record<string, string | undefined> = {}, completed = true) => registerLink('/inspections', query, extra, completed);
+  const defects = (extra: Record<string, string | undefined> = {}) => registerLink('/defects', query, extra);
   const siteColumns: Column<SiteKpi>[] = [
     { key: 'site', header: t('common.site'), render: (s) => <strong>{s.siteCode}</strong> },
     { key: 'completed', header: t('dash.completedShort'), className: 'num', render: (s) => formatNumber(s.kpis.completed) },
@@ -121,7 +150,15 @@ export function Dashboards() {
     { key: 'open', header: t('dash.open'), className: 'num', render: (s) => formatNumber(s.open.total) },
   ];
   const workloadColumns: Column<InspectorWorkload>[] = [
-    { key: 'name', header: t('dash.inspector'), render: (w) => w.name || '–' },
+    {
+      key: 'name',
+      header: t('dash.inspector'),
+      render: (w) => (
+        <Link to={inspections({ inspector: w.userId }, false)} onClick={(e) => e.stopPropagation()}>
+          {w.name || '–'}
+        </Link>
+      ),
+    },
     { key: 'progress', header: t('dash.inProgress'), className: 'num', render: (w) => formatNumber(w.inProgress) },
     { key: 'waiting', header: t('dash.waiting'), className: 'num', render: (w) => formatNumber(w.waitingApproval) },
     { key: 'returned', header: t('dash.returned'), className: 'num', render: (w) => formatNumber(w.returned) },
@@ -129,15 +166,14 @@ export function Dashboards() {
   ];
   const metricLabel: Record<TrendMetric, string> = { passRate: t('dash.passRate'), firstPassYield: t('dash.fpy'), defectsPer100: t('dash.per100'), completed: t('dash.inspections') };
   type Point = QualityDashboard['trend'][number];
+  const onMonth = (month: string) => {
+    const r = monthRange(month, query);
+    setRange(r.from, r.to);
+  };
 
   return (
     <div className="page dash">
-      <DashboardHead
-        section="quality"
-        title={t('dash.title')}
-        subtitle={d ? t('dash.subtitle', { from: formatDate(d.from), to: formatDate(d.to), prevFrom: formatDate(d.previousFrom), prevTo: formatDate(d.previousTo) }) : undefined}
-        exportFile={d ? () => api.exportQualityDashboard(query) : undefined}
-      />
+      <DashboardHead section="quality" title={t('dash.title')} subtitle={d ? period(d) : undefined} exportFile={d ? () => api.exportQualityDashboard(query) : undefined} />
 
       {dash.isLoading ? (
         <Card pad>
@@ -150,13 +186,18 @@ export function Dashboards() {
       ) : (
         <>
           <section className="kpis" aria-label={t('dash.title')} aria-busy={dash.isFetching || undefined}>
-            <KpiTile label={t('dash.completed')} hint={t('dash.hintCompleted')} kind="count" current={d.current.completed} previous={d.previous.completed} good={null} />
+            <KpiTile label={t('dash.completed')} hint={t('dash.hintCompleted')} kind="count" current={d.current.completed} previous={d.previous.completed} good={null} to={inspections()} />
             <KpiTile label={t('dash.passRate')} hint={t('dash.hintPassRate')} kind="pct" current={d.current.passRate} previous={d.previous.passRate} good="up" />
             <KpiTile label={t('dash.fpy')} hint={t('dash.hintFpy')} kind="pct" current={d.current.firstPassYield} previous={d.previous.firstPassYield} good="up" />
-            <KpiTile label={t('dash.per100')} hint={t('dash.hintPer100')} kind="per100" current={d.current.defectsPer100} previous={d.previous.defectsPer100} good="down" />
+            <KpiTile label={t('dash.per100')} hint={t('dash.hintPer100')} kind="per100" current={d.current.defectsPer100} previous={d.previous.defectsPer100} good="down" to={defects()} />
             <KpiTile label={t('dash.leadTime')} hint={t('dash.hintLead')} kind="hours" current={d.current.avgLeadTimeHours} previous={d.previous.avgLeadTimeHours} good="down" />
             <KpiTile label={t('dash.approvalWait')} hint={t('dash.hintWait')} kind="hours" current={d.current.avgApprovalWaitHours} previous={d.previous.avgApprovalWaitHours} good="down" />
-            <StatTile label={t('dash.open')} value={formatNumber(d.open.total)} hint={t('dash.openSplit', { inProgress: d.open.inProgress, waiting: d.open.waitingApproval, returned: d.open.returned })} />
+            <StatTile
+              label={t('dash.open')}
+              value={formatNumber(d.open.total)}
+              hint={t('dash.openSplit', { inProgress: d.open.inProgress, waiting: d.open.waitingApproval, returned: d.open.returned })}
+              to={inspections({ status: 'InProgress,Submitted,Returned' }, false)}
+            />
           </section>
 
           {d.current.completed === 0 ? <EmptyState compact title={t('dash.empty')} /> : null}
@@ -171,6 +212,7 @@ export function Dashboards() {
               value={(p, m) => (m === 'completed' ? p.kpis.completed : p.kpis[m])}
               display={(v, m) => (m === 'completed' ? (v === null ? '–' : formatNumber(v)) : m === 'defectsPer100' ? dec(v) : pct(v))}
               scale={(m) => (m === 'passRate' || m === 'firstPassYield' ? 100 : undefined)}
+              onMonth={onMonth}
               columns={[
                 { key: 'completed', header: t('dash.completedShort'), className: 'num', render: (p) => formatNumber(p.kpis.completed) },
                 { key: 'pass', header: t('dash.passRate'), className: 'num', render: (p) => pct(p.kpis.passRate) },
@@ -178,7 +220,7 @@ export function Dashboards() {
                 { key: 'per100', header: t('dash.per100'), className: 'num', render: (p) => dec(p.kpis.defectsPer100) },
               ]}
             />
-            <Pareto rows={d.pareto} title={t('dash.pareto')} note={t('dash.paretoNote')} action={d.pareto.length ? csv('pareto', t('dash.pareto')) : undefined} />
+            <Pareto rows={d.pareto} title={t('dash.pareto')} note={t('dash.paretoNote')} action={d.pareto.length ? csv('pareto', t('dash.pareto')) : undefined} link={(id) => defects({ dtype: id })} />
             <div className="dash-pair">
               <Split
                 id="dash-results"
@@ -186,9 +228,9 @@ export function Dashboards() {
                 empty={t('dash.empty')}
                 action={csv('results', t('dash.results'))}
                 parts={[
-                  { key: 'pass', label: t('result.Pass'), value: d.results.pass, color: 'var(--dot-green)' },
-                  { key: 'cond', label: t('result.ConditionalPass'), value: d.results.conditionalPass, color: 'var(--dot-amber)' },
-                  { key: 'fail', label: t('result.Fail'), value: d.results.fail, color: 'var(--dot-red)' },
+                  { key: 'pass', label: t('result.Pass'), value: d.results.pass, color: 'var(--dot-green)', to: inspections({ result: 'Pass' }) },
+                  { key: 'cond', label: t('result.ConditionalPass'), value: d.results.conditionalPass, color: 'var(--dot-amber)', to: inspections({ result: 'ConditionalPass' }) },
+                  { key: 'fail', label: t('result.Fail'), value: d.results.fail, color: 'var(--dot-red)', to: inspections({ result: 'Fail' }) },
                 ]}
               />
               <Split
@@ -196,7 +238,13 @@ export function Dashboards() {
                 title={t('dash.severity')}
                 empty={t('dash.noDefects')}
                 action={csv('severity', t('dash.severity'))}
-                parts={d.severity.map((s) => ({ key: s.severity, label: t(`severity.${s.severity}` as MessageKey), value: s.quantity, color: s.severity === 'Critical' ? 'var(--dot-red)' : s.severity === 'Major' ? 'var(--dot-amber)' : 'var(--bar-soft)' }))}
+                parts={d.severity.map((s) => ({
+                  key: s.severity,
+                  label: t(`severity.${s.severity}` as MessageKey),
+                  value: s.quantity,
+                  color: s.severity === 'Critical' ? 'var(--dot-red)' : s.severity === 'Major' ? 'var(--dot-amber)' : 'var(--bar-soft)',
+                  to: defects({ severity: s.severity }),
+                }))}
               />
             </div>
             <CapaCard capas={d.capas} siteId={query.siteId} supplierId={query.supplierId} />
@@ -206,16 +254,35 @@ export function Dashboards() {
             <Card className="dash-card">
               <div className="dash-card__head">
                 <CardTitle>{t('dash.sites')}</CardTitle>
+                <p className="caption">{t('dash.sitesHint')}</p>
+                <FilterNote count={sites.activeFilters} onClear={sites.clearFilters} />
               </div>
-              <Table caption={t('dash.sites')} columns={siteColumns} rows={d.sites} rowKey={(s) => s.siteId} minWidth={640} />
+              <Table
+                caption={t('dash.sites')}
+                columns={sites.decorate(siteColumns)}
+                rows={sites.rows}
+                rowKey={(s) => s.siteId}
+                sort={sites.sort}
+                onSort={sites.setSort}
+                onRowClick={(s) => setFilter('siteId', s.siteId)}
+              />
+              <Pager total={sites.total} paging={sites.paging} label={t('dash.sites')} />
             </Card>
           ) : null}
 
           <Card className="dash-card">
             <div className="dash-card__head">
               <CardTitle action={d.inspectors.length ? csv('workload', t('dash.workload')) : undefined}>{t('dash.workload')}</CardTitle>
+              <FilterNote count={workload.activeFilters} onClear={workload.clearFilters} />
             </div>
-            {d.inspectors.length === 0 ? <EmptyState compact title={t('dash.noWorkload')} /> : <Table caption={t('dash.workload')} columns={workloadColumns} rows={d.inspectors} rowKey={(w) => w.userId} minWidth={480} />}
+            {d.inspectors.length === 0 ? (
+              <EmptyState compact title={t('dash.noWorkload')} />
+            ) : (
+              <>
+                <Table caption={t('dash.workload')} columns={workload.decorate(workloadColumns)} rows={workload.rows} rowKey={(w) => w.userId} sort={workload.sort} onSort={workload.setSort} />
+                <Pager total={workload.total} paging={workload.paging} label={t('dash.workload')} />
+              </>
+            )}
           </Card>
         </>
       )}

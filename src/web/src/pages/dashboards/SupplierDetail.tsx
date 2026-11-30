@@ -12,13 +12,13 @@ import { NotFound } from '../NotFound';
 import { CapaCards } from '../capa/CapaCards';
 import { NOT_CLOSED } from '../capa/labels';
 import { Pareto } from './Dashboards';
-import { dec, money, pct, useDashboardFilters, useRatingHint } from './dashboardUtils';
+import { dec, money, monthRange, pct, registerLink, useDashboardFilters, useRatingHint } from './dashboardUtils';
 import { DashboardHead, KpiTile, StatTile, TrendCard } from './shared';
 import { RatingPill } from './Suppliers';
 
 type Metric = 'passRate' | 'defectQuantity' | 'copq' | 'completed';
 
-/** Manage › Dashboards › Suppliers › one supplier: score, trend, top defects and its CAPAs (T18). */
+/** Manage › Suppliers › one supplier: score, trend, top defects and its CAPAs (T18). */
 export function SupplierDetail() {
   const { id = '' } = useParams();
   const api = useApi();
@@ -26,7 +26,7 @@ export function SupplierDetail() {
   const { t } = useI18n();
   const location = useLocation();
   const hint = useRatingHint();
-  const { query } = useDashboardFilters();
+  const { query, setRange } = useDashboardFilters();
   const filters = { ...query, supplierId: undefined };
   const allowed = permissions(me).canSeeDashboards;
   const detail = useQuery({ queryKey: ['dashboards', 'supplier', id, filters], queryFn: () => api.getSupplierDetail(id, filters), enabled: allowed, placeholderData: keepPreviousData });
@@ -54,17 +54,23 @@ export function SupplierDetail() {
   const backSearch = back.toString() ? `?${back.toString()}` : '';
   const metricLabel: Record<Metric, string> = { passRate: t('dash.passRate'), defectQuantity: t('sup.defectQuantity'), copq: t('sup.copq'), completed: t('dash.inspections') };
   type Point = Detail['trend'][number];
+  const scoped = { ...filters, supplierId: id };
+  const inspections = () => registerLink('/inspections', scoped);
+  const defects = (extra: Record<string, string | undefined> = {}) => registerLink('/defects', scoped, extra);
+  const onMonth = (month: string) => {
+    const r = monthRange(month, query);
+    setRange(r.from, r.to);
+  };
   const capaLink = `/capa?supplier=${id}${query.siteId ? `&site=${query.siteId}` : ''}`;
 
   return (
     <div className="page dash">
       <DashboardHead
-        section="suppliers"
         hideSupplier
         title={s?.name ?? t('sup.title')}
         subtitle={d && s ? `${s.number} · ${t('dash.subtitle', { from: formatDate(d.from), to: formatDate(d.to), prevFrom: formatDate(d.previousFrom), prevTo: formatDate(d.previousTo) })}` : undefined}
         back={
-          <Link to={`/dashboards/suppliers${backSearch}`} className="link-btn back-link">
+          <Link to={`/suppliers${backSearch}`} className="link-btn back-link">
             <Icon name="chevronLeft" size={14} /> {t('sup.back')}
           </Link>
         }
@@ -82,9 +88,9 @@ export function SupplierDetail() {
         <>
           <section className="kpis" aria-label={s.name} aria-busy={detail.isFetching || undefined}>
             <StatTile label={t('sup.rating')} value={<RatingPill score={s} />} hint={t('sup.bands')} />
-            <KpiTile label={t('dash.inspections')} hint={t('dash.hintCompleted')} kind="count" current={s.kpis.completed} previous={d.previous.completed} good={null} />
+            <KpiTile label={t('dash.inspections')} hint={t('dash.hintCompleted')} kind="count" current={s.kpis.completed} previous={d.previous.completed} good={null} to={inspections()} />
             <KpiTile label={t('dash.passRate')} hint={t('dash.hintPassRate')} kind="pct" current={s.kpis.passRate} previous={d.previous.passRate} good="up" />
-            <KpiTile label={t('dash.per100')} hint={t('dash.hintPer100')} kind="per100" current={s.kpis.defectsPer100} previous={d.previous.defectsPer100} good="down" />
+            <KpiTile label={t('dash.per100')} hint={t('dash.hintPer100')} kind="per100" current={s.kpis.defectsPer100} previous={d.previous.defectsPer100} good="down" to={defects()} />
             <KpiTile label={t('sup.copq')} hint={t('sup.hintCopq')} kind="money" currency={cur} current={s.copq} previous={d.previousCopq} good="down" />
             <StatTile
               label={t('sup.defects')}
@@ -106,6 +112,7 @@ export function SupplierDetail() {
               points={d.trend}
               metrics={metricLabel}
               initial="passRate"
+              onMonth={onMonth}
               value={(p, m) => (m === 'passRate' ? p.kpis.passRate : m === 'completed' ? p.kpis.completed : p[m])}
               display={(v, m) => (m === 'passRate' ? pct(v) : m === 'copq' ? money(v, cur) : v === null ? '–' : formatNumber(v, 2))}
               scale={(m) => (m === 'passRate' ? 100 : undefined)}
@@ -117,7 +124,7 @@ export function SupplierDetail() {
                 { key: 'copq', header: t('sup.copq'), className: 'num', render: (p) => formatMoney(p.copq, cur) },
               ]}
             />
-            <Pareto rows={d.topDefects} title={t('sup.topDefects')} note={t('dash.paretoNote')} />
+            <Pareto rows={d.topDefects} title={t('sup.topDefects')} note={t('dash.paretoNote')} link={(type) => defects({ dtype: type })} />
           </div>
 
           <Card pad className="dash-card">

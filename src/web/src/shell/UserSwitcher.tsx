@@ -4,6 +4,7 @@ import { qk, useApi, useMe, useSessionActions } from '../app/context';
 import { markSignedOut, readAccessCode } from '../app/signin';
 import { Avatar, Button, ErrorState, Modal, SkeletonRows, useToast } from '../components';
 import { useT } from '../i18n';
+import { ThemeSwitch } from './ThemeSwitch';
 
 /**
  * Dev-mode user switcher (from `dev/users`): pick a demo user to test roles and sites.
@@ -60,6 +61,7 @@ export function UserSwitcher({ onClose }: { onClose: () => void }) {
         </div>
       }
     >
+      <ThemeSwitch />
       {isDev ? (
         users.isLoading ? (
           <SkeletonRows rows={4} label={t('common.loading')} />

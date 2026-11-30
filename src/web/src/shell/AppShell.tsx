@@ -6,6 +6,7 @@ import { useQuery } from '@tanstack/react-query';
 import { permissions, primaryRole, qk, useApi, useMe } from '../app/context';
 import { Avatar, Icon, RouteErrorBoundary, Skeleton, type IconName } from '../components';
 import { useT, type MessageKey } from '../i18n';
+import { GlobalSearch } from './GlobalSearch';
 import { NotificationBell } from './NotificationBell';
 import { UserSwitcher } from './UserSwitcher';
 import { BrandMark } from './Brand';
@@ -76,6 +77,7 @@ export function useNavigation(): { inspect: NavItem[]; manage: NavItem[]; tabs: 
     ...(perms.canApprove ? [approvals] : []),
     { to: '/defects', label: 'nav.defects', icon: 'flag' },
     ...(perms.canSeeCapa ? [capa] : []),
+    ...(perms.canSeeDashboards ? [{ to: '/suppliers', label: 'nav.suppliers' as const, icon: 'building' as const }] : []),
     ...(perms.canSeeDashboards ? [{ to: '/dashboards', label: 'nav.dashboards' as const, icon: 'chart' as const }] : []),
     ...(perms.canManageTemplates ? [{ to: '/templates', label: 'nav.templates' as const, icon: 'list' as const }] : []),
     ...(perms.canSeeSettings ? [{ to: '/settings', label: 'nav.settings' as const, icon: 'gear' as const }] : []),
@@ -145,6 +147,7 @@ function TopBar({ onUser }: { onUser: () => void }) {
           <Icon name="check" size={16} />
         </span>
       </Link>
+      <GlobalSearch />
       <div className="spacer" />
       <NotificationBell />
       <div id="topbar-actions" className="topbar__actions" />

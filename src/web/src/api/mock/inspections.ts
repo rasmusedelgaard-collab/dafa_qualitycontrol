@@ -1,7 +1,7 @@
 // Inspection endpoints of the mock, with the same rules as InspectionService / InspectionRules.
 import type { Api } from '../api';
 import type { InspectionQuery, Answer, AnswerOutcome, Defect, Id, Inspection, InspectionResult, InspectionStatus, InspectionSummary, Photo, SamplingResult, SamplingSettings, SeverityCount, Signature, TemplateContent, TemplateItem } from '../types';
-import { canSeeSite, newId, nowIso, type MockDb, type MockUser } from './db';
+import { canSeeSite, MAX_PAGE_SIZE, newId, nowIso, type MockDb, type MockUser } from './db';
 import { fail, invalid, type MockContext } from './mockApi';
 import { computeSampling } from './templates';
 import { placeholderPdf } from './reportPdf';
@@ -182,7 +182,16 @@ export function inspectionsApi(ctx: MockContext): InspectionsApi {
       .filter((i) => (!query.siteId || i.siteId === query.siteId) && (!query.inspectionTypeId || i.inspectionTypeId === query.inspectionTypeId))
       .filter((i) => (!query.mine || i.inspectorId === u.id) && (statuses.length === 0 || statuses.includes(i.status)))
       .filter((i) => !query.result || query.result === 'None' || i.result === query.result)
-      .filter((i) => (!query.from || i.createdAt.slice(0, 10) >= query.from) && (!query.to || i.createdAt.slice(0, 10) <= query.to))
+      .filter((i) => (!query.supplierId || i.supplierId === query.supplierId) && (!query.productTypeId || i.productTypeId === query.productTypeId) && (!query.inspectorId || i.inspectorId === query.inspectorId))
+      .filter((i) => {
+        // dateBasis 'completed': the dashboards' period (approved inspections, by approval time).
+        if (query.dateBasis === 'completed') {
+          if (!((i.status === 'Approved' || i.status === 'Closed') && i.approvedAt)) return false;
+          const day = i.approvedAt.slice(0, 10);
+          return (!query.from || day >= query.from) && (!query.to || day <= query.to);
+        }
+        return (!query.from || i.createdAt.slice(0, 10) >= query.from) && (!query.to || i.createdAt.slice(0, 10) <= query.to);
+      })
       .filter((i) => !q || [i.number, i.orderNo, i.itemNo, i.itemName, i.templateName].some((v) => v.toLowerCase().includes(q)))
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
     return rows;
@@ -193,7 +202,7 @@ export function inspectionsApi(ctx: MockContext): InspectionsApi {
       const u = internal();
       const rows = filtered(query, u);
       const page = Math.max(1, query.page ?? 1);
-      const size = Math.min(100, Math.max(1, query.pageSize ?? 25));
+      const size = Math.min(MAX_PAGE_SIZE, Math.max(1, query.pageSize ?? 25));
       const items: InspectionSummary[] = rows.slice((page - 1) * size, page * size).map((i) => ({
         id: i.id,
         number: i.number,
@@ -299,7 +308,7 @@ export function inspectionsApi(ctx: MockContext): InspectionsApi {
         defaultLot = order.quantity;
       } else {
         if (!input.siteId) invalid('siteId', 'Choose the site.');
-        if (!input.orderNo?.trim() && !input.itemName?.trim()) invalid('orderNo', 'Give an order number or an item name.');
+        if (!input.orderNo?.trim()) invalid('orderNo', 'Give the order number.');
         forbid(canSeeSite(u, input.siteId), 'You do not have access to this site.');
         base = {
           siteId: input.siteId,

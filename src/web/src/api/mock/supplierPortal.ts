@@ -27,7 +27,7 @@ const short = (text: string) => (text.length <= 80 ? text : `${text.slice(0, 77)
 const KIND_ORDER: Record<CapaActionKind, number> = { Containment: 0, Corrective: 1, Preventive: 2 };
 const canAnswer = (c: MockCapa) => c.status === 'Open' || c.status === 'InProgress';
 
-function page<T>(items: T[], pageNo = 1, pageSize = 50, max = 100): Paged<T> {
+function page<T>(items: T[], pageNo = 1, pageSize = 50, max = 500): Paged<T> {
   const p = Math.max(1, pageNo);
   const size = Math.min(max, Math.max(1, pageSize));
   return { items: items.slice((p - 1) * size, p * size), total: items.length, page: p, pageSize: size };
@@ -268,16 +268,18 @@ export function supplierApi(ctx: MockContext): SupplierApi {
         .filter(({ d }) => (!severity || d.severity === severity) && (!q || d.description.toLowerCase().includes(q)))
         .sort((a, b) => b.d.createdAt.localeCompare(a.d.createdAt))
         .map(({ i, d }) => toDefect(i, d, u.language));
-      return page(rows, query?.page, query?.pageSize, 200);
+      return page(rows, query?.page, query?.pageSize);
     },
     getSupplierCapas: async (query) => {
       const u = supplier();
       const statuses = (query?.status ?? '').split(',').map((s) => s.trim()).filter(Boolean);
+      const q = (query?.q ?? '').trim().toLowerCase();
       const rows = escalated(u.supplierId)
         .filter((c) => statuses.length === 0 || statuses.includes(c.status))
+        .filter((c) => !q || c.number.toLowerCase().includes(q) || c.title.toLowerCase().includes(q))
         .sort((a, b) => Number(a.status === 'Closed') - Number(b.status === 'Closed') || a.dueDate.localeCompare(b.dueDate) || b.createdAt.localeCompare(a.createdAt))
         .map(toSummary);
-      return page(rows, query?.page, query?.pageSize, 200);
+      return page(rows, query?.page, query?.pageSize);
     },
     getSupplierCapa: async (id) => {
       const u = supplier();

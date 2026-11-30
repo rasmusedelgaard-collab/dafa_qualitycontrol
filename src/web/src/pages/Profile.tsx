@@ -3,6 +3,7 @@ import { qk, useApi, useMe } from '../app/context';
 import { LANGUAGES, type LanguageCode } from '../api/types';
 import { Card, CardTitle, Field, Pill, Select, useToast } from '../components';
 import { translate, useT } from '../i18n';
+import { ThemeSwitch } from '../shell/ThemeSwitch';
 
 export function Profile() {
   const me = useMe();
@@ -40,6 +41,9 @@ export function Profile() {
             />
           )}
         </Field>
+        <div style={{ marginTop: 16 }}>
+          <ThemeSwitch />
+        </div>
         <div className="row-flex" style={{ marginTop: 12 }}>
           {me.roles.map((r) => (
             <Pill key={r} tone="blue">

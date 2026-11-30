@@ -1,16 +1,17 @@
 import { useDeferredValue, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { ApiError } from '../../api/api';
 import type { AnswerOutcome, InspectionResult, SupplierAnswer, SupplierInspectionSummary, SupplierPhoto, TemplateItem } from '../../api/types';
 import { qk, useApi } from '../../app/context';
-import { Card, CardTitle, ChipSelect, EmptyState, ErrorState, Icon, Modal, Pill, SkeletonRows, Table, TextInput, type Column } from '../../components';
+import { Card, CardTitle, ChipSelect, EmptyState, ErrorState, Icon, Modal, Pager, Pill, SkeletonRows, Table, TextInput, usePaging, type Column } from '../../components';
 import { useT, useText, type MessageKey } from '../../i18n';
 import { formatDate, formatDateTime } from '../../lib/dates';
 import { NotFound } from '../NotFound';
 import { RESULT_TONE, SEVERITY_TONE } from '../inspect/labels';
 import { SupplierCapaCards, SupplierInspectionCards } from './SupplierCards';
 import { formatNumber } from '../../lib/displayFormat';
+import { useUrlSearchText } from '../../lib/urlFilters';
 
 const RESULTS: InspectionResult[] = ['Pass', 'ConditionalPass', 'Fail'];
 
@@ -19,10 +20,13 @@ export function SupplierInspectionList() {
   const api = useApi();
   const t = useT();
   const navigate = useNavigate();
-  const [q, setQ] = useState('');
+  const [params] = useSearchParams();
+  const [q, setQ] = useUrlSearchText(params.get('q') ?? undefined);
   const [result, setResult] = useState<InspectionResult | ''>('');
   const search = useDeferredValue(q.trim());
-  const query = { q: search || undefined, result: result || undefined, pageSize: 100 };
+  const filters = { q: search || undefined, result: result || undefined };
+  const paging = usePaging('supplier-inspections', JSON.stringify(filters));
+  const query = { ...filters, page: paging.page, pageSize: paging.pageSize };
   const list = useQuery({ queryKey: qk.supplier('inspections', query), queryFn: () => api.getSupplierInspections(query) });
   const columns: Column<SupplierInspectionSummary>[] = [
     { key: 'number', header: t('inspect.number'), className: 'nowrap', render: (x) => <strong>{x.number}</strong> },
@@ -55,10 +59,10 @@ export function SupplierInspectionList() {
         ) : (
           <>
             <div className="hide-phone">
-              <Table caption={t('nav.inspections')} columns={columns} rows={list.data!.items} rowKey={(x) => x.id} onRowClick={(x) => navigate(`/inspections/${x.id}`)} minWidth={900} />
+              <Table caption={t('nav.inspections')} columns={columns} rows={list.data!.items} rowKey={(x) => x.id} onRowClick={(x) => navigate(`/inspections/${x.id}`)} />
             </div>
             <SupplierInspectionCards className="show-phone" caption={t('nav.inspections')} rows={list.data!.items} />
-            {list.data!.total > list.data!.items.length ? <p className="caption">{t('inspect.showing', { n: list.data!.items.length, total: list.data!.total })}</p> : null}
+            <Pager total={list.data!.total} paging={paging} label={t('nav.inspections')} />
           </>
         )}
       </Card>

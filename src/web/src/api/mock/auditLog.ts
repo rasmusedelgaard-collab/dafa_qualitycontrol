@@ -2,7 +2,7 @@
 // AuditLogService.cs. Read-only, like the API: nothing changes or deletes events except retention.
 import type { Api } from '../api';
 import type { AuditEvent, AuditQuery } from '../types';
-import { addAudit, type MockAuditEvent, type MockDb } from './db';
+import { addAudit, MAX_PAGE_SIZE, type MockAuditEvent, type MockDb } from './db';
 import type { MockContext } from './mockApi';
 
 export const MAX_EXPORT_ROWS = 10_000;
@@ -113,7 +113,7 @@ export function auditApi(ctx: MockContext): AuditApi {
       admin();
       const rows = filterAudit(db, query);
       const page = Math.max(1, query.page ?? 1);
-      const size = Math.min(200, Math.max(1, query.pageSize ?? 50));
+      const size = Math.min(MAX_PAGE_SIZE, Math.max(1, query.pageSize ?? 50));
       return { items: rows.slice((page - 1) * size, page * size).map((a) => toAuditEvent(db, a)), total: rows.length, page, pageSize: size };
     },
     getAuditOptions: async () => {

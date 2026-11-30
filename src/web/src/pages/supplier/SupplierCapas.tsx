@@ -5,7 +5,7 @@ import { ApiError } from '../../api/api';
 import type { CapaActionKind, SupplierCapa, SupplierCapaAction, SupplierCapaSummary } from '../../api/types';
 import { CAPA_ACTION_KINDS } from '../../api/types';
 import { qk, useApi, useMe } from '../../app/context';
-import { Button, Card, CardTitle, EmptyState, ErrorState, Field, Icon, Modal, Pill, Segmented, SkeletonRows, Table, Textarea, TextInput, useToast, type Column } from '../../components';
+import { Button, Card, CardTitle, EmptyState, ErrorState, Field, Icon, Modal, Pager, Pill, Segmented, SkeletonRows, Table, Textarea, TextInput, usePaging, useToast, type Column } from '../../components';
 import { useT, type MessageKey } from '../../i18n';
 import { formatDate, formatDateTime } from '../../lib/dates';
 import { fieldErrors, isConflict } from '../../lib/errors';
@@ -23,7 +23,8 @@ export function SupplierCapaList() {
   const t = useT();
   const navigate = useNavigate();
   const [view, setView] = useState<View>('open');
-  const query = { status: view === 'open' ? 'Open,InProgress,Verification' : undefined, pageSize: 200 };
+  const paging = usePaging('supplier-capas', view);
+  const query = { status: view === 'open' ? 'Open,InProgress,Verification' : undefined, page: paging.page, pageSize: paging.pageSize };
   const list = useQuery({ queryKey: qk.supplier('capas', query), queryFn: () => api.getSupplierCapas(query) });
   const columns: Column<SupplierCapaSummary>[] = [
     { key: 'number', header: t('inspect.number'), className: 'nowrap', render: (x) => <strong>{x.number}</strong> },
@@ -81,9 +82,10 @@ export function SupplierCapaList() {
         ) : (
           <>
             <div className="hide-phone">
-              <Table caption={t('portal.capasTitle')} columns={columns} rows={list.data!.items} rowKey={(x) => x.id} onRowClick={(x) => navigate(`/capa/${x.id}`)} minWidth={900} />
+              <Table caption={t('portal.capasTitle')} columns={columns} rows={list.data!.items} rowKey={(x) => x.id} onRowClick={(x) => navigate(`/capa/${x.id}`)} />
             </div>
             <SupplierCapaCards className="show-phone" caption={t('portal.capasTitle')} rows={list.data!.items} />
+            <Pager total={list.data!.total} paging={paging} label={t('portal.capasTitle')} />
           </>
         )}
       </Card>

@@ -1,6 +1,6 @@
 import { useCallback, useDeferredValue, useMemo, useState } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { ApiError } from '../../api/api';
 import type { Id, Order } from '../../api/types';
 import { permissions, qk, useApi, useLookups, useMe, useSites } from '../../app/context';
@@ -37,6 +37,11 @@ export function NewInspection() {
   const [templateId, setTemplateId] = useState<Id>('');
   const [lotSize, setLotSize] = useState<number | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
+  // "?order=" (an order found in global search): start from that order, with a type that fits it.
+  const [params] = useSearchParams();
+  const orderParam = params.get('order');
+  const [preloaded, setPreloaded] = useState<string | null>(null);
+  const preload = useQuery({ queryKey: qk.orders('one', orderParam ?? ''), queryFn: () => api.getOrder(orderParam!), enabled: !!orderParam && preloaded !== orderParam });
 
   const chooseType = (id: Id) => {
     setTypeId(id);
@@ -54,6 +59,14 @@ export function NewInspection() {
     setTemplateId('');
     setErrors({});
   };
+
+  if (preload.data && orderParam && preloaded !== orderParam) {
+    const o = preload.data;
+    setPreloaded(orderParam);
+    const fits = type?.orderKind === o.kind ? type : types.find((x) => x.orderKind === o.kind);
+    if (fits) setTypeId(fits.id);
+    pickOrder(o);
+  }
 
   const orders = useQuery({
     queryKey: qk.orders('search', deferred, kind ?? ''),
@@ -85,6 +98,15 @@ export function NewInspection() {
     [api, kind, t, toast],
   );
   const closeScanner = useCallback(() => setScanning(false), []);
+
+  /** The same rule as the API: an inspection without an order from the ERP needs the order number. */
+  const begin = () => {
+    if (!order && manual && !orderNo.trim()) {
+      setErrors({ orderNo: t('inspect.orderNoRequired') });
+      return;
+    }
+    start.mutate();
+  };
 
   const start = useMutation({
     mutationFn: () =>
@@ -163,8 +185,19 @@ export function NewInspection() {
                 {(p) => <Select {...p} options={sites.map((s) => ({ value: s.id, label: `${s.code} · ${s.name}` }))} value={siteId} onChange={(e) => setSiteId(e.target.value)} />}
               </Field>
             ) : null}
-            <Field label={t('inspect.orderNo')} optional error={errors.orderNo}>
-              {(p) => <TextInput {...p} value={orderNo} onChange={(e) => setOrderNo(e.target.value)} />}
+            <Field label={t('inspect.orderNo')} error={errors.orderNo}>
+              {(p) => (
+                <TextInput
+                  {...p}
+                  required
+                  aria-required="true"
+                  value={orderNo}
+                  onChange={(e) => {
+                    setOrderNo(e.target.value);
+                    if (errors.orderNo) setErrors(({ orderNo: _, ...rest }) => rest);
+                  }}
+                />
+              )}
             </Field>
             <Field label={t('inspect.itemNo')} optional>
               {(p) => <TextInput {...p} value={itemNo} onChange={(e) => setItemNo(e.target.value)} />}
@@ -230,7 +263,7 @@ export function NewInspection() {
       ) : null}
 
       <div className="sticky-actions">
-        <Button block icon="check" disabled={!ready} loading={start.isPending} onClick={() => start.mutate()}>
+        <Button block icon="check" disabled={!ready} loading={start.isPending} onClick={begin}>
           {t('inspect.start')}
         </Button>
       </div>

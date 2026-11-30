@@ -3,7 +3,7 @@
 import { useState, type ReactNode } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { qk, useApi, useLookups } from '../../app/context';
-import { Button, Card, CardTitle, EmptyState, Field, Modal, NumberInput, Pill, Select, Table, TextInput, useToast, type Column } from '../../components';
+import { Button, Card, CardTitle, EmptyState, Field, Modal, NumberInput, Pill, Select, PagedTable, TextInput, useToast, type Column } from '../../components';
 import { LANGUAGES, SEVERITIES, type DefectCategory, type DefectType, type FxRate, type Id, type InspectionType, type OrderKind, type ProductType, type Severity, type Site, type Supplier, type Text } from '../../api/types';
 import { fieldErrors } from '../../lib/errors';
 import { useText } from '../../i18n';
@@ -96,7 +96,7 @@ function ListCard<T>({ title, addLabel, onAdd, columns, rows, rowKey, onOpen, em
         {title}
       </CardTitle>
       {intro ? <p className="muted settings-intro">{intro}</p> : null}
-      {rows.length === 0 ? <EmptyState compact title={empty} /> : <Table caption={title} columns={columns} rows={rows} rowKey={rowKey} onRowClick={onOpen} />}
+      {rows.length === 0 ? <EmptyState compact title={empty} /> : <PagedTable tableId={`ref-${title}`} caption={title} columns={columns} rows={rows} rowKey={rowKey} onRowClick={onOpen} />}
     </Card>
   );
 }
@@ -317,7 +317,7 @@ export function DefectsSection() {
           {c.types.length === 0 ? (
             <EmptyState compact title="No defects in this category" />
           ) : (
-            <Table caption={text(c.name)} columns={columns} rows={c.types} rowKey={(x) => x.id} onRowClick={(x) => setType({ item: x, categoryId: c.id })} />
+            <PagedTable tableId="ref-defect-types" caption={text(c.name)} columns={columns} rows={c.types} rowKey={(x) => x.id} onRowClick={(x) => setType({ item: x, categoryId: c.id })} />
           )}
         </Card>
       ))}

@@ -12,6 +12,8 @@ export interface Column<T> {
   width?: string;
   /** A header filter control, shown after the header text. */
   filter?: ReactNode;
+  /** Label of the cell on a phone, where rows become cards; default the header when it is text. */
+  label?: string;
 }
 
 export interface TableProps<T> {
@@ -24,18 +26,23 @@ export interface TableProps<T> {
   onSort?: (sort: string) => void;
   onRowClick?: (row: T) => void;
   selectedKey?: string | null;
-  minWidth?: number;
   /** Fixed layout: columns keep their `width`, cell content is clipped instead of widening the column. */
   fixed?: boolean;
 }
 
-export function Table<T>({ columns, rows, rowKey, caption, sort, onSort, onRowClick, selectedKey, minWidth, fixed }: TableProps<T>) {
+/**
+ * A table that never scrolls on its own (Release 4): the page scrolls, cells wrap, and on a phone
+ * each row becomes a card with the column names as labels. Headings sort (`sortKey`) and can
+ * carry a filter (`filter`, usually a SearchSelect with `variant="icon"`).
+ */
+export function Table<T>({ columns, rows, rowKey, caption, sort, onSort, onRowClick, selectedKey, fixed }: TableProps<T>) {
   const desc = sort?.startsWith('-') ?? false;
   const field = desc ? sort?.slice(1) : sort;
+  const labels = columns.map((c) => c.label ?? (typeof c.header === 'string' ? c.header : ''));
 
   return (
     <div className="table-wrap">
-      <table className={`table${fixed ? ' table--fixed' : ''}`} style={minWidth ? { minWidth } : undefined}>
+      <table className={`table${fixed ? ' table--fixed' : ''}`}>
         <caption className="sr-only">{caption}</caption>
         {fixed ? (
           <colgroup>
@@ -81,8 +88,8 @@ export function Table<T>({ columns, rows, rowKey, caption, sort, onSort, onRowCl
               : undefined;
             return (
               <tr key={key} className={cls} aria-current={selected ? 'true' : undefined} onClick={onRowClick ? () => onRowClick(row) : undefined} onKeyDown={onKeyDown}>
-                {columns.map((c) => (
-                  <td key={c.key} className={c.className}>
+                {columns.map((c, i) => (
+                  <td key={c.key} className={c.className} data-label={labels[i] || undefined}>
                     {c.render(row)}
                   </td>
                 ))}

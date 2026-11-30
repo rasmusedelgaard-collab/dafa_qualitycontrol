@@ -17,6 +17,7 @@ import { seedSupplierDemo, sharedInspections, supplierApi, visiblePhotos } from 
 import { findValidInvitation, invitationInfo, usersApi } from './users';
 import { auditApi } from './auditLog';
 import { RETENTION_JOB, retentionApi, runRetention } from './retention';
+import { searchApi } from './search';
 
 export interface MockOptions {
   latencyMs?: number;
@@ -64,6 +65,7 @@ function toMe(user: MockUser): Me {
     supplierId: user.isExternal ? user.supplierId : null,
     supplierName: supplierNameOf(user),
     language: user.language,
+    theme: user.theme ?? 'system',
     authMode: 'Dev',
   };
 }
@@ -152,20 +154,28 @@ export function createMockApi(options: MockOptions = {}): Api & { ctx: MockConte
     }
   };
 
+  const orders = ordersApi(ctx);
+  const templates = templatesApi(ctx);
+  const inspections = inspectionsApi(ctx);
+  const defects = defectsApi(ctx);
+  const capas = capasApi(ctx);
+  const supplier = supplierApi(ctx);
   return {
     ctx,
     ...wrap(referenceApi(ctx), { allow: ['getLookups'] }),
-    ...wrap(ordersApi(ctx), {}),
-    ...wrap(templatesApi(ctx), {}),
-    ...wrap(inspectionsApi(ctx), {}),
+    ...wrap(orders, {}),
+    ...wrap(templates, {}),
+    ...wrap(inspections, {}),
     ...wrap(mediaApi(ctx), {}),
-    ...wrap(defectsApi(ctx), {}),
+    ...wrap(defects, {}),
     ...wrap(dashboardsApi(ctx), {}),
-    ...wrap(capasApi(ctx), {}),
+    ...wrap(capas, {}),
     ...wrap(usersApi(ctx), {}),
     ...wrap(auditApi(ctx), {}),
     ...wrap(retentionApi(ctx), {}),
-    ...wrap(supplierApi(ctx), { allow: ['getSupplierSummary', 'getSupplierInspections', 'getSupplierInspection', 'getSupplierDefects', 'getSupplierCapas', 'getSupplierCapa', 'respondSupplierCapa', 'addSupplierCapaAction', 'updateSupplierCapaAction', 'completeSupplierCapaAction', 'deleteSupplierCapaAction'] }),
+    // Supplier users search too: the search itself picks the supplier portal's queries for them.
+    ...wrap(searchApi(ctx, { ...orders, ...templates, ...inspections, ...defects, ...capas, ...supplier })),
+    ...wrap(supplier, { allow: ['getSupplierSummary', 'getSupplierInspections', 'getSupplierInspection', 'getSupplierDefects', 'getSupplierCapas', 'getSupplierCapa', 'respondSupplierCapa', 'addSupplierCapaAction', 'updateSupplierCapaAction', 'completeSupplierCapaAction', 'deleteSupplierCapaAction'] }),
     // Synchronous: the data URL itself is the address (empty when the photo is unknown or hidden).
     photoUrl: (id, photoId, annotated) => {
       if (db.users.find((x) => x.id === currentId)?.isExternal) return '';
@@ -236,6 +246,11 @@ export function createMockApi(options: MockOptions = {}): Api & { ctx: MockConte
       delay(() => {
         if (!['en', 'da', 'pl', 'it'].includes(language)) invalid('language', 'Language must be one of en, da, pl, it.');
         ctx.user().language = language;
+      }),
+    setTheme: (theme) =>
+      delay(() => {
+        if (!['light', 'dark', 'system'].includes(theme)) invalid('theme', 'Theme must be one of light, dark, system.');
+        ctx.user().theme = theme;
       }),
 
     getSites: () =>

@@ -68,6 +68,32 @@ public sealed class AppUser
     public Language Language { get; set; } = Language.En;
     public DateTime? LastSignInAt { get; set; }
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+    /// <summary>
+    /// Internal users in Entra mode: roles and sites come from the directory group mapping
+    /// (Auth:Entra:RoleMappings) and are set again at every sign-in, so admins cannot change them in the app.
+    /// </summary>
+    public bool RolesFromDirectory { get; set; }
+    /// <summary>Supplier users: when the last invitation was sent.</summary>
+    public DateTime? InvitedAt { get; set; }
+    /// <summary>Supplier users: when an invitation was accepted (first sign-in).</summary>
+    public DateTime? InvitationAcceptedAt { get; set; }
+}
+
+/// <summary>
+/// A single-use invitation for a supplier user. Only the SHA-256 hash of the token is stored; the
+/// token itself is in the invitation e-mail. Sending a new invitation revokes the open ones.
+/// </summary>
+public sealed class UserInvitation
+{
+    public Guid Id { get; set; }
+    public Guid UserId { get; set; }
+    /// <summary>Upper-case hex SHA-256 of the token.</summary>
+    public string TokenHash { get; set; } = "";
+    public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+    public DateTime ExpiresAt { get; set; }
+    public DateTime? UsedAt { get; set; }
+    public DateTime? RevokedAt { get; set; }
+    public Guid? CreatedById { get; set; }
 }
 
 public sealed class Site

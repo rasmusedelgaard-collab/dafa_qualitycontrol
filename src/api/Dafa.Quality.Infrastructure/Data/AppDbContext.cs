@@ -13,6 +13,7 @@ public sealed partial class AppDbContext : DbContext, IAppDbContext
     public DbSet<AppUser> Users => Set<AppUser>();
     public DbSet<Site> Sites => Set<Site>();
     public DbSet<UserSite> UserSites => Set<UserSite>();
+    public DbSet<UserInvitation> Invitations => Set<UserInvitation>();
     public DbSet<FxRate> FxRates => Set<FxRate>();
     public DbSet<AuditEvent> AuditEvents => Set<AuditEvent>();
     public DbSet<OutboxMessage> Outbox => Set<OutboxMessage>();
@@ -51,6 +52,13 @@ public sealed partial class AppDbContext : DbContext, IAppDbContext
             e.Property(x => x.ExternalId).HasMaxLength(200);
             e.HasIndex(x => x.ExternalId).IsUnique();
             e.HasIndex(x => x.Email);
+        });
+        modelBuilder.Entity<UserInvitation>(e =>
+        {
+            e.ToTable("UserInvitations");
+            e.Property(x => x.TokenHash).HasMaxLength(64);
+            e.HasIndex(x => x.TokenHash).IsUnique();
+            e.HasIndex(x => x.UserId);
         });
         modelBuilder.Entity<Site>(e =>
         {

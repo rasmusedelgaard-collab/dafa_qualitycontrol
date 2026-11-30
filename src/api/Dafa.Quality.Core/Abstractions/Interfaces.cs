@@ -9,6 +9,7 @@ public interface IAppDbContext
     DbSet<AppUser> Users { get; }
     DbSet<Site> Sites { get; }
     DbSet<UserSite> UserSites { get; }
+    DbSet<UserInvitation> Invitations { get; }
     DbSet<FxRate> FxRates { get; }
     DbSet<AuditEvent> AuditEvents { get; }
     DbSet<OutboxMessage> Outbox { get; }
@@ -68,16 +69,19 @@ public sealed class AccessProfile
     public AppRole Roles { get; init; }
     public bool IsExternal { get; init; }
     public Guid? SupplierId { get; init; }
+    public string? SupplierName { get; init; }
     public Language Language { get; init; }
     public IReadOnlyCollection<Guid> SiteIds { get; init; } = Array.Empty<Guid>();
 
     public bool Has(AppRole role) => Roles.Has(role);
-    public bool IsAdmin => Has(AppRole.Admin);
+    public bool IsAdmin => !IsExternal && Has(AppRole.Admin);
+    /// <summary>A supplier user bound to one supplier (R3).</summary>
+    public bool IsSupplier => IsExternal && SupplierId is not null && Has(AppRole.Supplier);
 
     /// <summary>Admin and Management see every site; others only their own sites.</summary>
     public bool SeesAllSites => !IsExternal && (Has(AppRole.Admin) || Has(AppRole.Management));
 
-    public bool CanSeeSite(Guid siteId) => SeesAllSites || SiteIds.Contains(siteId);
+    public bool CanSeeSite(Guid siteId) => !IsExternal && (SeesAllSites || SiteIds.Contains(siteId));
 }
 
 /// <summary>Sends e-mail. Test mode keeps messages in the outbox table.</summary>

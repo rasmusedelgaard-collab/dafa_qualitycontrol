@@ -49,6 +49,9 @@ public sealed class Capa
     public DateTime? SupplierEscalatedAt { get; set; }
     /// <summary>The supplier's own reference (e.g. their 8D or complaint number).</summary>
     public string? SupplierReference { get; set; }
+    /// <summary>The supplier's own answer (their root cause analysis, containment, comments), written by a supplier user.</summary>
+    public string? SupplierResponse { get; set; }
+    public DateTime? SupplierRespondedAt { get; set; }
     /// <summary>Note of the owner when sending it to verification.</summary>
     public string? VerificationNote { get; set; }
     /// <summary>Why verification sent it back (last time).</summary>

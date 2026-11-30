@@ -241,6 +241,9 @@ public sealed class Inspection
     public DateTime? ApprovedAt { get; set; }
     public Guid? ApprovedById { get; set; }
     public DateTime? ClosedAt { get; set; }
+    /// <summary>Released to the supplier (R3): the supplier's users can read the result from then on.</summary>
+    public DateTime? SharedWithSupplierAt { get; set; }
+    public Guid? SharedWithSupplierById { get; set; }
     public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
     /// <summary>Optimistic concurrency token, replaced on every save.</summary>
     public Guid Version { get; set; } = Guid.NewGuid();

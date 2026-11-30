@@ -100,6 +100,8 @@ public sealed class InspectionPermissionsDto
     public bool CanSubmit { get; set; }
     public bool CanApprove { get; set; }
     public bool CanDelete { get; set; }
+    /// <summary>Share the approved result with the supplier, or take it back (R3).</summary>
+    public bool CanShare { get; set; }
 }
 
 public sealed class InspectionDto
@@ -139,6 +141,9 @@ public sealed class InspectionDto
     public DateTime? SubmittedAt { get; set; }
     public DateTime? ApprovedAt { get; set; }
     public string? ApprovedByName { get; set; }
+    /// <summary>When the result was shared with the supplier's users (R3); null while it is not.</summary>
+    public DateTime? SharedWithSupplierAt { get; set; }
+    public string? SharedWithSupplierByName { get; set; }
     public Guid Version { get; set; }
     public List<AnswerDto> Answers { get; set; } = new();
     public List<DefectDto> Defects { get; set; } = new();
@@ -209,6 +214,12 @@ public sealed class ApproveInput
     /// <summary>Pass, ConditionalPass or Fail; null keeps the computed result.</summary>
     public string? Result { get; set; }
     public string? Comment { get; set; }
+}
+
+public sealed class ShareInspectionInput
+{
+    public Guid Version { get; set; }
+    public bool Shared { get; set; }
 }
 
 public sealed class ReturnInput

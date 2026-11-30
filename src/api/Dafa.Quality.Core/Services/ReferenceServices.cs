@@ -78,6 +78,7 @@ public sealed class LookupService
         {
             suppliers = suppliers.Where(s => s.Id == profile.SupplierId).ToList();
             users = new List<AppUser>();
+            userSites = new List<UserSite>();
         }
         return new LookupsDto
         {
@@ -103,8 +104,11 @@ public sealed class LookupService
                 SortOrder = c.SortOrder,
                 Types = defectTypes.Where(t => t.CategoryId == c.Id).Select(TextMapping.ToDto).ToList()
             }).ToList(),
-            FxRates = (await _db.FxRates.AsNoTracking().OrderBy(f => f.Currency).ToListAsync(cancellationToken))
-                .Select(f => new FxRateDto { Currency = f.Currency, RateToDkk = f.RateToDkk }).ToList(),
+            // Suppliers see no costs, so no exchange rates either.
+            FxRates = profile.IsExternal
+                ? new List<FxRateDto>()
+                : (await _db.FxRates.AsNoTracking().OrderBy(f => f.Currency).ToListAsync(cancellationToken))
+                    .Select(f => new FxRateDto { Currency = f.Currency, RateToDkk = f.RateToDkk }).ToList(),
             Users = users.Select(u => new UserRefDto
             {
                 Id = u.Id,

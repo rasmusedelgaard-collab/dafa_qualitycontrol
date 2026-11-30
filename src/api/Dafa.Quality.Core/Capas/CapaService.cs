@@ -28,9 +28,11 @@ public sealed class CapaService
     private readonly AuditService _audit;
     private readonly CapaNotifier _notifier;
     private readonly IClock _clock;
+    private readonly SupplierNotifier _supplierNotifier;
 
-    public CapaService(IAppDbContext db, ICurrentUser currentUser, AuditService audit, CapaNotifier notifier, IClock clock)
+    public CapaService(IAppDbContext db, ICurrentUser currentUser, AuditService audit, CapaNotifier notifier, IClock clock, SupplierNotifier supplierNotifier)
     {
+        _supplierNotifier = supplierNotifier;
         _db = db;
         _currentUser = currentUser;
         _audit = audit;
@@ -397,7 +399,8 @@ public sealed class CapaService
         Note(supplier != capa.SupplierId, "supplier");
         Note(reference != capa.SupplierReference, "supplier reference");
         Note(due != capa.DueDate, $"due date {Iso(capa.DueDate)} → {Iso(due)}");
-        var escalatedNow = input.SupplierEscalated && !capa.SupplierEscalated;
+        // Escalated now, or still escalated but to another supplier: the escalation starts anew.
+        var escalatedNow = input.SupplierEscalated && (!capa.SupplierEscalated || supplier != capa.SupplierId);
         var unescalated = !input.SupplierEscalated && capa.SupplierEscalated;
         var oldOwner = capa.OwnerId;
 
@@ -408,7 +411,7 @@ public sealed class CapaService
         capa.SupplierId = supplier;
         capa.SupplierReference = reference;
         capa.SupplierEscalated = input.SupplierEscalated;
-        capa.SupplierEscalatedAt = input.SupplierEscalated ? capa.SupplierEscalatedAt ?? _clock.UtcNow : null;
+        capa.SupplierEscalatedAt = input.SupplierEscalated ? (escalatedNow ? _clock.UtcNow : capa.SupplierEscalatedAt ?? _clock.UtcNow) : null;
         capa.DueDate = due;
         capa.OwnerId = ownerId;
         Touch(capa);
@@ -421,6 +424,8 @@ public sealed class CapaService
         {
             var supplierName = await _db.Suppliers.AsNoTracking().Where(s => s.Id == supplier).Select(s => s.Name).FirstOrDefaultAsync(ct);
             _audit.Record("Capa", capa.Id, "Escalated to supplier", $"CAPA {capa.Number} escalated to the supplier {supplierName}{(reference is null ? "" : $" (their reference {reference})")}.");
+            // R3: the supplier's users can now see the CAPA and answer it.
+            await _supplierNotifier.CapaEscalatedAsync(capa, profile.UserId, ct);
         }
         if (unescalated)
         {
@@ -867,6 +872,8 @@ public sealed class CapaService
             SupplierEscalated = c.SupplierEscalated,
             SupplierEscalatedAt = c.SupplierEscalatedAt,
             SupplierReference = c.SupplierReference,
+            SupplierResponse = c.SupplierResponse,
+            SupplierRespondedAt = c.SupplierRespondedAt,
             VerificationNote = c.VerificationNote,
             ReturnComment = c.ReturnComment,
             ClosureComment = c.ClosureComment,

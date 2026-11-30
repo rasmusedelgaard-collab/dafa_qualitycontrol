@@ -53,7 +53,28 @@ public static class NotificationTexts
         ["capa.status.Closed"] = "Closed",
         ["capa.kind.Containment"] = "Containment",
         ["capa.kind.Corrective"] = "Corrective action",
-        ["capa.kind.Preventive"] = "Preventive action"
+        ["capa.kind.Preventive"] = "Preventive action",
+        ["invite.title"] = "You are invited to DAFA Quality",
+        ["invite.intro"] = "{0} has given you access to DAFA Quality for {1}. There you see the inspection results and the CAPAs that DAFA shares with {1}, and you can answer them.",
+        ["invite.how"] = "Use the button to set up your sign-in. The link works once and expires on {0}.",
+        ["invite.button"] = "Accept the invitation",
+        ["invite.ignore"] = "If you did not expect this e-mail, you can ignore it.",
+        ["invite.f.email"] = "Your sign-in e-mail",
+        ["invite.f.supplier"] = "Company",
+        ["supplier.shared.title"] = "Inspection result {0}: {1}",
+        ["supplier.shared.intro"] = "DAFA has shared the result of an inspection of your delivery with you.",
+        ["supplier.escalated.title"] = "{0}: DAFA asks for your corrective action",
+        ["supplier.escalated.intro"] = "DAFA has escalated a quality issue to {0}. Please describe your containment and root cause and add your corrective actions in DAFA Quality.",
+        ["supplier.updated.title"] = "{0}: the supplier has answered",
+        ["supplier.updated.intro"] = "{0} from {1} updated the CAPA: {2}.",
+        ["supplier.what.response"] = "their response",
+        ["supplier.what.reference"] = "their reference",
+        ["supplier.what.action"] = "a new action",
+        ["supplier.what.actionChanged"] = "an action was changed",
+        ["supplier.what.done"] = "an action is done",
+        ["supplier.what.reopened"] = "an action is open again",
+        ["supplier.what.removed"] = "an action was removed",
+        ["supplier.f.contact"] = "Your contact at DAFA"
     };
 
     public static readonly IReadOnlyDictionary<string, string> Da = new Dictionary<string, string>
@@ -100,7 +121,28 @@ public static class NotificationTexts
         ["capa.status.Closed"] = "Lukket",
         ["capa.kind.Containment"] = "Umiddelbar handling",
         ["capa.kind.Corrective"] = "Korrigerende handling",
-        ["capa.kind.Preventive"] = "Forebyggende handling"
+        ["capa.kind.Preventive"] = "Forebyggende handling",
+        ["invite.title"] = "Du er inviteret til DAFA Quality",
+        ["invite.intro"] = "{0} har givet dig adgang til DAFA Quality for {1}. Her ser du de inspektionsresultater og CAPA'er, som DAFA deler med {1}, og du kan besvare dem.",
+        ["invite.how"] = "Brug knappen til at oprette dit login. Linket virker én gang og udløber {0}.",
+        ["invite.button"] = "Accepter invitationen",
+        ["invite.ignore"] = "Hvis du ikke ventede denne e-mail, kan du se bort fra den.",
+        ["invite.f.email"] = "Din login-e-mail",
+        ["invite.f.supplier"] = "Virksomhed",
+        ["supplier.shared.title"] = "Inspektionsresultat {0}: {1}",
+        ["supplier.shared.intro"] = "DAFA har delt resultatet af en inspektion af jeres levering med dig.",
+        ["supplier.escalated.title"] = "{0}: DAFA beder om jeres korrigerende handling",
+        ["supplier.escalated.intro"] = "DAFA har eskaleret et kvalitetsproblem til {0}. Beskriv jeres umiddelbare handlinger og årsagen, og tilføj jeres korrigerende handlinger i DAFA Quality.",
+        ["supplier.updated.title"] = "{0}: leverandøren har svaret",
+        ["supplier.updated.intro"] = "{0} fra {1} har opdateret CAPA'en: {2}.",
+        ["supplier.what.response"] = "deres svar",
+        ["supplier.what.reference"] = "deres reference",
+        ["supplier.what.action"] = "en ny handling",
+        ["supplier.what.actionChanged"] = "en handling er ændret",
+        ["supplier.what.done"] = "en handling er udført",
+        ["supplier.what.reopened"] = "en handling er åben igen",
+        ["supplier.what.removed"] = "en handling er fjernet",
+        ["supplier.f.contact"] = "Jeres kontakt hos DAFA"
     };
 
     public static readonly IReadOnlyDictionary<string, string> Pl = new Dictionary<string, string>
@@ -147,7 +189,28 @@ public static class NotificationTexts
         ["capa.status.Closed"] = "Zamknięta",
         ["capa.kind.Containment"] = "Działanie natychmiastowe",
         ["capa.kind.Corrective"] = "Działanie korygujące",
-        ["capa.kind.Preventive"] = "Działanie zapobiegawcze"
+        ["capa.kind.Preventive"] = "Działanie zapobiegawcze",
+        ["invite.title"] = "Zaproszenie do DAFA Quality",
+        ["invite.intro"] = "{0} udostępnił(a) Ci DAFA Quality dla firmy {1}. Zobaczysz tam wyniki kontroli i sprawy CAPA, które DAFA udostępnia firmie {1}, i możesz na nie odpowiadać.",
+        ["invite.how"] = "Użyj przycisku, aby skonfigurować logowanie. Link działa jeden raz i wygasa {0}.",
+        ["invite.button"] = "Przyjmij zaproszenie",
+        ["invite.ignore"] = "Jeśli nie spodziewasz się tej wiadomości, możesz ją zignorować.",
+        ["invite.f.email"] = "Twój e-mail do logowania",
+        ["invite.f.supplier"] = "Firma",
+        ["supplier.shared.title"] = "Wynik kontroli {0}: {1}",
+        ["supplier.shared.intro"] = "DAFA udostępniła Ci wynik kontroli Twojej dostawy.",
+        ["supplier.escalated.title"] = "{0}: DAFA prosi o działania korygujące",
+        ["supplier.escalated.intro"] = "DAFA przekazała problem jakościowy firmie {0}. Opisz działania natychmiastowe i przyczynę oraz dodaj działania korygujące w DAFA Quality.",
+        ["supplier.updated.title"] = "{0}: dostawca odpowiedział",
+        ["supplier.updated.intro"] = "{0} z firmy {1} zaktualizował(a) sprawę CAPA: {2}.",
+        ["supplier.what.response"] = "odpowiedź dostawcy",
+        ["supplier.what.reference"] = "numer referencyjny dostawcy",
+        ["supplier.what.action"] = "nowe działanie",
+        ["supplier.what.actionChanged"] = "zmieniono działanie",
+        ["supplier.what.done"] = "działanie wykonane",
+        ["supplier.what.reopened"] = "działanie ponownie otwarte",
+        ["supplier.what.removed"] = "usunięto działanie",
+        ["supplier.f.contact"] = "Twój kontakt w DAFA"
     };
 
     public static readonly IReadOnlyDictionary<string, string> It = new Dictionary<string, string>
@@ -194,7 +257,28 @@ public static class NotificationTexts
         ["capa.status.Closed"] = "Chiusa",
         ["capa.kind.Containment"] = "Contenimento",
         ["capa.kind.Corrective"] = "Azione correttiva",
-        ["capa.kind.Preventive"] = "Azione preventiva"
+        ["capa.kind.Preventive"] = "Azione preventiva",
+        ["invite.title"] = "Sei invitato a DAFA Quality",
+        ["invite.intro"] = "{0} ti ha dato accesso a DAFA Quality per {1}. Lì vedi i risultati delle ispezioni e le CAPA che DAFA condivide con {1}, e puoi rispondere.",
+        ["invite.how"] = "Usa il pulsante per configurare l'accesso. Il link funziona una sola volta e scade il {0}.",
+        ["invite.button"] = "Accetta l'invito",
+        ["invite.ignore"] = "Se non aspettavi questa e-mail, puoi ignorarla.",
+        ["invite.f.email"] = "La tua e-mail di accesso",
+        ["invite.f.supplier"] = "Azienda",
+        ["supplier.shared.title"] = "Risultato dell'ispezione {0}: {1}",
+        ["supplier.shared.intro"] = "DAFA ha condiviso con te il risultato di un'ispezione della tua consegna.",
+        ["supplier.escalated.title"] = "{0}: DAFA chiede la vostra azione correttiva",
+        ["supplier.escalated.intro"] = "DAFA ha inoltrato un problema di qualità a {0}. Descrivete il contenimento e la causa e aggiungete le vostre azioni correttive in DAFA Quality.",
+        ["supplier.updated.title"] = "{0}: il fornitore ha risposto",
+        ["supplier.updated.intro"] = "{0} di {1} ha aggiornato la CAPA: {2}.",
+        ["supplier.what.response"] = "la sua risposta",
+        ["supplier.what.reference"] = "il suo riferimento",
+        ["supplier.what.action"] = "una nuova azione",
+        ["supplier.what.actionChanged"] = "un'azione è stata modificata",
+        ["supplier.what.done"] = "un'azione è completata",
+        ["supplier.what.reopened"] = "un'azione è di nuovo aperta",
+        ["supplier.what.removed"] = "un'azione è stata rimossa",
+        ["supplier.f.contact"] = "Il vostro contatto in DAFA"
     };
 
     public static IReadOnlyDictionary<string, string> For(string language) => language switch

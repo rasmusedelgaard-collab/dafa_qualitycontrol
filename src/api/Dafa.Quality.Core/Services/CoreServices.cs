@@ -15,6 +15,30 @@ public static class AccessProfileLoader
         {
             return null;
         }
+        if (user.IsExternal)
+        {
+            // A supplier user holds the Supplier role and nothing else, is bound to exactly one
+            // (existing) supplier and works at no site, whatever the row says.
+            string? supplierName = null;
+            if (user.SupplierId is Guid supplierId)
+            {
+                supplierName = await db.Suppliers.AsNoTracking().Where(s => s.Id == supplierId).Select(s => s.Name).FirstOrDefaultAsync(cancellationToken);
+            }
+            var bound = supplierName is not null;
+            return new AccessProfile
+            {
+                UserId = user.Id,
+                Name = user.Name,
+                Email = user.Email,
+                Initials = user.Initials,
+                Roles = bound ? AppRole.Supplier : AppRole.None,
+                IsExternal = true,
+                SupplierId = bound ? user.SupplierId : null,
+                SupplierName = supplierName,
+                Language = user.Language,
+                SiteIds = Array.Empty<Guid>()
+            };
+        }
         var siteIds = await db.UserSites.AsNoTracking()
             .Where(s => s.UserId == userId)
             .Select(s => s.SiteId)
@@ -25,13 +49,18 @@ public static class AccessProfileLoader
             Name = user.Name,
             Email = user.Email,
             Initials = user.Initials,
-            Roles = user.Roles,
-            IsExternal = user.IsExternal,
-            SupplierId = user.SupplierId,
+            // Internal users never hold the Supplier role.
+            Roles = user.Roles & ~AppRole.Supplier,
+            IsExternal = false,
+            SupplierId = null,
             Language = user.Language,
             SiteIds = siteIds
         };
     }
+
+    /// <summary>The roles a user really has (see <see cref="LoadAsync"/>): Supplier only for external users, never for internal ones.</summary>
+    public static AppRole EffectiveRoles(AppUser user) =>
+        user.IsExternal ? (user.SupplierId is null ? AppRole.None : AppRole.Supplier) : user.Roles & ~AppRole.Supplier;
 
     public static string MakeInitials(string name)
     {
@@ -75,6 +104,43 @@ public sealed class AuditService
             Action = action,
             Text = text.Length > 1000 ? text.Substring(0, 1000) : text
         });
+    }
+
+    /// <summary>
+    /// An event on behalf of a named user, for moments without a signed-in user of the request
+    /// (sign-in, invitation). Saved by the caller.
+    /// </summary>
+    public void RecordAs(Guid? userId, string userName, string entityType, Guid? entityId, string action, string text)
+    {
+        _db.AuditEvents.Add(new AuditEvent
+        {
+            Id = Guid.NewGuid(),
+            At = _clock.UtcNow,
+            UserId = userId,
+            UserName = string.IsNullOrWhiteSpace(userName) ? "Unknown" : (userName.Length > 200 ? userName.Substring(0, 200) : userName),
+            EntityType = entityType,
+            EntityId = entityId,
+            Action = action.Length > 64 ? action.Substring(0, 64) : action,
+            Text = text.Length > 1000 ? text.Substring(0, 1000) : text
+        });
+    }
+
+    public const string SignedIn = "Signed in";
+    public const string SignInFailed = "Sign-in failed";
+
+    /// <summary>A successful sign-in, saved at once.</summary>
+    public async Task SignedInAsync(AppUser user, string method, CancellationToken cancellationToken)
+    {
+        RecordAs(user.Id, user.Name, "User", user.Id, SignedIn, $"{user.Name} signed in ({method}).");
+        await _db.SaveChangesAsync(cancellationToken);
+    }
+
+    /// <summary>A refused sign-in, saved at once. <paramref name="who"/> is what is known (a name, an e-mail or nothing).</summary>
+    public async Task SignInFailedAsync(Guid? userId, string? who, string method, string reason, CancellationToken cancellationToken)
+    {
+        var name = string.IsNullOrWhiteSpace(who) ? "Unknown" : who.Trim();
+        RecordAs(userId, name, "User", userId, SignInFailed, $"Sign-in refused ({method}): {reason}");
+        await _db.SaveChangesAsync(cancellationToken);
     }
 }
 

@@ -357,3 +357,84 @@ public sealed class AccessCodeThrottle
         }
     }
 }
+
+/// <summary>
+/// Rate limit on sign-in endpoints (dev login, invitation check and accept, Entra and supplier
+/// sign-in starts): Auth:SignInRateLimit requests per minute per client address (default 20).
+/// Wrong access codes are also throttled separately (<see cref="AccessCodeThrottle"/>), and
+/// External ID applies its own lockout to passwords.
+/// </summary>
+public static class SignInRateLimit
+{
+    public const string Policy = "signin";
+
+    public static IServiceCollection AddSignInRateLimit(this IServiceCollection services, IConfiguration configuration)
+    {
+        var permits = Math.Max(1, configuration.GetValue("Auth:SignInRateLimit", 20));
+        services.AddRateLimiter(options =>
+        {
+            options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+            options.OnRejected = async (context, cancellationToken) =>
+            {
+                context.HttpContext.Response.Headers["Retry-After"] = "60";
+                await ApiExceptionMiddleware.WriteAsync(context.HttpContext, new ProblemDetails
+                {
+                    Status = StatusCodes.Status429TooManyRequests,
+                    Title = "Too many attempts",
+                    Detail = "Too many sign-in attempts. Wait a minute and try again."
+                }, keepHeaders: true);
+            };
+            options.AddPolicy(Policy, context => System.Threading.RateLimiting.RateLimitPartition.GetFixedWindowLimiter(
+                context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+                _ => new System.Threading.RateLimiting.FixedWindowRateLimiterOptions
+                {
+                    PermitLimit = permits,
+                    Window = TimeSpan.FromMinutes(1),
+                    QueueLimit = 0,
+                    AutoReplenishment = true
+                }));
+        });
+        return services;
+    }
+}
+
+/// <summary>
+/// The supplier boundary (R3): a supplier user's session reaches only the API routes made for
+/// suppliers (api/supplier), their own profile and notifications, the reference look-ups (already
+/// cut down to their supplier) and sign-in. Everything else answers 403, whatever the service
+/// behind it would do, so a new internal endpoint is closed to suppliers by default.
+/// </summary>
+public sealed class SupplierBoundaryMiddleware
+{
+    private static readonly string[] Allowed =
+    {
+        "/api/me", "/api/notifications", "/api/supplier", "/api/lookups", "/api/auth", "/api/dev"
+    };
+
+    private readonly RequestDelegate _next;
+
+    public SupplierBoundaryMiddleware(RequestDelegate next)
+    {
+        _next = next;
+    }
+
+    public static bool IsAllowed(PathString path) => Allowed.Any(prefix => path.StartsWithSegments(prefix, StringComparison.OrdinalIgnoreCase));
+
+    public async Task InvokeAsync(HttpContext context)
+    {
+        var path = context.Request.Path;
+        if (path.StartsWithSegments("/api")
+            && context.User.HasClaim(AppClaims.External, "1")
+            && !IsAllowed(path))
+        {
+            await ApiExceptionMiddleware.WriteAsync(context, new ProblemDetails
+            {
+                Status = StatusCodes.Status403Forbidden,
+                Title = "Forbidden",
+                Detail = "Supplier users cannot open this."
+            });
+            return;
+        }
+        await _next(context);
+    }
+}

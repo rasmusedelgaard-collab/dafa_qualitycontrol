@@ -12,6 +12,9 @@ public sealed class MeDto
     public List<Guid> SiteIds { get; set; } = new();
     public bool SeesAllSites { get; set; }
     public bool IsExternal { get; set; }
+    /// <summary>Supplier users: the supplier whose data they see.</summary>
+    public Guid? SupplierId { get; set; }
+    public string? SupplierName { get; set; }
     public string Language { get; set; } = "en";
     public string AuthMode { get; set; } = "Dev";
 }
@@ -21,6 +24,8 @@ public sealed class DevConfigDto
     public string AuthMode { get; set; } = "Dev";
     public bool AccessCodeRequired { get; set; }
     public bool HttpsRequired { get; set; }
+    /// <summary>Entra mode: suppliers can sign in with their external account (Microsoft Entra External ID is configured).</summary>
+    public bool SupplierSignIn { get; set; }
 }
 
 public sealed class DevUserDto

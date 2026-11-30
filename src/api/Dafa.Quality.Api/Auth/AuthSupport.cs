@@ -60,6 +60,12 @@ public sealed class AuthSettings
     /// </summary>
     public bool HttpsRequired { get; init; }
 
+    /// <summary>
+    /// Entra mode: suppliers can sign in with Microsoft Entra External ID (the ExternalId section is
+    /// configured). Dev mode: always true, suppliers are picked like every demo user.
+    /// </summary>
+    public bool SupplierSignInEnabled { get; init; }
+
     public const int MinAccessCodeLength = 12;
 
     /// <summary>
@@ -122,6 +128,11 @@ public static class AppClaims
     /// <summary>Added per request by the claims transformation: the AppUser id.</summary>
     public const string AppUserId = "dafa:uid";
     public const string AppUserName = "dafa:name";
+    /// <summary>Added per request for supplier users ("1"); the supplier boundary keys on it.</summary>
+    public const string External = "dafa:ext";
+    /// <summary>Set at a supplier's External ID sign-in: the AppUser id and the bound external subject.</summary>
+    public const string SupplierUserId = "dafa:sup_uid";
+    public const string SupplierSubject = "dafa:sup_sub";
     public const string AppIdentityType = "DafaApp";
 }
 
@@ -134,13 +145,13 @@ public sealed class AppUserClaimsTransformation : IClaimsTransformation
 {
     private readonly IAppDbContext _db;
     private readonly AuthSettings _settings;
-    private readonly IConfiguration _configuration;
+    private readonly EntraUserResolver _entra;
 
-    public AppUserClaimsTransformation(IAppDbContext db, AuthSettings settings, IConfiguration configuration)
+    public AppUserClaimsTransformation(IAppDbContext db, AuthSettings settings, EntraUserResolver entra)
     {
         _db = db;
         _settings = settings;
-        _configuration = configuration;
+        _entra = entra;
     }
 
     public async Task<ClaimsPrincipal> TransformAsync(ClaimsPrincipal principal)
@@ -170,9 +181,20 @@ public sealed class AppUserClaimsTransformation : IClaimsTransformation
             }
             user = await _db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == id);
         }
+        else if (principal.FindFirst(AppClaims.SupplierUserId) is { } supplierClaim)
+        {
+            // A supplier's External ID session: the user must still be the external user bound to
+            // the same external subject. Never falls through to the internal (Entra) look-up.
+            var subject = principal.FindFirst(AppClaims.SupplierSubject)?.Value;
+            if (!Guid.TryParse(supplierClaim.Value, out var id) || string.IsNullOrEmpty(subject))
+            {
+                return principal;
+            }
+            user = await _db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == id && u.IsExternal && u.ExternalId == subject);
+        }
         else
         {
-            user = await FindOrCreateEntraUserAsync(principal);
+            user = await _entra.FindOrCreateAsync(principal);
         }
 
         if (user is null || !user.IsActive)
@@ -185,7 +207,11 @@ public sealed class AppUserClaimsTransformation : IClaimsTransformation
             new(AppClaims.AppUserId, user.Id.ToString()),
             new(AppClaims.AppUserName, user.Name)
         };
-        foreach (var role in user.Roles.ToNames())
+        if (user.IsExternal)
+        {
+            claims.Add(new Claim(AppClaims.External, "1"));
+        }
+        foreach (var role in AccessProfileLoader.EffectiveRoles(user).ToNames())
         {
             claims.Add(new Claim(ClaimTypes.Role, role));
         }
@@ -209,43 +235,72 @@ public sealed class AppUserClaimsTransformation : IClaimsTransformation
         }
         return result;
     }
+}
 
-    /// <summary>
-    /// Entra mode (M9). Finds the AppUser for the signed-in directory account, creating or linking it
-    /// when allowed:
-    /// - the directory object id is the identity; a sign-in without one maps to nobody;
-    /// - a row is linked by e-mail only while it has no object id yet, so a reused address never
-    ///   inherits another person's roles;
-    /// - the unique index on the object id makes parallel first requests safe: the loser of the race
-    ///   discards its insert and reads the winner's row;
-    /// - accounts listed in Auth:BootstrapAdmins are created (even when AutoProvision is off) and
-    ///   given the Admin role, which is how the first administrators come into being.
-    /// </summary>
-    private async Task<AppUser?> FindOrCreateEntraUserAsync(ClaimsPrincipal principal)
+/// <summary>
+/// Entra mode (M9): the AppUser of an internal directory account, created or linked when allowed.
+/// Used per request by the claims transformation and once at sign-in, where the group mapping is
+/// applied (<see cref="InternalSignInHandler"/>).
+/// - the directory object id is the identity; a sign-in without one maps to nobody;
+/// - a row is linked by e-mail only while it has no object id yet, so a reused address never
+///   inherits another person's roles; supplier (external) rows are never linked or matched;
+/// - the unique index on the object id makes parallel first requests safe: the loser of the race
+///   discards its insert and reads the winner's row;
+/// - accounts listed in Auth:BootstrapAdmins are created (even when AutoProvision is off) and
+///   given the Admin role, which is how the first administrators come into being.
+/// </summary>
+public sealed class EntraUserResolver
+{
+    public const string ObjectIdClaim = "http://schemas.microsoft.com/identity/claims/objectidentifier";
+
+    private readonly IAppDbContext _db;
+    private readonly IConfiguration _configuration;
+
+    public EntraUserResolver(IAppDbContext db, IConfiguration configuration)
     {
-        var objectId = principal.FindFirst("http://schemas.microsoft.com/identity/claims/objectidentifier")?.Value
-            ?? principal.FindFirst("oid")?.Value;
-        var upn = principal.FindFirst("preferred_username")?.Value ?? principal.FindFirst(ClaimTypes.Upn)?.Value;
-        var email = upn
-            ?? principal.FindFirst(ClaimTypes.Email)?.Value
-            ?? principal.FindFirst("email")?.Value;
+        _db = db;
+        _configuration = configuration;
+    }
+
+    public static string? ObjectId(ClaimsPrincipal principal) =>
+        (principal.FindFirst(ObjectIdClaim)?.Value ?? principal.FindFirst("oid")?.Value)?.Trim();
+
+    public static string? Email(ClaimsPrincipal principal) =>
+        principal.FindFirst("preferred_username")?.Value
+        ?? principal.FindFirst(ClaimTypes.Upn)?.Value
+        ?? principal.FindFirst(ClaimTypes.Email)?.Value
+        ?? principal.FindFirst("email")?.Value;
+
+    public bool IsBootstrapAdmin(ClaimsPrincipal principal)
+    {
+        var email = Email(principal);
+        return !string.IsNullOrWhiteSpace(email) && AppUserClaimsTransformation.ReadBootstrapAdmins(_configuration).Contains(email.Trim());
+    }
+
+    public async Task<AppUser?> FindOrCreateAsync(ClaimsPrincipal principal)
+    {
+        var objectId = ObjectId(principal);
+        var email = Email(principal);
         var name = principal.FindFirst("name")?.Value ?? principal.FindFirst(ClaimTypes.Name)?.Value ?? email;
         if (string.IsNullOrWhiteSpace(objectId))
         {
             return null;
         }
-        objectId = objectId.Trim();
 
-        var bootstrapAdmins = ReadBootstrapAdmins(_configuration);
-        var isBootstrapAdmin = !string.IsNullOrWhiteSpace(email) && bootstrapAdmins.Contains(email.Trim());
+        var isBootstrapAdmin = IsBootstrapAdmin(principal);
 
         for (var attempt = 1; attempt <= 2; attempt++)
         {
             var user = await _db.Users.FirstOrDefaultAsync(u => u.ExternalId == objectId);
+            if (user is not null && user.IsExternal)
+            {
+                return null;
+            }
             var changed = false;
             if (user is null && !string.IsNullOrEmpty(email))
             {
-                var candidates = await _db.Users.Where(u => u.Email == email).ToListAsync();
+                var lower = email.Trim().ToLowerInvariant();
+                var candidates = await _db.Users.Where(u => u.Email.ToLower() == lower && !u.IsExternal).ToListAsync();
                 user = candidates
                     .Where(u => string.IsNullOrEmpty(u.ExternalId))
                     .OrderBy(u => u.Id)
@@ -301,9 +356,8 @@ public sealed class AppUserClaimsTransformation : IClaimsTransformation
                 _db.DiscardChanges();
             }
         }
-        return await _db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.ExternalId == objectId);
+        return await _db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.ExternalId == objectId && !u.IsExternal);
     }
-
 }
 
 /// <summary>The signed-in user of the current HTTP request. Outside a request there is no user.</summary>

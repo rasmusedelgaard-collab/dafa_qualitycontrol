@@ -19,7 +19,9 @@ var environment = builder.Environment;
 var authSettings = new AuthSettings(AuthModes.Parse(configuration["Auth:Mode"]), configuration["Auth:Dev:AccessCode"])
 {
     // The session cookie is Secure unless plain http is allowed: browsers drop it on an http page.
-    HttpsRequired = !CookieSetup.AllowsInsecure(configuration, environment.IsDevelopment())
+    HttpsRequired = !CookieSetup.AllowsInsecure(configuration, environment.IsDevelopment()),
+    // Suppliers sign in with Entra External ID in Entra mode (when configured), with the picker in Dev mode.
+    SupplierSignInEnabled = AuthModes.Parse(configuration["Auth:Mode"]) == AuthModes.Dev || SupplierAuthExtensions.IsConfigured(configuration)
 };
 authSettings.EnsureSafeFor(environment.IsDevelopment());
 builder.Services.AddSingleton(authSettings);
@@ -29,7 +31,11 @@ builder.Services.AddHttpContextAccessor();
 builder.Services.AddDafaCore();
 builder.Services.AddDafaInfrastructure(configuration, environment.ContentRootPath);
 builder.Services.AddScoped<ICurrentUser, HttpCurrentUser>();
+builder.Services.AddScoped<EntraUserResolver>();
 builder.Services.AddScoped<IClaimsTransformation, AppUserClaimsTransformation>();
+builder.Services.AddScoped<InternalSignInHandler>();
+builder.Services.AddScoped<SupplierSignInHandler>();
+builder.Services.AddSignInRateLimit(configuration);
 
 var dataProtectionWarning = builder.Services.AddDafaDataProtection(configuration, environment);
 
@@ -122,8 +128,10 @@ app.UseDefaultFiles();
 app.UseStaticFiles();
 
 app.UseRouting();
+app.UseRateLimiter();
 app.UseAuthentication();
 app.UseMiddleware<AppUserGateMiddleware>();
+app.UseMiddleware<SupplierBoundaryMiddleware>();
 app.UseAuthorization();
 
 app.MapHealthChecks("/healthz").AllowAnonymous();

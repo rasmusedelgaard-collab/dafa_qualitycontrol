@@ -54,6 +54,8 @@ public sealed class MeService
         SiteIds = profile.SiteIds.ToList(),
         SeesAllSites = profile.SeesAllSites,
         IsExternal = profile.IsExternal,
+        SupplierId = profile.SupplierId,
+        SupplierName = profile.SupplierName,
         Language = LanguageCodes.ToCode(profile.Language),
         AuthMode = authMode
     };

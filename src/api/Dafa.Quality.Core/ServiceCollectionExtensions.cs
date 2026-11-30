@@ -6,7 +6,9 @@ using Dafa.Quality.Core.Notifications;
 using Dafa.Quality.Core.Orders;
 using Dafa.Quality.Core.Reports;
 using Dafa.Quality.Core.Services;
+using Dafa.Quality.Core.Suppliers;
 using Dafa.Quality.Core.Templates;
+using Dafa.Quality.Core.Users;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Dafa.Quality.Core;
@@ -39,6 +41,10 @@ public static class ServiceCollectionExtensions
         services.AddScoped<CapaNotifier>();
         services.AddScoped<CapaService>();
         services.AddScoped<IJob, CapaReminderJob>();
+        services.AddScoped<SupplierNotifier>();
+        services.AddScoped<SupplierAccountService>();
+        services.AddScoped<UserAdminService>();
+        services.AddScoped<SupplierPortalService>();
         return services;
     }
 }

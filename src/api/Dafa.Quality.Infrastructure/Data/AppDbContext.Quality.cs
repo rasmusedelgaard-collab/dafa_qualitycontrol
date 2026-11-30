@@ -125,6 +125,7 @@ public sealed partial class AppDbContext
             e.HasIndex(x => x.InspectorId);
             e.HasIndex(x => x.CreatedAt);
             e.HasIndex(x => x.OrderNo);
+            e.HasIndex(x => new { x.SupplierId, x.SharedWithSupplierAt });
         });
         modelBuilder.Entity<InspectionAnswer>(e =>
         {
@@ -179,6 +180,7 @@ public sealed partial class AppDbContext
             e.Property(x => x.Problem).HasMaxLength(4000);
             e.Property(x => x.RootCause).HasMaxLength(4000);
             e.Property(x => x.SupplierReference).HasMaxLength(100);
+            e.Property(x => x.SupplierResponse).HasMaxLength(4000);
             e.Property(x => x.VerificationNote).HasMaxLength(2000);
             e.Property(x => x.ReturnComment).HasMaxLength(2000);
             e.Property(x => x.ClosureComment).HasMaxLength(2000);

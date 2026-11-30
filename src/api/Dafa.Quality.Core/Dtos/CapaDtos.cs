@@ -95,6 +95,9 @@ public sealed class CapaDto
     public bool SupplierEscalated { get; set; }
     public DateTime? SupplierEscalatedAt { get; set; }
     public string? SupplierReference { get; set; }
+    /// <summary>The supplier's answer, written in the supplier portal (R3).</summary>
+    public string? SupplierResponse { get; set; }
+    public DateTime? SupplierRespondedAt { get; set; }
     public string? VerificationNote { get; set; }
     public string? ReturnComment { get; set; }
     public string? ClosureComment { get; set; }

@@ -26,7 +26,9 @@ public class ApiFactory : WebApplicationFactory<Program>
             ["Files:LocalPath"] = Path.Combine(_dir, "files"),
             ["Email:Provider"] = "Outbox",
             ["DataProtection:KeysPath"] = Path.Combine(_dir, "keys"),
-            ["Jobs:Enabled"] = "false"
+            ["Jobs:Enabled"] = "false",
+            // Tests sign in hundreds of times from one address; RateLimitTests uses its own low limit.
+            ["Auth:SignInRateLimit"] = "100000"
         };
         AddSettings(settings);
         foreach (var (key, value) in settings) builder.UseSetting(key, value);

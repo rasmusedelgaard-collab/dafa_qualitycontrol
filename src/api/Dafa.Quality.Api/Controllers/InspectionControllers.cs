@@ -75,6 +75,10 @@ public class InspectionsController : ApiControllerBase
     [HttpPost("{id:guid}/return")]
     public Task<InspectionDto> Return(Guid id, [FromBody] ReturnInput input, CancellationToken ct) => _service.ReturnAsync(id, input, ct);
 
+    /// <summary>Share the approved result with the supplier (or take it back).</summary>
+    [HttpPost("{id:guid}/share")]
+    public Task<InspectionDto> Share(Guid id, [FromBody] ShareInspectionInput input, CancellationToken ct) => _service.ShareAsync(id, input, ct);
+
     [HttpDelete("{id:guid}")]
     public async Task<IActionResult> Delete(Guid id, CancellationToken ct)
     {

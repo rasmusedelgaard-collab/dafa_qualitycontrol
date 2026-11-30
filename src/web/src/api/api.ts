@@ -1,4 +1,7 @@
 import type {
+  ProductSpecifications,
+  ProductSpecificationsInput,
+  SpecKey,
   AdminUser,
   CreateInternalUserInput,
   InvitationInfo,
@@ -148,6 +151,11 @@ export interface Api {
   getLookups(): Promise<Lookups>;
   /** Admin: `id` null creates. */
   saveProductType(id: Id | null, input: ProductTypeInput): Promise<ProductType>;
+  /** Release 4 (P05): a product type's specification (internal users; admins save). */
+  getSpecifications(productTypeId: Id): Promise<ProductSpecifications>;
+  saveSpecifications(productTypeId: Id, input: ProductSpecificationsInput): Promise<ProductSpecifications>;
+  /** Characteristic keys in use, for binding measurements in the checklist editor. */
+  getSpecKeys(): Promise<SpecKey[]>;
   saveInspectionType(id: Id | null, input: InspectionTypeInput): Promise<InspectionType>;
   saveSupplier(id: Id | null, input: SupplierInput): Promise<Supplier>;
   saveDefectCategory(id: Id | null, input: DefectCategoryInput): Promise<DefectCategory>;

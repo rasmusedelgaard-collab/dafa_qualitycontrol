@@ -3,10 +3,12 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useParams } from 'react-router-dom';
 import { LANGUAGES, type Answer, type Defect, type AnswerInput, type Inspection, type InspectionResult, type LanguageCode, type TemplateItem } from '../../api/types';
 import { permissions, qk, useApi, useMe } from '../../app/context';
-import { Button, Card, CardTitle, ErrorState, Field, Modal, NumberValueInput, Pill, Segmented, Select, SkeletonRows, Textarea, useToast } from '../../components';
+import { Button, Card, CardTitle, ErrorState, Field, Icon, Modal, NumberValueInput, Pill, Segmented, Select, SkeletonRows, Textarea, useToast } from '../../components';
+import { range, stepOf } from '../../lib/checklist';
+import { ChoiceChips, ColourSlider, CounterInput, DateAnswer, ScaleButtons, StarRating, TimeAnswer } from './AnswerInputs';
 import { useI18n, useT, useText, type MessageKey } from '../../i18n';
 import { saveBlob } from '../../lib/format';
-import { formatDateTime } from '../../lib/dates';
+import { formatDate, formatDateTime } from '../../lib/dates';
 import { formatNumber } from '../../lib/displayFormat';
 import { isConflict } from '../../lib/errors';
 import { NotFound } from '../NotFound';
@@ -88,16 +90,21 @@ export function InspectionRun() {
     // Offered once the list is loaded, so a defect with a CAPA never offers a second one.
     onRaise: perms.canRaiseCapa && capaList.isSuccess ? (d) => (setDefect(null), setRaise(d)) : undefined,
   };
-  const items = i.content.sections.flatMap((s) => s.items);
+  const hidden = new Set(i.hiddenItemIds ?? []);
+  const skipped = new Set(i.hiddenSectionIds ?? []);
+  // Progress counts the items on screen (an information item counts once it has a photo), not hidden follow-ups or skipped sections.
+  const items = i.content.sections.flatMap((s) => s.items).filter((x) => !hidden.has(x.id));
   const byItem = new Map(i.answers.map((a) => [a.itemId, a]));
   const done = items.filter((x) => (byItem.get(x.id)?.outcome ?? 'None') !== 'None').length;
+  const sectionScore = new Map((i.score?.sections ?? []).map((x) => [x.sectionId, x.percent]));
+  const skippedNames = i.content.sections.filter((x) => skipped.has(x.id)).map((x) => text(x.title));
   const editable = i.can.canEdit;
   const canChangeDefects = i.can.canEdit || i.can.canApprove;
   const sample = i.sampling.method === 'None' || i.sampleSize <= 0 ? t('inspect.noSampling') : i.sampleSize >= i.lotSize ? t('inspect.sampleAll', { lot: i.lotSize }) : t('inspect.sample', { n: i.sampleSize, lot: i.lotSize });
   const save = (item: TemplateItem, patch: AnswerInput) => {
     const current = byItem.get(item.id);
     const input: AnswerInput = {
-      outcome: item.type === 'PassFail' || current?.outcome === 'NotApplicable' ? (current?.outcome ?? null) : null,
+      outcome: item.type === 'PassFail' || (item.type === 'YesNo' && current?.outcome === 'NotApplicable') ? (current?.outcome ?? null) : null,
       numberValue: current?.numberValue ?? null,
       textValue: current?.textValue ?? null,
       choices: current?.choices ?? [],
@@ -121,6 +128,12 @@ export function InspectionRun() {
         <p className="caption">
           {i.siteCode} · {i.templateName} v{i.templateVersion} · {i.inspectorName} · {formatDateTime(i.createdAt)}
         </p>
+        {i.specification ? (
+          <p className="caption run-spec">
+            <Icon name="doc" size={14} /> {t('inspect.specLine', { code: i.specification.productTypeCode, rev: i.specification.revision })}
+            {i.specification.revisionDate ? ` · ${formatDate(i.specification.revisionDate)}` : ''}
+          </p>
+        ) : null}
       </header>
 
       {i.status === 'Returned' && i.returnComment ? (
@@ -141,16 +154,21 @@ export function InspectionRun() {
         </div>
       </Card>
 
-      {i.content.sections.map((section) => (
+      <ScoreCard inspection={i} />
+
+      {i.content.sections
+        .filter((section) => !skipped.has(section.id))
+        .map((section) => (
         <Card pad key={section.id} className="run-section">
-          <CardTitle>{text(section.title)}</CardTitle>
+          <CardTitle action={sectionScore.has(section.id) ? <span className="run-section__score">{t('inspect.sectionScore', { percent: formatNumber(sectionScore.get(section.id)!, 1) })}</span> : null}>{text(section.title)}</CardTitle>
           <ol className="run-items">
-            {section.items.map((item) => (
+            {section.items.filter((item) => !hidden.has(item.id)).map((item) => (
               <ItemRow key={item.id} inspection={i} item={item} answer={byItem.get(item.id)} editable={editable} onSave={(patch) => save(item, patch)} onChange={put} onDefect={setDefect} />
             ))}
           </ol>
         </Card>
       ))}
+      {skippedNames.length ? <p className="caption run-skipped">{t('inspect.skippedSections', { names: skippedNames.join(', ') })}</p> : null}
 
       <DefectsCard inspection={i} canChange={canChangeDefects} onOpen={setDefect} capas={capas} />
 
@@ -376,9 +394,13 @@ function ItemRow({ inspection, item, answer, editable, onSave, onChange, onDefec
   const [comment, setComment] = useState(answer?.comment ?? '');
   const limits = limitsText(item);
   const help = text(item.help);
+  const label = text(item.text);
   const photos = inspection.photos.filter((p) => p.itemId === item.id);
   const defects = inspection.defects.filter((d) => d.itemId === item.id);
   const defectLabel = useDefectLabel();
+  const followUp = inspection.content.sections.flatMap((s) => s.items).some((x) => (x.rules ?? []).some((r) => r.showItemIds.includes(item.id)));
+  const na = outcome === 'NotApplicable';
+  const [low, high] = [text(item.lowLabel), text(item.highLabel)];
 
   let control: React.ReactNode;
   switch (item.type) {
@@ -386,7 +408,8 @@ function ItemRow({ inspection, item, answer, editable, onSave, onChange, onDefec
       control = (
         <Segmented
           mode="radio"
-          ariaLabel={text(item.text)}
+          block
+          ariaLabel={label}
           options={[
             { value: 'Pass', label: t('inspect.pass') },
             { value: 'Fail', label: t('inspect.fail') },
@@ -397,64 +420,81 @@ function ItemRow({ inspection, item, answer, editable, onSave, onChange, onDefec
         />
       );
       break;
+    case 'YesNo':
+      control = (
+        <Segmented
+          mode="radio"
+          block
+          ariaLabel={label}
+          options={[...item.choices.map((c) => ({ value: c.id, label: text(c.text) })), { value: '__na', label: t('inspect.na') }]}
+          value={na ? '__na' : (answer?.choices[0] ?? null)}
+          onChange={(v) => editable && onSave(v === '__na' ? { outcome: 'NotApplicable', choices: [] } : { outcome: null, choices: [v] })}
+        />
+      );
+      break;
     case 'Measurement':
     case 'Number':
       control = (
         <div className="run-number">
-          <NumberValueInput
-            aria-label={text(item.text)}
-            decimals={3}
-            value={number}
-            disabled={!editable}
-            onNumberChange={setNumber}
-            onBlur={() => number !== (answer?.numberValue ?? null) && onSave({ numberValue: number })}
-          />
+          <NumberValueInput aria-label={label} decimals={3} value={number} disabled={!editable} onNumberChange={setNumber} onBlur={() => number !== (answer?.numberValue ?? null) && onSave({ numberValue: number })} />
           {item.unit ? <span className="muted">{item.unit}</span> : null}
         </div>
       );
       break;
+    case 'Counter':
+      control = <CounterInput label={label} value={answer?.numberValue ?? null} unit={item.unit} disabled={!editable} onChange={(v) => onSave({ numberValue: v })} />;
+      break;
+    case 'Rating':
+      control = <StarRating label={label} value={answer?.numberValue ?? null} max={range(item)[1]} disabled={!editable} onChange={(v) => onSave({ numberValue: v })} />;
+      break;
+    case 'Scale': {
+      const [min, max] = range(item);
+      control = <ScaleButtons label={label} value={answer?.numberValue ?? null} min={min} max={max} passMark={item.passThreshold} lowLabel={low} highLabel={high} disabled={!editable} onChange={(v) => onSave({ numberValue: v })} />;
+      break;
+    }
+    case 'Slider': {
+      const [min, max] = range(item);
+      control = <ColourSlider label={label} value={answer?.numberValue ?? null} min={min} max={max} step={stepOf(item)} passMark={item.passThreshold} lowLabel={low} highLabel={high} disabled={!editable} onChange={(v) => onSave({ numberValue: v })} />;
+      break;
+    }
     case 'Text':
-      control = <Textarea aria-label={text(item.text)} rows={2} value={value} disabled={!editable} onChange={(e) => setValue(e.target.value)} onBlur={() => value !== (answer?.textValue ?? '') && onSave({ textValue: value })} />;
+      control = <Textarea aria-label={label} rows={2} value={value} disabled={!editable} onChange={(e) => setValue(e.target.value)} onBlur={() => value !== (answer?.textValue ?? '') && onSave({ textValue: value })} />;
+      break;
+    case 'Date':
+      control = <DateAnswer label={label} value={answer?.textValue ?? null} disabled={!editable} onChange={(v) => onSave({ textValue: v })} />;
+      break;
+    case 'Time':
+      control = <TimeAnswer label={label} value={answer?.textValue ?? null} disabled={!editable} onChange={(v) => onSave({ textValue: v })} />;
       break;
     case 'SingleChoice':
       control =
         item.choices.length <= 4 ? (
-          <Segmented mode="radio" ariaLabel={text(item.text)} options={item.choices.map((c) => ({ value: c.id, label: text(c.text) }))} value={answer?.choices[0] ?? null} onChange={(v) => editable && onSave({ choices: [v] })} />
+          <Segmented mode="radio" block ariaLabel={label} options={item.choices.map((c) => ({ value: c.id, label: text(c.text) }))} value={answer?.choices[0] ?? null} onChange={(v) => editable && onSave({ choices: [v] })} />
         ) : (
-          <Select aria-label={text(item.text)} placeholder="" disabled={!editable} options={item.choices.map((c) => ({ value: c.id, label: text(c.text) }))} value={answer?.choices[0] ?? ''} onChange={(e) => onSave({ choices: e.target.value ? [e.target.value] : [] })} />
+          <Select aria-label={label} placeholder="" disabled={!editable} options={item.choices.map((c) => ({ value: c.id, label: text(c.text) }))} value={answer?.choices[0] ?? ''} onChange={(e) => onSave({ choices: e.target.value ? [e.target.value] : [] })} />
         );
       break;
     case 'MultiChoice':
-      control = (
-        <div className="run-checks">
-          {item.choices.map((c) => {
-            const on = answer?.choices.includes(c.id) ?? false;
-            return (
-              <label key={c.id} className="check">
-                <input type="checkbox" checked={on} disabled={!editable} onChange={() => onSave({ choices: on ? (answer?.choices ?? []).filter((x) => x !== c.id) : [...(answer?.choices ?? []), c.id] })} />
-                {text(c.text)}
-              </label>
-            );
-          })}
-        </div>
-      );
-      break;
-    case 'Photo':
-      control = <PhotoStrip prominent inspection={inspection} photos={photos} itemId={item.id} editable={editable} onChange={onChange} />;
+      control = <ChoiceChips label={label} options={item.choices.map((c) => ({ id: c.id, label: text(c.text), fail: c.isFail }))} value={answer?.choices ?? []} disabled={!editable} onChange={(v) => onSave({ choices: v })} />;
       break;
     case 'Signature':
       control = <SignatureBlock inspection={inspection} itemId={item.id} editable={editable} onChange={onChange} />;
       break;
   }
-  const needsPhoto = outcome === 'Fail' && item.photoOnFail && photos.length === 0;
-  const showPhotos = item.type !== 'Photo' && (photos.length > 0 || outcome === 'Fail');
+  const photoNeeded = (inspection.photoRequiredItemIds ?? (outcome === 'Fail' && item.photoOnFail ? [item.id] : [])).includes(item.id);
+  const needsPhoto = photoNeeded && photos.length === 0;
+  const needsComment = (inspection.commentRequiredItemIds ?? []).includes(item.id) && !answer?.comment?.trim();
+  const photoHint = item.photoRequired ? t('inspect.photoAlways') : outcome === 'Fail' && item.photoOnFail ? t('inspect.photoRequired') : t('inspect.photoByAnswer');
+  const canComment = item.type !== 'Text' && item.type !== 'Signature';
+  const scored = item.type === 'Rating' || item.type === 'Scale' || item.type === 'Slider';
 
   return (
-    <li className={`run-item${outcome === 'Fail' ? ' run-item--fail' : outcome === 'Pass' ? ' run-item--pass' : ''}`}>
+    <li className={`run-item${outcome === 'Fail' ? ' run-item--fail' : outcome === 'Pass' && item.type !== 'Info' ? ' run-item--pass' : ''}${followUp ? ' run-item--follow' : ''}`}>
       <div className="run-item__head">
         <span className="run-item__text">
-          {text(item.text)}
-          {item.required ? (
+          {followUp ? <span className="run-item__tag">{t('inspect.followUp')}</span> : null}
+          {label}
+          {item.required && item.type !== 'Info' ? (
             <span className="run-item__req" aria-label={t('inspect.required')}>
               {' '}
               *
@@ -465,7 +505,7 @@ function ItemRow({ inspection, item, answer, editable, onSave, onChange, onDefec
           <Pill small tone={item.severity === 'Minor' ? 'amber' : 'red'}>
             {t(`severity.${item.severity}` as MessageKey)}
           </Pill>
-        ) : outcome === 'Pass' && item.type !== 'PassFail' ? (
+        ) : outcome === 'Pass' && item.type !== 'PassFail' && item.type !== 'Info' ? (
           <Pill small tone="green">
             {t('inspect.pass')}
           </Pill>
@@ -478,9 +518,26 @@ function ItemRow({ inspection, item, answer, editable, onSave, onChange, onDefec
           {item.nominal !== null ? ` · ${t('inspect.nominal')}: ${formatNumber(item.nominal, 4)}${item.unit ? ` ${item.unit}` : ''}` : ''}
         </p>
       ) : null}
+      {item.spec ? (
+        <p className="caption run-item__spec">
+          {item.spec.characteristic}
+          {item.spec.criticalToQuality ? (
+            <>
+              {' '}
+              <Pill small tone="red">
+                {t('inspect.ctq')}
+              </Pill>
+            </>
+          ) : null}
+          {item.spec.drawingRef ? ` · ${t('inspect.drawing', { ref: item.spec.drawingRef })}` : ''}
+        </p>
+      ) : null}
+      {scored && item.passThreshold !== null && item.passThreshold !== undefined ? <p className="caption">{t('inspect.passMark', { value: formatNumber(item.passThreshold, 3) })}</p> : null}
       {control}
-      {needsPhoto && editable ? <p className="run-item__need">{t('inspect.photoRequired')}</p> : null}
-      {showPhotos ? <PhotoStrip prominent={needsPhoto} inspection={inspection} photos={photos} itemId={item.id} editable={editable} onChange={onChange} /> : null}
+      {na && item.type !== 'PassFail' && item.type !== 'YesNo' ? <p className="caption">{t('inspect.na')}</p> : null}
+      {needsPhoto && editable ? <p className="run-item__need">{photoHint}</p> : null}
+      {needsComment && editable ? <p className="run-item__need">{t('inspect.commentByAnswer')}</p> : null}
+      {item.type === 'Signature' ? null : <PhotoStrip prominent={needsPhoto || item.type === 'Info'} inspection={inspection} photos={photos} itemId={item.id} editable={editable} onChange={onChange} />}
       {defects.map((d) => (
         <button key={d.id} type="button" className="link-button run-item__defect" onClick={() => onDefect({ defect: d })}>
           {t('defect.onItem', { text: `${defectLabel(d)} (${formatNumber(d.quantity, 2)})` })}
@@ -491,13 +548,14 @@ function ItemRow({ inspection, item, answer, editable, onSave, onChange, onDefec
           {t('defect.log')}
         </button>
       ) : null}
-      {item.type === 'Text' || item.type === 'Photo' || item.type === 'Signature' ? null : commentOpen || answer?.comment ? (
+      {!canComment ? null : commentOpen || answer?.comment || needsComment ? (
         <Textarea
           aria-label={t('inspect.comment')}
           placeholder={t('inspect.comment')}
           rows={2}
           value={comment}
           disabled={!editable}
+          aria-invalid={needsComment || undefined}
           onChange={(e) => setComment(e.target.value)}
           onBlur={() => comment !== (answer?.comment ?? '') && onSave({ comment })}
         />
@@ -507,6 +565,50 @@ function ItemRow({ inspection, item, answer, editable, onSave, onChange, onDefec
         </button>
       ) : null}
     </li>
+  );
+}
+
+/** The weighted score (Release 4, P13): the percentage, the pass mark and the sections. */
+function ScoreCard({ inspection: i }: { inspection: Inspection }) {
+  const t = useT();
+  const text = useText();
+  const rule = i.content.scoring?.rule;
+  if (rule !== 'Score' && rule !== 'Both') return null;
+  const s = i.score;
+  const pass = s?.passPercent ?? i.content.scoring?.passPercent ?? null;
+  return (
+    <Card pad className="run-score">
+      <CardTitle>{t('inspect.score')}</CardTitle>
+      {s ? (
+        <>
+          <div className="run-score__head">
+            <strong className={`run-score__value run-score__value--${s.passed ? 'pass' : 'fail'}`}>{formatNumber(s.percent, 1)} %</strong>
+            <Pill tone={s.passed ? 'green' : 'red'}>{s.passed ? t('inspect.scoreReached') : t('inspect.scoreBelow')}</Pill>
+          </div>
+          <div className="run-score__bar" role="img" aria-label={`${formatNumber(s.percent, 1)} %${pass !== null ? ` · ${t('inspect.scorePass', { pass: formatNumber(pass, 1) })}` : ''}`}>
+            <span className={`run-score__fill run-score__fill--${s.passed ? 'pass' : 'fail'}`} style={{ width: `${Math.min(100, s.percent)}%` }} />
+            {pass !== null ? <span className="run-score__mark" style={{ left: `${pass}%` }} /> : null}
+          </div>
+          <ul className="run-score__sections">
+            {s.sections.map((x) => {
+              const section = i.content.sections.find((y) => y.id === x.sectionId);
+              return (
+                <li key={x.sectionId}>
+                  <span>{section ? text(section.title) : x.sectionId}</span>
+                  <span className="run-score__pct">{formatNumber(x.percent, 1)} %</span>
+                </li>
+              );
+            })}
+          </ul>
+        </>
+      ) : (
+        <p className="secondary">{t('inspect.scoreNone')}</p>
+      )}
+      <p className="caption">
+        {pass !== null ? `${t('inspect.scorePass', { pass: formatNumber(pass, 1) })} · ` : ''}
+        {rule === 'Score' ? t('inspect.scoreRuleScore') : t('inspect.scoreRuleBoth')}
+      </p>
+    </Card>
   );
 }
 

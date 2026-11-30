@@ -8,6 +8,7 @@ import { LANGUAGES, SEVERITIES, type DefectCategory, type DefectType, type FxRat
 import { fieldErrors } from '../../lib/errors';
 import { useText } from '../../i18n';
 import { SyncNotice } from './MasterDataSections';
+import { SpecificationsCard } from './SpecificationsCard';
 
 // ----- Shared pieces -----
 
@@ -312,6 +313,7 @@ export function ProductTypesSection() {
         onOpen={setEditing}
         empty="No product types"
       />
+      <SpecificationsCard />
       {editing ? <ProductTypeEditor item={editing === 'new' ? null : editing} synced={synced} onClose={() => setEditing(null)} /> : null}
     </>
   );

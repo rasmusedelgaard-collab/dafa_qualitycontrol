@@ -1,5 +1,6 @@
 // In-browser mock database. Plain arrays, mutated by mockApi; seeded by seed.ts.
 import type { MockInspection } from './inspections';
+import type { MockSpec } from './specifications';
 import type { MockCapa } from './capas';
 import type { AppNotification, AuditChange, Item, LogoInfo, MasterDataEntity, MasterDataStatus, NotificationAdminSettings, NotificationType, PowerBiSettingsInput, SyncSource, DefectCategory, FxRate, Id, InspectionType, LanguageCode, Order, OutboxMessage, RetentionAction, RetentionSettings, Template, ProductType, Role, Site, Supplier, Text, ThemePreference } from '../types';
 
@@ -105,6 +106,8 @@ export interface MockDb {
   general: { maxUploadMb: number; logo: MockLogo | null; darkLogo: MockLogo | null };
   notificationAdmin: NotificationAdminSettings;
   masterData: MockMasterData;
+  /** Release 4 (P05): specifications by product type id. */
+  specs: Record<Id, MockSpec>;
 }
 
 export const DEFAULT_MAX_UPLOAD_MB = 15;

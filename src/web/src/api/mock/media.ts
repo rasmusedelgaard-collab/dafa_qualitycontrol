@@ -33,11 +33,11 @@ export function mediaApi(ctx: MockContext): MediaApi {
   };
   const itemOf = (i: MockInspection, itemId: string | null | undefined): TemplateItem | undefined => (itemId ? i.content.sections.flatMap((s) => s.items).find((x) => x.id === itemId) : undefined);
 
-  /** Photo and Signature items are answered by having a photo or signature. */
+  /** Information (photo documentation) and Signature items are answered by having a photo or signature. */
   const sync = (i: MockInspection, itemId: string | null | undefined, u: MockUser) => {
     const item = itemOf(i, itemId);
-    if (item && (item.type === 'Photo' || item.type === 'Signature')) {
-      const has = item.type === 'Photo' ? i.photos.some((p) => p.itemId === item.id) : i.signatures.some((s) => s.itemId === item.id);
+    if (item && (item.type === 'Info' || item.type === 'Photo' || item.type === 'Signature')) {
+      const has = item.type !== 'Signature' ? i.photos.some((p) => p.itemId === item.id) : i.signatures.some((s) => s.itemId === item.id);
       const answer = i.answers.find((a) => a.itemId === item.id);
       if (has) {
         if (answer) Object.assign(answer, { outcome: 'Pass', answeredAt: nowIso(), answeredById: u.id, answeredByName: u.name });

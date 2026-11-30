@@ -477,13 +477,61 @@ export interface OrderSyncResult {
 
 export type TemplateStatus = 'Draft' | 'Published' | 'Retired';
 export type SamplingMethodName = 'None' | 'Fixed' | 'Percent' | 'Hundred' | 'Aql';
-export type ItemType = 'PassFail' | 'Measurement' | 'Number' | 'Text' | 'SingleChoice' | 'MultiChoice' | 'Photo' | 'Signature';
-export const ITEM_TYPES: ItemType[] = ['PassFail', 'Measurement', 'Number', 'Text', 'SingleChoice', 'MultiChoice', 'Photo', 'Signature'];
+export type ItemType =
+  | 'PassFail'
+  | 'YesNo'
+  | 'Measurement'
+  | 'Number'
+  | 'Counter'
+  | 'Rating'
+  | 'Scale'
+  | 'Slider'
+  | 'Text'
+  | 'Date'
+  | 'Time'
+  | 'SingleChoice'
+  | 'MultiChoice'
+  | 'Signature'
+  | 'Info'
+  /** Before Release 4 only: such items become information items with "photo required". */
+  | 'Photo';
+/** The answer types a checklist can use (Photo is gone: every item takes photos). */
+export const ITEM_TYPES: ItemType[] = ['PassFail', 'YesNo', 'Measurement', 'Number', 'Counter', 'Rating', 'Scale', 'Slider', 'Text', 'Date', 'Time', 'SingleChoice', 'MultiChoice', 'Signature', 'Info'];
 
 export interface TemplateChoice {
   id: string;
   text: Text;
   isFail: boolean;
+}
+
+/** The product type specification a measurement's limits came from (copied at start). */
+export interface AppliedSpec {
+  productTypeCode: string;
+  revision: number;
+  characteristic: string;
+  criticalToQuality: boolean;
+  drawingRef: string | null;
+}
+
+export type RuleCondition = 'Fail' | 'Pass' | 'NotApplicable' | 'Choice' | 'Below' | 'Above' | 'Outside';
+export const RULE_ROLES = ['QcManager', 'Inspector', 'Management'] as const;
+
+/** Release 4 (P10): when the item's answer meets the condition, the actions apply. */
+export interface ItemRule {
+  id: string;
+  when: RuleCondition;
+  choiceIds: string[];
+  value: number | null;
+  min: number | null;
+  max: number | null;
+  /** Later items that stay hidden until this rule applies. */
+  showItemIds: string[];
+  requirePhoto: boolean;
+  requireComment: boolean;
+  notifyUserIds: Id[];
+  notifyRoles: string[];
+  /** Later sections skipped while this rule applies. */
+  skipSectionIds: string[];
 }
 
 export interface TemplateItem {
@@ -493,22 +541,49 @@ export interface TemplateItem {
   help: Text | null;
   required: boolean;
   photoOnFail: boolean;
+  /** A photo is always needed (Release 4). */
+  photoRequired?: boolean;
   severity: Severity;
   nominal: number | null;
   min: number | null;
   max: number | null;
   unit: string | null;
+  /** Binds a measurement to a characteristic of the product type's specification. */
+  specKey?: string | null;
+  spec?: AppliedSpec | null;
+  /** Rating: number of stars (scaleMax). Scale and slider: the range. */
+  scaleMin?: number | null;
+  scaleMax?: number | null;
+  /** Slider: step size. */
+  step?: number | null;
+  /** Rating, scale, slider: a value below this fails. */
+  passThreshold?: number | null;
+  lowLabel?: Text | null;
+  highLabel?: Text | null;
   choices: TemplateChoice[];
+  /** Points towards the score (Release 4, P13). */
+  points?: number;
+  rules?: ItemRule[];
 }
 
 export interface TemplateSection {
   id: string;
   title: Text;
+  /** Weight of the section's percentage in the score. */
+  weight?: number;
   items: TemplateItem[];
+}
+
+export type ResultRule = 'Defects' | 'Score' | 'Both';
+
+export interface TemplateScoring {
+  rule: ResultRule;
+  passPercent: number | null;
 }
 
 export interface TemplateContent {
   sections: TemplateSection[];
+  scoring?: TemplateScoring;
 }
 
 export interface SamplingSettings {
@@ -598,6 +673,8 @@ export interface InspectionSummary {
   status: InspectionStatus;
   result: InspectionResult;
   defectCount: number;
+  /** Score in percent, for checklists that score (Release 4). */
+  score?: number | null;
   createdAt: string;
   submittedAt: string | null;
   approvedAt: string | null;
@@ -709,7 +786,74 @@ export interface Inspection {
   counts: SeverityCount[];
   /** Why it cannot be submitted yet; empty when it can. */
   missing: string[];
+  /** Release 4 (P13): the score, for checklists that score. */
+  score?: InspectionScore | null;
+  /** Release 4 (P10): what conditional logic hides now (not required, not counted). */
+  hiddenItemIds?: string[];
+  hiddenSectionIds?: string[];
+  /** Visible items that need a photo now, and items a rule asks a comment for. */
+  photoRequiredItemIds?: string[];
+  commentRequiredItemIds?: string[];
+  /** Release 4 (P05): the specification revision the limits came from. */
+  specification?: InspectionSpec | null;
   can: { canEdit: boolean; canSubmit: boolean; canApprove: boolean; canDelete: boolean; canShare?: boolean };
+}
+
+export interface SectionScore {
+  sectionId: string;
+  earned: number;
+  possible: number;
+  percent: number;
+  weight: number;
+}
+
+export interface InspectionScore {
+  percent: number;
+  passPercent: number | null;
+  passed: boolean;
+  rule: ResultRule;
+  sections: SectionScore[];
+}
+
+export interface InspectionSpec {
+  productTypeCode: string;
+  revision: number;
+  revisionDate: string | null;
+  copiedAt: string;
+}
+
+// ----- Specifications per product type (Release 4, P05) -----
+
+export interface SpecCharacteristic {
+  key: string;
+  name: string;
+  nominal: number | null;
+  lower: number | null;
+  upper: number | null;
+  unit: string | null;
+  criticalToQuality: boolean;
+  drawingRef: string | null;
+}
+
+export interface ProductSpecifications {
+  productTypeId: Id;
+  productTypeCode: string;
+  revision: number;
+  updatedAt: string | null;
+  updatedByName: string | null;
+  characteristics: SpecCharacteristic[];
+}
+
+export interface ProductSpecificationsInput {
+  revision: number;
+  characteristics: SpecCharacteristic[];
+}
+
+export interface SpecKey {
+  key: string;
+  name: string;
+  unit: string | null;
+  productTypeCodes: string[];
 }
 
 export interface InspectionQuery {
@@ -932,6 +1076,15 @@ export interface QualityDashboard {
   sites: SiteKpi[];
   inspectors: InspectorWorkload[];
   capas: CapaStats;
+  /** Release 4 (P13): average score of the scored inspections. */
+  score?: ScoreKpi;
+}
+
+export interface ScoreKpi {
+  scored: number;
+  average: number | null;
+  previousScored: number;
+  previousAverage: number | null;
 }
 
 /** CAPA counts now (open = not closed) and closures in the period. */
@@ -1389,6 +1542,9 @@ export interface SupplierInspection {
   photos: SupplierPhoto[];
   counts: SeverityCount[];
   capas: SupplierCapaSummary[];
+  /** Release 4: the score, and the items conditional logic left out. */
+  score?: InspectionScore | null;
+  hiddenItemIds?: string[];
 }
 
 export interface SupplierCapaAction {
@@ -1509,6 +1665,7 @@ export type NotificationType =
   | 'inspectionFailed'
   | 'inspectionReturned'
   | 'inspectionApproved'
+  | 'checklistAlert'
   | 'capaAssigned'
   | 'capaActionAssigned'
   | 'capaDue'

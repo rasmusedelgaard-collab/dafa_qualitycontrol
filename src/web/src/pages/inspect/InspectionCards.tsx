@@ -4,6 +4,7 @@ import { useLookups } from '../../app/context';
 import { Pill } from '../../components';
 import { useT, useText, type MessageKey } from '../../i18n';
 import { formatDate } from '../../lib/dates';
+import { formatNumber } from '../../lib/displayFormat';
 import { RESULT_TONE, STATUS_TONE } from './labels';
 
 /** Inspections as a list of cards: the register on a phone, and My work. */
@@ -24,6 +25,11 @@ export function InspectionCards({ rows, caption, className }: { rows: Inspection
               {x.result !== 'None' ? (
                 <Pill small tone={RESULT_TONE[x.result]}>
                   {t(`result.${x.result}` as MessageKey)}
+                </Pill>
+              ) : null}
+              {x.score !== null && x.score !== undefined ? (
+                <Pill small tone="blue">
+                  {t('list.score')} {formatNumber(x.score, 1)} %
                 </Pill>
               ) : null}
             </span>

@@ -6,6 +6,7 @@ import { permissions, qk, useApi, useLookups, useMe, useSites } from '../../app/
 import { Button, ButtonLink, Card, ChipSelect, EmptyState, ErrorState, Pager, Pill, SearchSelect, Segmented, SkeletonRows, Table, TextInput, usePaging, useToast, type Column } from '../../components';
 import { useT, useText, type MessageKey } from '../../i18n';
 import { formatDate } from '../../lib/dates';
+import { formatNumber } from '../../lib/displayFormat';
 import { saveBlob } from '../../lib/format';
 import { useUrlFilters, useUrlSearchText } from '../../lib/urlFilters';
 import { InspectionCards } from './InspectionCards';
@@ -42,6 +43,8 @@ export function InspectionTable({ rows, caption, filters }: { rows: InspectionSu
     { key: 'party', header: `${t('inspect.supplier')} / ${t('inspect.customer')}`, render: (x) => x.supplierName ?? x.customerName ?? '–' },
     { key: 'site', header: t('common.site'), render: (x) => x.siteCode },
     { key: 'defects', header: t('inspect.defects'), className: 'num col-optional', render: (x) => x.defectCount || '–' },
+    // Release 4 (P13): shown when a checklist on the page scores.
+    ...(rows.some((x) => x.score !== null && x.score !== undefined) ? [{ key: 'score', header: t('list.score'), className: 'num nowrap', render: (x: InspectionSummary) => (x.score === null || x.score === undefined ? '–' : `${formatNumber(x.score, 1)} %`) }] : []),
     { key: 'inspector', header: t('inspect.inspector'), className: 'col-optional', render: (x) => x.inspectorName },
     { key: 'date', header: t('inspect.date'), className: 'nowrap', render: (x) => formatDate(x.submittedAt ?? x.createdAt) },
   ];

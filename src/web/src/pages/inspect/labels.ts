@@ -45,19 +45,26 @@ export function useDefectLabel(): (d: { defectTypeId: string | null; description
 
 /**
  * What still blocks submitting, in the user's language. The same rules as the API's `missing`
- * list (InspectionRules.Missing), which is in English: required items without an answer, and
- * failed items that need a photo and have none. The API's list stays the source of truth for
- * whether the inspection can be submitted; if the two ever disagree, the API's lines are shown.
+ * list (InspectionRules.Missing), which is in English: visible required items without an answer,
+ * items that need a photo (always, when failed, or by a rule) and items a rule asks a comment for.
+ * Hidden follow-ups and skipped sections do not count. The API's list stays the source of truth;
+ * if the two ever disagree, the API's lines are shown.
  */
 export function missingLines(i: Inspection, t: Translate, text: (x: Text) => string): string[] {
-  const items = i.content.sections.flatMap((s) => s.items);
-  const outcome = (id: string) => i.answers.find((a) => a.itemId === id)?.outcome ?? 'None';
+  const hidden = new Set(i.hiddenItemIds ?? []);
+  const items = i.content.sections.flatMap((s) => s.items).filter((x) => !hidden.has(x.id));
+  const answer = (id: string) => i.answers.find((a) => a.itemId === id);
   const out: string[] = [];
-  const unanswered = items.filter((x) => x.required && outcome(x.id) === 'None');
+  const unanswered = items.filter((x) => x.required && x.type !== 'Info' && (answer(x.id)?.outcome ?? 'None') === 'None');
   if (unanswered.length === 1) out.push(t('inspect.missingAnswer', { text: text(unanswered[0]!.text) }));
   else if (unanswered.length > 1) out.push(t('inspect.missingAnswers', { n: unanswered.length }));
-  const noPhoto = items.filter((x) => x.photoOnFail && outcome(x.id) === 'Fail' && !i.photos.some((p) => p.itemId === x.id));
+  const needPhoto = new Set(i.photoRequiredItemIds ?? items.filter((x) => x.photoOnFail && answer(x.id)?.outcome === 'Fail').map((x) => x.id));
+  const noPhoto = items.filter((x) => needPhoto.has(x.id) && !i.photos.some((p) => p.itemId === x.id));
   if (noPhoto.length === 1) out.push(t('inspect.missingPhoto', { text: text(noPhoto[0]!.text) }));
   else if (noPhoto.length > 1) out.push(t('inspect.missingPhotos', { n: noPhoto.length }));
+  const needComment = new Set(i.commentRequiredItemIds ?? []);
+  const noComment = items.filter((x) => needComment.has(x.id) && !answer(x.id)?.comment?.trim());
+  if (noComment.length === 1) out.push(t('inspect.missingComment', { text: text(noComment[0]!.text) }));
+  else if (noComment.length > 1) out.push(t('inspect.missingComments', { n: noComment.length }));
   return out.length === i.missing.length ? out : i.missing;
 }

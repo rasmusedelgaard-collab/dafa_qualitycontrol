@@ -3,7 +3,9 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useParams } from 'react-router-dom';
 import { permissions, qk, useApi, useLookups, useMe } from '../../app/context';
 import { Button, Card, CardTitle, EmptyState, ErrorState, Field, Modal, Pill, Segmented, Select, SkeletonRows, TextInput, Textarea, useToast } from '../../components';
-import { ITEM_TYPES, SEVERITIES, type ItemType, type SamplingSettings, type Template, type TemplateInput, type TemplateItem, type TemplateSection, type Text } from '../../api/types';
+import { ITEM_TYPES, SEVERITIES, type ItemType, type ResultRule, type SamplingSettings, type Template, type TemplateInput, type TemplateItem, type TemplateScoring, type TemplateSection, type Text } from '../../api/types';
+import { isScored, normalizeContent, usesScore } from '../../lib/checklist';
+import { RulesEditor } from './RulesEditor';
 import { AQL_VALUES } from '../../lib/aql';
 import { fieldErrors } from '../../lib/errors';
 import { formatDateTime } from '../../lib/dates';
@@ -18,13 +20,14 @@ const toInput = (t: Template): TemplateInput => ({
   inspectionTypeIds: t.inspectionTypeIds,
   productTypeIds: t.productTypeIds,
   sampling: t.sampling,
-  content: t.content,
+  content: normalizeContent(structuredClone(t.content)),
 });
 
-let localId = 0;
-const tempId = () => `new-${++localId}`;
+/** A new id that stays unique while editing, so rules can point at items added before saving. */
+const tempId = () => `n${Math.random().toString(36).slice(2, 10)}`;
 const blankText = (): Text => ({ en: '', da: '', pl: '', it: '' });
-const newItem = (): TemplateItem => ({ id: '', type: 'PassFail', text: blankText(), help: null, required: true, photoOnFail: true, severity: 'Major', nominal: null, min: null, max: null, unit: null, choices: [] });
+const newItem = (): TemplateItem => ({ id: tempId(), type: 'PassFail', text: blankText(), help: null, required: true, photoOnFail: true, photoRequired: false, severity: 'Major', nominal: null, min: null, max: null, unit: null, choices: [], points: 1, rules: [] });
+const DEFAULT_SCORING: TemplateScoring = { rule: 'Defects', passPercent: null };
 const num = (v: string): number | null => (v.trim() === '' || Number.isNaN(Number(v)) ? null : Number(v));
 
 /** The checklist editor (drafts) and read-only view (published and retired versions). */
@@ -220,7 +223,8 @@ function EditorBody({ template }: { template: Template }) {
 
       <GeneralCard value={draft} onChange={change} errors={errors} readOnly={!editable} />
       <SamplingCard value={draft.sampling} onChange={(sampling) => change({ sampling })} errors={errors} readOnly={!editable} />
-      <ContentEditor sections={draft.content.sections} onChange={(sections) => change({ content: { sections } })} errors={errors} readOnly={!editable} />
+      <ScoringCard value={draft.content.scoring ?? DEFAULT_SCORING} onChange={(scoring) => change({ content: { ...draft.content, scoring } })} errors={errors} readOnly={!editable} />
+      <ContentEditor sections={draft.content.sections} scoring={draft.content.scoring ?? DEFAULT_SCORING} onChange={(sections) => change({ content: { ...draft.content, sections } })} errors={errors} readOnly={!editable} />
     </div>
   );
 }
@@ -446,6 +450,47 @@ function SamplingPreview({ sampling }: { sampling: SamplingSettings }) {
   );
 }
 
+// ----- Result rule and score (Release 4, P13) -----
+
+const RULE_TEXT: Record<ResultRule, string> = {
+  Defects: 'Defects and sampling decide the result (as before): a critical failure or too many nonconformities fail the inspection.',
+  Score: 'Only the score decides: the inspection passes when the score reaches the pass mark.',
+  Both: 'Both must pass: the score must reach the pass mark, and the defects decide between pass and conditional pass.',
+};
+
+function ScoringCard({ value, onChange, errors, readOnly }: { value: TemplateScoring; onChange: (s: TemplateScoring) => void; errors: Errors; readOnly: boolean }) {
+  const scored = usesScore(value.rule);
+  return (
+    <Card pad>
+      <CardTitle>Result and score</CardTitle>
+      <p className="muted settings-intro">
+        Each answered item earns its points: all when it passes, none when it fails, and in proportion for ratings, scales and sliders. N/A and hidden items do not count. A section&apos;s percentage counts with its weight.
+      </p>
+      <Field label="How the result is decided" error={errors['content.scoring.rule']}>
+        {() => (
+          <Segmented<ResultRule>
+            mode="radio"
+            ariaLabel="How the result is decided"
+            options={[
+              { value: 'Defects', label: 'Defects (AQL)' },
+              { value: 'Score', label: 'Score only' },
+              { value: 'Both', label: 'Both' },
+            ]}
+            value={value.rule}
+            onChange={(rule) => !readOnly && onChange({ rule, passPercent: usesScore(rule) ? (value.passPercent ?? 80) : null })}
+          />
+        )}
+      </Field>
+      <p className="caption">{RULE_TEXT[value.rule]}</p>
+      {scored ? (
+        <Field label="Pass mark (%)" error={errors['content.scoring.passPercent']} hint="The lowest score that passes, 0 to 100.">
+          {(p) => <TextInput {...p} type="number" inputMode="decimal" readOnly={readOnly} value={value.passPercent ?? ''} onChange={(e) => onChange({ ...value, passPercent: num(e.target.value) })} />}
+        </Field>
+      ) : null}
+    </Card>
+  );
+}
+
 // ----- Sections and items -----
 
 function move<T>(list: T[], from: number, to: number): T[] {
@@ -456,7 +501,7 @@ function move<T>(list: T[], from: number, to: number): T[] {
   return copy;
 }
 
-function ContentEditor({ sections, onChange, errors, readOnly }: { sections: TemplateSection[]; onChange: (s: TemplateSection[]) => void; errors: Errors; readOnly: boolean }) {
+function ContentEditor({ sections, scoring, onChange, errors, readOnly }: { sections: TemplateSection[]; scoring: TemplateScoring; onChange: (s: TemplateSection[]) => void; errors: Errors; readOnly: boolean }) {
   const setSection = (i: number, s: TemplateSection) => onChange(sections.map((x, j) => (j === i ? s : x)));
   const itemCount = sections.reduce((n, s) => n + s.items.length, 0);
   return (
@@ -465,7 +510,7 @@ function ContentEditor({ sections, onChange, errors, readOnly }: { sections: Tem
         <CardTitle
           action={
             readOnly ? undefined : (
-              <Button variant="secondary" size="md" icon="plus" onClick={() => onChange([...sections, { id: tempId(), title: blankText(), items: [newItem()] }])}>
+              <Button variant="secondary" size="md" icon="plus" onClick={() => onChange([...sections, { id: tempId(), title: blankText(), weight: 1, items: [newItem()] }])}>
                 Add section
               </Button>
             )
@@ -474,7 +519,7 @@ function ContentEditor({ sections, onChange, errors, readOnly }: { sections: Tem
           Checklist
         </CardTitle>
         <p className="muted settings-intro">
-          {sections.length} sections, {itemCount} items. A failed item can ask for a photo and suggests a defect with its severity.
+          {sections.length} sections, {itemCount} items. Every item can take photos; a failed item can ask for one and suggests a defect with its severity. Rules on an item can show follow-up questions, ask for a photo or comment, notify people or skip later sections.
         </p>
         {errors.content ? <p className="field__error">{errors.content}</p> : null}
         {sections.length === 0 ? <EmptyState compact title="No sections yet" /> : null}
@@ -485,6 +530,8 @@ function ContentEditor({ sections, onChange, errors, readOnly }: { sections: Tem
           section={section}
           index={si}
           count={sections.length}
+          scoring={scoring}
+          sections={sections}
           errors={errors}
           readOnly={readOnly}
           onChange={(s) => setSection(si, s)}
@@ -496,8 +543,10 @@ function ContentEditor({ sections, onChange, errors, readOnly }: { sections: Tem
   );
 }
 
-function SectionCard({ section, index, count, errors, readOnly, onChange, onMove, onRemove }: { section: TemplateSection; index: number; count: number; errors: Errors; readOnly: boolean; onChange: (s: TemplateSection) => void; onMove: (d: number) => void; onRemove: () => void }) {
+function SectionCard({ section, index, count, scoring, sections, errors, readOnly, onChange, onMove, onRemove }: { section: TemplateSection; index: number; count: number; scoring: TemplateScoring; sections: TemplateSection[]; errors: Errors; readOnly: boolean; onChange: (s: TemplateSection) => void; onMove: (d: number) => void; onRemove: () => void }) {
   const base = `content.sections.${index}`;
+  const scored = usesScore(scoring.rule);
+  const laterSections = sections.slice(index + 1);
   const setItem = (i: number, item: TemplateItem) => onChange({ ...section, items: section.items.map((x, j) => (j === i ? item : x)) });
   return (
     <Card pad className="section-card">
@@ -505,6 +554,11 @@ function SectionCard({ section, index, count, errors, readOnly, onChange, onMove
         <span className="section-card__no">{index + 1}</span>
         <div className="section-card__title">
           <TextField label="Section title" value={section.title} readOnly={readOnly} error={errors[`${base}.title.en`]} onChange={(title) => onChange({ ...section, title })} />
+          {scored ? (
+            <Field label="Section weight" error={errors[`${base}.weight`]} hint="How much the section's percentage counts in the score (0 leaves it out).">
+              {(p) => <TextInput {...p} type="number" inputMode="decimal" className="input--short" readOnly={readOnly} value={section.weight ?? 1} onChange={(e) => onChange({ ...section, weight: num(e.target.value) ?? 0 })} />}
+            </Field>
+          ) : null}
         </div>
         {readOnly ? null : (
           <div className="row-actions">
@@ -524,6 +578,9 @@ function SectionCard({ section, index, count, errors, readOnly, onChange, onMove
             readOnly={readOnly}
             first={ii === 0}
             last={ii === section.items.length - 1}
+            scored={scored}
+            laterItems={[...section.items.slice(ii + 1), ...laterSections.flatMap((x) => x.items)]}
+            laterSections={laterSections}
             onChange={(x) => setItem(ii, x)}
             onMove={(d) => onChange({ ...section, items: move(section.items, ii, ii + d) })}
             onRemove={() => onChange({ ...section, items: section.items.filter((_, j) => j !== ii) })}
@@ -531,7 +588,7 @@ function SectionCard({ section, index, count, errors, readOnly, onChange, onMove
         ))}
       </ol>
       {readOnly ? null : (
-        <Button variant="secondary" size="md" icon="plus" onClick={() => onChange({ ...section, items: [...section.items, { ...newItem(), id: tempId() }] })}>
+        <Button variant="secondary" size="md" icon="plus" onClick={() => onChange({ ...section, items: [...section.items, newItem()] })}>
           Add item
         </Button>
       )}
@@ -539,52 +596,153 @@ function SectionCard({ section, index, count, errors, readOnly, onChange, onMove
   );
 }
 
-function ItemEditor({ item, base, errors, readOnly, first, last, onChange, onMove, onRemove }: { item: TemplateItem; base: string; errors: Errors; readOnly: boolean; first: boolean; last: boolean; onChange: (i: TemplateItem) => void; onMove: (d: number) => void; onRemove: () => void }) {
+const YES_NO_DEFAULT = (failOn: 'yes' | 'no' | 'none') => [
+  { id: 'yes', text: { en: 'Yes', da: 'Ja', pl: 'Tak', it: 'Sì' }, isFail: failOn === 'yes' },
+  { id: 'no', text: { en: 'No', da: 'Nej', pl: 'Nie', it: 'No' }, isFail: failOn === 'no' },
+];
+
+/** Sensible settings when the answer type changes. */
+function retype(item: TemplateItem, type: ItemType): TemplateItem {
+  const choosing = type === 'SingleChoice' || type === 'MultiChoice';
+  const next: TemplateItem = { ...item, type, rules: (item.rules ?? []).filter(() => item.type === type) };
+  next.choices = choosing ? (item.choices.length >= 2 && (item.type === 'SingleChoice' || item.type === 'MultiChoice') ? item.choices : [{ id: tempId(), text: { ...blankText(), en: 'OK' }, isFail: false }, { id: tempId(), text: { ...blankText(), en: 'Not OK' }, isFail: true }]) : type === 'YesNo' ? YES_NO_DEFAULT('no') : [];
+  next.scaleMin = type === 'Scale' ? 1 : type === 'Slider' ? 0 : type === 'Rating' ? 1 : null;
+  next.scaleMax = type === 'Rating' ? 5 : type === 'Scale' || type === 'Slider' ? 10 : null;
+  next.step = type === 'Slider' ? 1 : null;
+  next.passThreshold = type === 'Rating' ? 3 : type === 'Scale' || type === 'Slider' ? 6 : null;
+  if (type === 'Info') {
+    next.required = false;
+    next.photoOnFail = false;
+  }
+  if (!isScored(type)) next.points = 0;
+  else if (!isScored(item.type)) next.points = 1;
+  return next;
+}
+
+function NumberField({ label, value, onChange, readOnly, error, optional, hint }: { label: string; value: number | null | undefined; onChange: (v: number | null) => void; readOnly: boolean; error?: string; optional?: boolean; hint?: string }) {
+  return (
+    <Field label={label} optional={optional} error={error} hint={hint}>
+      {(p) => <TextInput {...p} type="number" inputMode="decimal" readOnly={readOnly} value={value ?? ''} onChange={(e) => onChange(num(e.target.value))} />}
+    </Field>
+  );
+}
+
+/** The characteristic keys of the product types' specifications (Settings › Product types). */
+function useSpecKeys() {
+  const api = useApi();
+  return useQuery({ queryKey: qk.admin('spec-keys'), queryFn: () => api.getSpecKeys(), staleTime: 60_000 }).data ?? [];
+}
+
+function ItemEditor({ item, base, errors, readOnly, first, last, scored, laterItems, laterSections, onChange, onMove, onRemove }: { item: TemplateItem; base: string; errors: Errors; readOnly: boolean; first: boolean; last: boolean; scored: boolean; laterItems: TemplateItem[]; laterSections: TemplateSection[]; onChange: (i: TemplateItem) => void; onMove: (d: number) => void; onRemove: () => void }) {
   const set = (patch: Partial<TemplateItem>) => onChange({ ...item, ...patch });
   const choosing = item.type === 'SingleChoice' || item.type === 'MultiChoice';
-  const setType = (type: ItemType) => {
-    const choices = (type === 'SingleChoice' || type === 'MultiChoice') && item.choices.length < 2 ? [{ id: tempId(), text: { ...blankText(), en: 'OK' }, isFail: false }, { id: tempId(), text: { ...blankText(), en: 'Not OK' }, isFail: true }] : item.choices;
-    set({ type, choices });
-  };
+  const specKeys = useSpecKeys();
+  const e = (k: string) => errors[`${base}.${k}`];
+  const graded = item.type === 'Rating' || item.type === 'Scale' || item.type === 'Slider';
+  const yesNoFail = item.type === 'YesNo' ? (item.choices.find((c) => c.isFail)?.id ?? 'none') : 'none';
+  const boundKey = item.specKey ?? '';
+  const bound = specKeys.find((k) => k.key === boundKey);
   return (
     <li className="item-editor">
       <div className="item-editor__main">
-        <TextField label="Question" value={item.text} readOnly={readOnly} error={errors[`${base}.text.en`]} onChange={(text) => set({ text })} />
+        <TextField label="Question" value={item.text} readOnly={readOnly} error={e('text.en')} onChange={(text) => set({ text })} />
         <div className="form-grid">
-          <Field label="Answer type" error={errors[`${base}.type`]}>
-            {(p) => <Select {...p} disabled={readOnly} options={ITEM_TYPES.map((x) => ({ value: x, label: ITEM_TYPE_LABEL[x] }))} value={item.type} onChange={(e) => setType(e.target.value as ItemType)} />}
+          <Field label="Answer type" error={e('type')}>
+            {(p) => (
+              <Select
+                {...p}
+                disabled={readOnly}
+                options={[...ITEM_TYPES, ...(item.type === 'Photo' ? (['Photo'] as ItemType[]) : [])].map((x) => ({ value: x, label: ITEM_TYPE_LABEL[x] }))}
+                value={item.type}
+                onChange={(ev) => onChange(retype(item, ev.target.value as ItemType))}
+              />
+            )}
           </Field>
-          <Field label="Severity if failed" error={errors[`${base}.severity`]}>
-            {(p) => <Select {...p} disabled={readOnly} options={SEVERITIES.map((s) => ({ value: s, label: s }))} value={item.severity} onChange={(e) => set({ severity: e.target.value as TemplateItem['severity'] })} />}
-          </Field>
+          {item.type === 'Info' ? null : (
+            <Field label="Severity if failed" error={e('severity')}>
+              {(p) => <Select {...p} disabled={readOnly} options={SEVERITIES.map((s) => ({ value: s, label: s }))} value={item.severity} onChange={(ev) => set({ severity: ev.target.value as TemplateItem['severity'] })} />}
+            </Field>
+          )}
         </div>
-        {item.type === 'Measurement' || item.type === 'Number' ? (
+        {item.type === 'Measurement' ? (
+          <Field label="Limits from the specification" optional error={e('specKey')} hint={bound ? `${bound.name} · defined for ${bound.productTypeCodes.join(', ')}. The limits below apply when the inspected product type has no such characteristic.` : 'Bind to a characteristic of the product type (Settings › Product types) or keep the fixed limits below.'}>
+            {(p) => (
+              <Select
+                {...p}
+                disabled={readOnly}
+                value={boundKey}
+                options={[{ value: '', label: 'Fixed limits (not bound)' }, ...specKeys.map((k) => ({ value: k.key, label: `${k.key} – ${k.name}${k.unit ? ` (${k.unit})` : ''}` })), ...(boundKey && !bound ? [{ value: boundKey, label: `${boundKey} (not in any specification yet)` }] : [])]}
+                onChange={(ev) => set({ specKey: ev.target.value || null })}
+              />
+            )}
+          </Field>
+        ) : null}
+        {item.type === 'Measurement' || item.type === 'Number' || item.type === 'Counter' ? (
           <div className="form-grid form-grid--tight">
-            {item.type === 'Measurement' ? (
-              <Field label="Nominal" optional>
-                {(p) => <TextInput {...p} type="number" inputMode="decimal" readOnly={readOnly} value={item.nominal ?? ''} onChange={(e) => set({ nominal: num(e.target.value) })} />}
-              </Field>
-            ) : null}
-            <Field label="Min" optional={item.type === 'Number'} error={errors[`${base}.min`]}>
-              {(p) => <TextInput {...p} type="number" inputMode="decimal" readOnly={readOnly} value={item.min ?? ''} onChange={(e) => set({ min: num(e.target.value) })} />}
-            </Field>
-            <Field label="Max" optional={item.type === 'Number'} error={errors[`${base}.max`]}>
-              {(p) => <TextInput {...p} type="number" inputMode="decimal" readOnly={readOnly} value={item.max ?? ''} onChange={(e) => set({ max: num(e.target.value) })} />}
-            </Field>
+            {item.type === 'Measurement' ? <NumberField label={boundKey ? 'Fallback nominal' : 'Nominal'} optional value={item.nominal} readOnly={readOnly} onChange={(nominal) => set({ nominal })} /> : null}
+            <NumberField label={boundKey ? 'Fallback min' : 'Min'} optional={item.type !== 'Measurement' || !!boundKey} value={item.min} readOnly={readOnly} error={e('min')} onChange={(min) => set({ min })} />
+            <NumberField label={boundKey ? 'Fallback max' : 'Max'} optional={item.type !== 'Measurement' || !!boundKey} value={item.max} readOnly={readOnly} error={e('max')} onChange={(max) => set({ max })} />
             <Field label="Unit" optional>
-              {(p) => <TextInput {...p} readOnly={readOnly} maxLength={16} value={item.unit ?? ''} onChange={(e) => set({ unit: e.target.value })} />}
+              {(p) => <TextInput {...p} readOnly={readOnly} maxLength={16} value={item.unit ?? ''} onChange={(ev) => set({ unit: ev.target.value })} />}
             </Field>
           </div>
+        ) : null}
+        {item.type === 'Rating' ? (
+          <div className="form-grid form-grid--tight">
+            <Field label="Stars" error={e('scaleMax')}>
+              {(p) => <Select {...p} disabled={readOnly} value={String(item.scaleMax ?? 5)} options={[3, 4, 5, 6, 7, 8, 9, 10].map((n) => ({ value: String(n), label: `${n} stars` }))} onChange={(ev) => set({ scaleMax: Number(ev.target.value), passThreshold: Math.min(item.passThreshold ?? 3, Number(ev.target.value)) })} />}
+            </Field>
+            <Field label="Fails below" optional error={e('passThreshold')} hint="Fewer stars than this fail the item.">
+              {(p) => <Select {...p} disabled={readOnly} value={item.passThreshold === null || item.passThreshold === undefined ? '' : String(item.passThreshold)} options={[{ value: '', label: 'Never fails' }, ...Array.from({ length: (item.scaleMax ?? 5) - 1 }, (_, n) => ({ value: String(n + 2), label: `${n + 2} stars` }))]} onChange={(ev) => set({ passThreshold: num(ev.target.value) })} />}
+            </Field>
+          </div>
+        ) : null}
+        {item.type === 'Scale' || item.type === 'Slider' ? (
+          <>
+            <div className="form-grid form-grid--tight">
+              {item.type === 'Scale' ? (
+                <Field label="From" error={e('scaleMin')}>
+                  {(p) => <Select {...p} disabled={readOnly} value={String(item.scaleMin ?? 1)} options={[0, 1].map((n) => ({ value: String(n), label: String(n) }))} onChange={(ev) => set({ scaleMin: Number(ev.target.value) })} />}
+                </Field>
+              ) : (
+                <NumberField label="From" value={item.scaleMin ?? 0} readOnly={readOnly} error={e('scaleMin')} onChange={(v) => set({ scaleMin: v })} />
+              )}
+              <NumberField label="To" value={item.scaleMax ?? 10} readOnly={readOnly} error={e('scaleMax')} onChange={(v) => set({ scaleMax: v })} />
+              {item.type === 'Slider' ? <NumberField label="Step" value={item.step ?? 1} readOnly={readOnly} error={e('step')} onChange={(v) => set({ step: v })} /> : null}
+              <NumberField label="Fails below" optional value={item.passThreshold} readOnly={readOnly} error={e('passThreshold')} hint="A lower value fails the item." onChange={(v) => set({ passThreshold: v })} />
+            </div>
+            <div className="form-grid">
+              <TextField label="Label at the low end" value={item.lowLabel ?? null} readOnly={readOnly} onChange={(lowLabel) => set({ lowLabel })} />
+              <TextField label="Label at the high end" value={item.highLabel ?? null} readOnly={readOnly} onChange={(highLabel) => set({ highLabel })} />
+            </div>
+          </>
+        ) : null}
+        {item.type === 'YesNo' ? (
+          <Field label="Which answer fails">
+            {() => (
+              <Segmented<'no' | 'yes' | 'none'>
+                mode="radio"
+                ariaLabel="Which answer fails"
+                options={[
+                  { value: 'no', label: 'No fails' },
+                  { value: 'yes', label: 'Yes fails' },
+                  { value: 'none', label: 'Neither' },
+                ]}
+                value={yesNoFail as 'no' | 'yes' | 'none'}
+                onChange={(v) => !readOnly && set({ choices: item.choices.length === 2 ? item.choices.map((c) => ({ ...c, isFail: c.id === v })) : YES_NO_DEFAULT(v) })}
+              />
+            )}
+          </Field>
         ) : null}
         {choosing ? (
           <div className="choice-list">
             <span className="field__label">Choices</span>
-            {errors[`${base}.choices`] ? <span className="field__error">{errors[`${base}.choices`]}</span> : null}
+            {e('choices') ? <span className="field__error">{e('choices')}</span> : null}
             {item.choices.map((c, ci) => (
               <div key={c.id || ci} className="choice-row">
                 <TextField label={`Choice ${ci + 1}`} value={c.text} readOnly={readOnly} onChange={(text) => set({ choices: item.choices.map((x, j) => (j === ci ? { ...x, text } : x)) })} />
                 <label className="check">
-                  <input type="checkbox" checked={c.isFail} disabled={readOnly} onChange={(e) => set({ choices: item.choices.map((x, j) => (j === ci ? { ...x, isFail: e.target.checked } : x)) })} />
+                  <input type="checkbox" checked={c.isFail} disabled={readOnly} onChange={(ev) => set({ choices: item.choices.map((x, j) => (j === ci ? { ...x, isFail: ev.target.checked } : x)) })} />
                   Fails the item
                 </label>
                 {readOnly ? null : <Button variant="ghost" size="sm" iconOnly icon="x" aria-label={`Remove choice ${ci + 1}`} onClick={() => set({ choices: item.choices.filter((_, j) => j !== ci) })} />}
@@ -599,15 +757,29 @@ function ItemEditor({ item, base, errors, readOnly, first, last, onChange, onMov
         ) : null}
         <TextField label="Help for the inspector (optional)" value={item.help} readOnly={readOnly} multiline onChange={(help) => set({ help })} />
         <div className="check-row">
+          {item.type === 'Info' ? null : (
+            <label className="check">
+              <input type="checkbox" checked={item.required} disabled={readOnly} onChange={(ev) => set({ required: ev.target.checked })} />
+              Answer required
+            </label>
+          )}
           <label className="check">
-            <input type="checkbox" checked={item.required} disabled={readOnly} onChange={(e) => set({ required: e.target.checked })} />
-            Answer required
+            <input type="checkbox" checked={!!item.photoRequired} disabled={readOnly} onChange={(ev) => set({ photoRequired: ev.target.checked })} />
+            Photo required
           </label>
-          <label className="check">
-            <input type="checkbox" checked={item.photoOnFail} disabled={readOnly} onChange={(e) => set({ photoOnFail: e.target.checked })} />
-            Photo required when failed
-          </label>
+          {item.type === 'Info' || !isScored(item.type) ? null : (
+            <label className="check">
+              <input type="checkbox" checked={item.photoOnFail} disabled={readOnly} onChange={(ev) => set({ photoOnFail: ev.target.checked })} />
+              Photo required when failed
+            </label>
+          )}
+          {scored && isScored(item.type) ? (
+            <Field label="Points" error={e('points')} className="field--inline">
+              {(p) => <TextInput {...p} type="number" inputMode="decimal" className="input--short" readOnly={readOnly} value={item.points ?? 1} onChange={(ev) => set({ points: num(ev.target.value) ?? 0 })} />}
+            </Field>
+          ) : null}
         </div>
+        {graded || isScored(item.type) ? <RulesEditor item={item} laterItems={laterItems} laterSections={laterSections} base={base} errors={errors} readOnly={readOnly} onChange={(rules) => set({ rules })} /> : null}
       </div>
       {readOnly ? null : (
         <div className="row-actions row-actions--column">

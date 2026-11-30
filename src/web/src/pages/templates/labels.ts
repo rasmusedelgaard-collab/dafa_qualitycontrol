@@ -5,13 +5,22 @@ export const SAMPLING_LABEL: Record<string, string> = { None: 'No sampling', Fix
 
 export const ITEM_TYPE_LABEL: Record<ItemType, string> = {
   PassFail: 'Pass / fail',
+  YesNo: 'Yes / no / N.A.',
   Measurement: 'Measurement (limits)',
   Number: 'Number',
+  Counter: 'Counter',
+  Rating: 'Star rating',
+  Scale: 'Number scale',
+  Slider: 'Colour slider',
   Text: 'Text',
+  Date: 'Date',
+  Time: 'Time',
   SingleChoice: 'Single choice',
   MultiChoice: 'Multiple choice',
-  Photo: 'Photo',
   Signature: 'Signature',
+  Info: 'Information / photo documentation',
+  // Before Release 4 only; such items are shown as information items.
+  Photo: 'Photo (old)',
 };
 
 export const emptyTemplate = (): TemplateInput => ({
@@ -20,5 +29,5 @@ export const emptyTemplate = (): TemplateInput => ({
   inspectionTypeIds: [],
   productTypeIds: [],
   sampling: { method: 'Aql', fixedSampleSize: null, samplePercent: null, aqlLevel: 'II', aqlTightened: false, aqlCritical: null, aqlMajor: 2.5, aqlMinor: 4 },
-  content: { sections: [] },
+  content: { sections: [], scoring: { rule: 'Defects', passPercent: null } },
 });

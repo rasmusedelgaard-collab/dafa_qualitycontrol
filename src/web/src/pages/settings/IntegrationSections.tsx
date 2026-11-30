@@ -315,9 +315,20 @@ export function ReportingSection() {
         </Pill>
       ),
     },
-    { key: 'expires', header: 'Valid until', className: 'nowrap', render: (k) => (k.expiresAt ? formatDateTime(k.expiresAt) : 'No expiry') },
-    { key: 'used', header: 'Last used', className: 'nowrap', render: (k) => formatDateTime(k.lastUsedAt, 'Never') },
-    { key: 'created', header: 'Created', className: 'nowrap', render: (k) => `${formatDateTime(k.createdAt)}${k.createdByName ? ` · ${k.createdByName}` : ''}` },
+    // Dates may break between date and time, and the creator goes under the date, so the keys fit
+    // beside the settings menu at 1280 px without the page scrolling sideways (A6).
+    { key: 'expires', header: 'Valid until', render: (k) => (k.expiresAt ? formatDateTime(k.expiresAt) : 'No expiry') },
+    { key: 'used', header: 'Last used', render: (k) => formatDateTime(k.lastUsedAt, 'Never') },
+    {
+      key: 'created',
+      header: 'Created',
+      render: (k) => (
+        <span className="cell-stack">
+          <span>{formatDateTime(k.createdAt)}</span>
+          {k.createdByName ? <span className="caption">{k.createdByName}</span> : null}
+        </span>
+      ),
+    },
     {
       key: 'actions',
       header: '',

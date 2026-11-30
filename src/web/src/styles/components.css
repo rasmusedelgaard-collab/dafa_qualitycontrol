@@ -722,6 +722,16 @@
 .cell-stack .caption {
   margin: 0;
 }
+/* A long status ("Waiting for second approval") may break onto two lines in a crowded register
+   rather than push the table past the page (A6); short ones stay on one line. */
+.table td .pill {
+  white-space: normal;
+  overflow-wrap: normal;
+}
+/* The first line keeps together (a number); the caption under it wraps to the column. */
+.cell-stack .nowrap {
+  white-space: nowrap;
+}
 /* Columns that give way first on narrow screens before the table turns into cards. */
 @media (min-width: 1280px) and (max-width: 1400px) {
   .table .col-optional {

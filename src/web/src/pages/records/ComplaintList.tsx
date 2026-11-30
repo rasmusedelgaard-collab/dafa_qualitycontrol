@@ -117,7 +117,7 @@ export function ComplaintList() {
   );
   const columns: Column<ComplaintListItem>[] = [
     { key: 'number', header: t('inspect.number'), className: 'nowrap', render: (x) => <strong>{x.number}</strong> },
-    { key: 'customer', header: t('complaint.customer'), className: 'cell-wide', render: (x) => x.customerName },
+    { key: 'customer', header: t('complaint.customer'), render: (x) => x.customerName },
     { key: 'item', header: t('inspect.item'), className: 'cell-wide', render: (x) => [x.itemNo, x.itemName].filter(Boolean).join(' ') || '–' },
     { key: 'status', header: t('inspect.status'), filter: heading(t('inspect.status'), statusOpts, filters.status, (v) => set({ status: v || undefined })), render: (x) => <ComplaintPills small c={{ ...x, severity: x.severity }} /> },
     { key: 'defect', header: t('defect.type'), className: 'col-optional', filter: heading(t('defect.type'), defectOpts, filters.defectTypeId, (v) => set({ defectTypeId: v || undefined })), render: (x) => defectName(x.defectTypeId) },

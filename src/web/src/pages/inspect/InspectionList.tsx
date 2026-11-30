@@ -30,10 +30,9 @@ export function InspectionTable({ rows, caption, filters }: { rows: InspectionSu
     {
       key: 'number',
       header: t('inspect.number'),
-      className: 'nowrap',
       render: (x) => (
         <span className="cell-stack">
-          <strong>{x.number}</strong>
+          <strong className="nowrap">{x.number}</strong>
           {/* Release 4 (P01): a re-inspection names its original. */}
           {x.originalNumber ? <span className="caption">{t('reinspect.of', { number: x.originalNumber })}</span> : null}
         </span>

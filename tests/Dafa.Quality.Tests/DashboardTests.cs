@@ -323,6 +323,60 @@ public sealed class DashboardTests : IClassFixture<ApiFactory>
         Assert.DoesNotContain(lines, l => l.StartsWith("Site;PL;"));
         Assert.Contains(lines, l => l.StartsWith("Total;"));
     }
+
+    [Fact]
+    public async Task Complaints_and_ncrs_are_counted_by_supplier_customer_and_category_within_scope()
+    {
+        var mette = await _factory.SignInAsync("Mette Holm");
+        var lookups = (await mette.GetFromJsonAsync<LookupsDto>("/api/lookups"))!;
+        var supplier = lookups.Suppliers.First(s => s.IsActive);
+        var category = lookups.DefectCategories.First(c => c.Types.Any(t => t.IsActive));
+        var type = category.Types.First(t => t.IsActive);
+        var customer = (await mette.GetFromJsonAsync<List<CustomerRefDto>>("/api/customers/lookup"))!.First();
+        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        var c = await FlowSteps.OkAsync<ComplaintDto>(mette.PostAsJsonAsync("/api/complaints", new ComplaintInput
+        {
+            SiteId = FlowSteps.SiteDk,
+            CustomerId = customer.Id,
+            ReceivedOn = today,
+            ItemNo = "DASH-1",
+            ItemName = "Dashboard test item",
+            Description = "Counted on the dashboard.",
+            SupplierId = supplier.Id,
+            DefectTypeId = type.Id
+        }));
+
+        var d = (await mette.GetFromJsonAsync<RecordsDashboardDto>($"/api/dashboards/records?supplierId={supplier.Id}&itemNo=DASH-1"))!;
+        Assert.Equal(1, d.Complaints.Kpis.Opened);
+        Assert.Equal(1, d.Complaints.Kpis.Open);
+        Assert.Equal(1, d.Complaints.OpenByStatus.Single(r => r.Status == "Open").Days0To30);
+        Assert.Equal(new[] { "Open", "Investigating", "Responded" }, d.Complaints.OpenByStatus.Select(r => r.Status));
+        Assert.Equal((supplier.Id, 1, 1), (Assert.Single(d.Complaints.BySupplier).Id, d.Complaints.BySupplier[0].Count, d.Complaints.BySupplier[0].Open));
+        Assert.Equal((customer.Id, customer.Number), (Assert.Single(d.Complaints.ByCustomer).Id, d.Complaints.ByCustomer[0].Code));
+        Assert.Equal(category.Id, Assert.Single(d.Complaints.ByCategory).Id);
+        Assert.Equal(1, d.Complaints.Trend.Sum(m => m.Opened));
+        Assert.Equal(new[] { "Open", "InReview", "Decided" }, d.Ncrs.OpenByStatus.Select(r => r.Status));
+        Assert.Equal(0, d.Ncrs.Kpis.Opened); // no NCR for this item
+
+        // The scorecard shows the supplier's complaint; drill-down filters of the registers agree.
+        var card = (await mette.GetFromJsonAsync<SupplierScorecardDto>("/api/dashboards/suppliers?itemNo=DASH-1"))!;
+        Assert.Equal(1, card.Suppliers.Single(s => s.SupplierId == supplier.Id).Complaints);
+        var list = (await mette.GetFromJsonAsync<Paged<ComplaintListItemDto>>($"/api/complaints?supplierId={supplier.Id}&defectCategoryId={category.Id}&itemNo=DASH-1&from={today:yyyy-MM-dd}&to={today:yyyy-MM-dd}"))!;
+        Assert.Equal(c.Id, Assert.Single(list.Items).Id);
+
+        // Another site's manager does not see it; CSV export; inspectors have no dashboards.
+        var anna = await _factory.SignInAsync("Anna Kowalska");
+        var pl = (await anna.GetFromJsonAsync<RecordsDashboardDto>("/api/dashboards/records?itemNo=DASH-1"))!;
+        Assert.Equal(0, pl.Complaints.Kpis.Opened);
+        Assert.Equal(HttpStatusCode.Forbidden, (await anna.GetAsync($"/api/dashboards/records?siteId={FlowSteps.SiteDk}")).StatusCode);
+        var csv = await mette.GetStringAsync($"/api/dashboards/records/export?supplierId={supplier.Id}");
+        Assert.Contains("Register;Table;Code;Name;Count;Open now;0-30 days;31-90 days;Over 90 days", csv);
+        Assert.Contains("Complaints;Supplier;", csv);
+        var jonas = await _factory.SignInAsync("Jonas Berg");
+        Assert.Equal(HttpStatusCode.Forbidden, (await jonas.GetAsync("/api/dashboards/records")).StatusCode);
+        var items = (await mette.GetFromJsonAsync<List<DashboardItemDto>>("/api/dashboards/items"))!;
+        Assert.NotEmpty(items);
+    }
 }
 
 /// <summary>The API with Seed:DemoHistory on, as on the test site.</summary>

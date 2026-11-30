@@ -14,6 +14,14 @@ public sealed class DashboardQuery
     /// quality): the supplier the defect is attributed to. CAPAs: the CAPA's supplier.
     /// </summary>
     public Guid? SupplierId { get; set; }
+    /// <summary>
+    /// Round 3, batch B: the customer (customer list id). Complaints: the complaint's customer.
+    /// Inspections: the order's customer (same site and name); CAPAs through their inspection;
+    /// NCRs through a complaint linked to them.
+    /// </summary>
+    public Guid? CustomerId { get; set; }
+    /// <summary>Round 3, batch B: the exact item number of the inspection, complaint or NCR.</summary>
+    public string? ItemNo { get; set; }
 }
 
 /// <summary>
@@ -125,8 +133,6 @@ public sealed class QualityDashboardDto
     public CapaStatsDto Capas { get; set; } = new();
     /// <summary>Release 4 (P01): re-inspections completed in the period (not in the first-time KPIs).</summary>
     public ReinspectionStatsDto Reinspections { get; set; } = new();
-    /// <summary>Release 4 (P18): customer complaints (supplier filter: the supplier the cause is attributed to).</summary>
-    public ComplaintStatsDto Complaints { get; set; } = new();
 }
 
 public sealed class ReinspectionStatsDto
@@ -243,6 +249,10 @@ public sealed class SupplierScoreDto
     public decimal Copq { get; set; }
     public int OpenCapas { get; set; }
     public int OverdueCapas { get; set; }
+    /// <summary>Round 3, batch B: NCRs raised in the period against the supplier.</summary>
+    public int Ncrs { get; set; }
+    /// <summary>Round 3, batch B: complaints received in the period whose cause is attributed to the supplier.</summary>
+    public int Complaints { get; set; }
     /// <summary>0–100; null without completed inspections (formula in docs/DECISIONS.md).</summary>
     public double? Score { get; set; }
     /// <summary>A, B, C or D; null without a score.</summary>
@@ -281,4 +291,104 @@ public sealed class SupplierDetailDto
     public List<SupplierTrendPointDto> Trend { get; set; } = new();
     /// <summary>The supplier's defects by type (by quantity, top 10 + other).</summary>
     public List<ParetoRowDto> TopDefects { get; set; } = new();
+}
+
+// ----- Complaints and NCRs (round 3, batch B) -----
+
+/// <summary>Counts of a register for the period, the period before and now.</summary>
+public sealed class RecordKpisDto
+{
+    /// <summary>Complaints received / NCRs raised in the period.</summary>
+    public int Opened { get; set; }
+    public int PreviousOpened { get; set; }
+    /// <summary>Closed in the period.</summary>
+    public int Closed { get; set; }
+    public int PreviousClosed { get; set; }
+    /// <summary>Not closed now.</summary>
+    public int Open { get; set; }
+    /// <summary>Complaints: not answered and past the response date. NCRs: open for more than 30 days.</summary>
+    public int Overdue { get; set; }
+    /// <summary>Mean days from receipt (complaint) or raising (NCR) to closing, for those closed in the period.</summary>
+    public double? AvgDaysToClose { get; set; }
+    /// <summary>Complaints only: of those answered in the period, the share that was justified (percent).</summary>
+    public double? JustifiedRate { get; set; }
+}
+
+/// <summary>Open records now with one status, by age (days since receipt or raising).</summary>
+public sealed class RecordAgeRowDto
+{
+    public string Status { get; set; } = "";
+    /// <summary>0–30 days.</summary>
+    public int Days0To30 { get; set; }
+    /// <summary>31–90 days.</summary>
+    public int Days31To90 { get; set; }
+    /// <summary>More than 90 days.</summary>
+    public int Over90 { get; set; }
+    public int Total { get; set; }
+}
+
+/// <summary>Records of the period by customer, supplier, defect category or defect type.</summary>
+public sealed class RecordGroupDto
+{
+    /// <summary>Customer, supplier, category or defect type; null for "none", "not linked" and "other".</summary>
+    public Guid? Id { get; set; }
+    /// <summary>Customer number, supplier number or defect type code.</summary>
+    public string? Code { get; set; }
+    /// <summary>Customer or supplier name (or the typed name of a customer that is not linked).</summary>
+    public string? Name { get; set; }
+    /// <summary>Category or defect type name in each language.</summary>
+    public TextDto? Text { get; set; }
+    /// <summary>The rows after the top 10, summed.</summary>
+    public bool IsOther { get; set; }
+    public int Count { get; set; }
+    /// <summary>Of those, not closed now.</summary>
+    public int Open { get; set; }
+}
+
+public sealed class RecordMonthDto
+{
+    /// <summary>yyyy-MM (UTC).</summary>
+    public string Month { get; set; } = "";
+    public int Opened { get; set; }
+    public int Closed { get; set; }
+}
+
+public sealed class ComplaintAnalyticsDto
+{
+    public RecordKpisDto Kpis { get; set; } = new();
+    public List<RecordAgeRowDto> OpenByStatus { get; set; } = new();
+    public List<RecordGroupDto> ByCustomer { get; set; } = new();
+    public List<RecordGroupDto> BySupplier { get; set; } = new();
+    public List<RecordGroupDto> ByCategory { get; set; } = new();
+    public List<RecordMonthDto> Trend { get; set; } = new();
+}
+
+public sealed class NcrAnalyticsDto
+{
+    public RecordKpisDto Kpis { get; set; } = new();
+    public List<RecordAgeRowDto> OpenByStatus { get; set; } = new();
+    public List<RecordGroupDto> BySupplier { get; set; } = new();
+    public List<RecordGroupDto> ByDefectType { get; set; } = new();
+    public List<RecordMonthDto> Trend { get; set; } = new();
+}
+
+/// <summary>
+/// Round 3, batch B: customer complaints and NCRs on the dashboards. Same filters as the quality
+/// dashboard; the inspection type filter applies to NCRs raised from an inspection only.
+/// </summary>
+public sealed class RecordsDashboardDto
+{
+    public DateOnly From { get; set; }
+    public DateOnly To { get; set; }
+    public DateOnly PreviousFrom { get; set; }
+    public DateOnly PreviousTo { get; set; }
+    public ComplaintAnalyticsDto Complaints { get; set; } = new();
+    public NcrAnalyticsDto Ncrs { get; set; } = new();
+}
+
+/// <summary>Round 3, batch B: a choice of the item filter (the active items of the item master).</summary>
+public sealed class DashboardItemDto
+{
+    public string Number { get; set; } = "";
+    public string Name { get; set; } = "";
 }

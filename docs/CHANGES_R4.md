@@ -17,17 +17,17 @@ Status is ticked in this file by the builder of each batch.
 
 ## Batch B: settings, master data and sync
 
-- [ ] B1 Sites settings: company registration number.
-- [ ] B2 General system settings: upload company logo (transparent PNG/SVG must work, in light and dark theme, and in PDF reports); set maximum upload size.
-- [ ] B3 Settings › Items: item list as a subpage, synced from ERP (server configuration) or Power BI.
-- [ ] B4 Settings › Product types: synced from ERP or Power BI the same way; a product type that has never been used can be deleted when sync is not active.
-- [ ] B5 Settings › Power BI: connection setup subpage (used by Items, Product types, Suppliers).
-- [ ] B6 Defect catalogue: a single category or type can be deleted if never used, otherwise set inactive.
-- [ ] B7 Supplier list: company registration number; synced from Power BI or SQL database.
-- [ ] B8 Checklists: a checklist that has never been used can be deleted (besides retire and new version).
-- [ ] B9 Audit log: the screen shows the last 30 days; older entries stay in the database (and in CSV export by date range).
-- [ ] B10 System settings: E-mail outbox becomes its own subpage.
-- [ ] B11 My settings: each user manages their own notification preferences (only the notifications that concern them); the other notifications are set up in general settings.
+- [x] B1 Sites settings: company registration number.
+- [x] B2 General system settings: upload company logo (transparent PNG/SVG must work, in light and dark theme, and in PDF reports); set maximum upload size.
+- [x] B3 Settings › Items: item list as a subpage, synced from ERP (server configuration) or Power BI.
+- [x] B4 Settings › Product types: synced from ERP or Power BI the same way; a product type that has never been used can be deleted when sync is not active.
+- [x] B5 Settings › Power BI: connection setup subpage (used by Items, Product types, Suppliers).
+- [x] B6 Defect catalogue: a single category or type can be deleted if never used, otherwise set inactive.
+- [x] B7 Supplier list: company registration number; synced from Power BI or SQL database.
+- [x] B8 Checklists: a checklist that has never been used can be deleted (besides retire and new version).
+- [x] B9 Audit log: the screen shows the last 30 days; older entries stay in the database (and in CSV export by date range).
+- [x] B10 System settings: E-mail outbox becomes its own subpage.
+- [x] B11 My settings: each user manages their own notification preferences (only the notifications that concern them); the other notifications are set up in general settings.
 
 ## Batch C: checklist answer types and photos
 

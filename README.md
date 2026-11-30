@@ -41,6 +41,13 @@ dashboards with searchable filters, a custom period and drill-down into the regi
 filters, 50 rows per page with a page-size choice on every table, tables that turn into cards
 instead of scrolling sideways, a reordered My work, and a light/dark/system theme per user.
 
+Release 4 batch B reworks Settings: a company logo (light and dark, also on PDF reports), the largest
+upload, company registration numbers for sites and suppliers, an item list, and syncing items,
+product types and suppliers from the ERP (SQL) or a Power BI dataset (upsert by key, never deleting).
+Never-used product types, defects and checklists can be deleted. The audit screen shows the last 30
+days (the export any range), the e-mail outbox has its own page, and every user chooses in-app and
+e-mail per notification type under My settings.
+
 The final review (T22) added browser security headers and a guard against demo sign-in with
 production settings, updated vulnerable packages, made numbers and dates follow the user's language
 (decimal comma in Danish, Polish and Italian), and translated the remaining sign-in and start-up
@@ -59,8 +66,9 @@ deleted.
 
 When someone leaves and asks to be forgotten, an administrator deactivates them and then chooses
 Anonymise: their name and e-mail are replaced by "Former user" and a number everywhere, while their
-inspections and the audit trail stay. Administrators can search and export the audit log under
-Settings › Audit log; nobody can change it, and only the retention rules remove old entries.
+inspections and the audit trail stay. Administrators can search the last 30 days of the audit log
+under Settings › Audit log and export any period as CSV; nobody can change it, and only the
+retention rules remove old entries.
 
 ## Documents
 
@@ -182,11 +190,17 @@ his open inspections (in progress or returned) and the tiles to start one.
 5. **Checklists**: open *Final inspection – extruded profiles*. Under **Sampling**, **Try a lot size**
    (for example 500, then 5,000) to see the sample size and the accept/reject numbers per severity.
    **New version** would create a draft to edit and publish.
-6. **Settings**: **Sites and rates** (hourly rate and currency per site), **Defect catalogue** (names
-   in four languages), **Orders** (order source per site, **Sync now**), **Exchange rates**, **CAPA**
-   (the supplier escalation text in four languages), and
-   **System**: the audit log, **Run jobs now** and the **E-mail outbox**. Click an e-mail to read
-   what Mette and Jonas were sent.
+6. **Settings** (grouped menu; a select on a phone): **General** (company logo for light and dark
+   mode, largest upload, who gets failed results and overdue CAPAs), **Sites and rates** (hourly rate,
+   currency and company registration number per site), **Items**, **Product types** and
+   **Suppliers** (kept by hand or synced from the ERP or Power BI under **Data sync** and
+   **Power BI**; never-used product types and defect types can be deleted), **Defect catalogue**
+   (names in four languages), **Orders** (order source per site, **Sync now**), **Exchange rates**,
+   **CAPA** (the supplier escalation text in four languages), **Audit log** (last 30 days on screen,
+   CSV export for any range), **E-mail outbox** (click an e-mail to read what Mette and Jonas were
+   sent) and **Background jobs** (**Run jobs now**).
+7. **My settings** (avatar menu): language, theme and, per notification type, whether it comes in
+   the app, by e-mail, both or not at all.
 
 **6. The supplier's side (4 min).**
 1. As **Sara Dahl**, open an approved inspection of an incoming order (for example from the register,

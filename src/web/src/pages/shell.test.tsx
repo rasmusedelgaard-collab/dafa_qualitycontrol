@@ -137,4 +137,21 @@ describe('top bar avatar', () => {
     expect(avatar?.getAttribute('aria-label')).toMatch(/^SD /);
     expect(avatar?.getAttribute('aria-label')).toContain(initials);
   });
+
+  it('names the sidebar brand link and user card with all their visible text first', async () => {
+    const { container } = renderApp('/');
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: /Sara Dahl/ }));
+    await screen.findByRole('heading', { name: 'Hello, Sara' });
+    // Visible text nodes sit next to each other without spaces: compare without whitespace.
+    const squash = (v: string | null | undefined) => (v ?? '').replace(/\s+/g, '');
+    const text = (el: Element | null) => squash(el?.textContent);
+    const brand = container.querySelector('a.brand');
+    expect(squash(brand?.getAttribute('aria-label'))).toBe(`${text(brand)},Mywork`);
+    const card = container.querySelector('button.user-card');
+    const label = card?.getAttribute('aria-label') ?? '';
+    // Initials, name and role in visible order, then the action.
+    expect(squash(label).startsWith(text(card))).toBe(true);
+    expect(label).toMatch(/^SD Sara Dahl .+\. Switch demo user$/);
+  });
 });

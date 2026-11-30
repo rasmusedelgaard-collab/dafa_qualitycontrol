@@ -6,7 +6,9 @@ using Dafa.Quality.Core.Abstractions;
 using Dafa.Quality.Infrastructure;
 using Dafa.Quality.Infrastructure.Seed;
 using Microsoft.AspNetCore.Authentication;
+using Azure.Monitor.OpenTelemetry.AspNetCore;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.AspNetCore.Http.Features;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -19,9 +21,12 @@ var environment = builder.Environment;
 var authSettings = new AuthSettings(AuthModes.Parse(configuration["Auth:Mode"]), configuration["Auth:Dev:AccessCode"])
 {
     // The session cookie is Secure unless plain http is allowed: browsers drop it on an http page.
-    HttpsRequired = !CookieSetup.AllowsInsecure(configuration, environment.IsDevelopment())
+    HttpsRequired = !CookieSetup.AllowsInsecure(configuration, environment.IsDevelopment()),
+    // Suppliers sign in with Entra External ID in Entra mode (when configured), with the picker in Dev mode.
+    SupplierSignInEnabled = AuthModes.Parse(configuration["Auth:Mode"]) == AuthModes.Dev || SupplierAuthExtensions.IsConfigured(configuration)
 };
 authSettings.EnsureSafeFor(environment.IsDevelopment());
+authSettings.EnsureDevIsNotProduction(configuration);
 builder.Services.AddSingleton(authSettings);
 builder.Services.AddSingleton(new AccessCodeThrottle());
 
@@ -29,7 +34,11 @@ builder.Services.AddHttpContextAccessor();
 builder.Services.AddDafaCore();
 builder.Services.AddDafaInfrastructure(configuration, environment.ContentRootPath);
 builder.Services.AddScoped<ICurrentUser, HttpCurrentUser>();
+builder.Services.AddScoped<EntraUserResolver>();
 builder.Services.AddScoped<IClaimsTransformation, AppUserClaimsTransformation>();
+builder.Services.AddScoped<InternalSignInHandler>();
+builder.Services.AddScoped<SupplierSignInHandler>();
+builder.Services.AddSignInRateLimit(configuration);
 
 var dataProtectionWarning = builder.Services.AddDafaDataProtection(configuration, environment);
 
@@ -53,7 +62,16 @@ builder.Services.AddAuthorization(options =>
 });
 
 builder.Services.AddProblemDetails();
-builder.Services.AddHealthChecks();
+// /healthz: the process answers (App Service health check, deploy check). /healthz/ready: the
+// database answers too (availability test in Azure). Neither shows any detail.
+builder.Services.AddHealthChecks().AddCheck<DatabaseHealthCheck>("database", tags: new[] { "ready" });
+
+// Production telemetry: requests, dependencies, exceptions and logs to Application Insights, only
+// when App Service provides the connection string (never on the test site or in tests).
+if (!string.IsNullOrWhiteSpace(configuration["APPLICATIONINSIGHTS_CONNECTION_STRING"]))
+{
+    builder.Services.AddOpenTelemetry().UseAzureMonitor();
+}
 builder.Services
     .AddControllers(options =>
     {
@@ -87,6 +105,8 @@ using (var scope = app.Services.CreateScope())
     await initializer.InitializeAsync();
 }
 
+// Security headers first, so every answer carries them (also errors and static files).
+app.UseMiddleware<SecurityHeadersMiddleware>(authSettings.HttpsRequired);
 app.UseMiddleware<ApiExceptionMiddleware>();
 app.UseStatusCodePages();
 app.Use(async (context, next) =>
@@ -122,11 +142,14 @@ app.UseDefaultFiles();
 app.UseStaticFiles();
 
 app.UseRouting();
+app.UseRateLimiter();
 app.UseAuthentication();
 app.UseMiddleware<AppUserGateMiddleware>();
+app.UseMiddleware<SupplierBoundaryMiddleware>();
 app.UseAuthorization();
 
-app.MapHealthChecks("/healthz").AllowAnonymous();
+app.MapHealthChecks("/healthz", new HealthCheckOptions { Predicate = _ => false }).AllowAnonymous();
+app.MapHealthChecks("/healthz/ready", new HealthCheckOptions { Predicate = check => check.Tags.Contains("ready") }).AllowAnonymous();
 app.MapControllers();
 // Unknown API routes are 404, everything else falls back to the SPA.
 app.MapFallback("/api/{**path}", () => Results.Problem(statusCode: StatusCodes.Status404NotFound, title: "Not found")).AllowAnonymous();

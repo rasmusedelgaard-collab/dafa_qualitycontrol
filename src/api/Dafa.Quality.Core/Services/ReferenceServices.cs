@@ -78,6 +78,7 @@ public sealed class LookupService
         {
             suppliers = suppliers.Where(s => s.Id == profile.SupplierId).ToList();
             users = new List<AppUser>();
+            userSites = new List<UserSite>();
         }
         return new LookupsDto
         {
@@ -103,8 +104,11 @@ public sealed class LookupService
                 SortOrder = c.SortOrder,
                 Types = defectTypes.Where(t => t.CategoryId == c.Id).Select(TextMapping.ToDto).ToList()
             }).ToList(),
-            FxRates = (await _db.FxRates.AsNoTracking().OrderBy(f => f.Currency).ToListAsync(cancellationToken))
-                .Select(f => new FxRateDto { Currency = f.Currency, RateToDkk = f.RateToDkk }).ToList(),
+            // Suppliers see no costs, so no exchange rates either.
+            FxRates = profile.IsExternal
+                ? new List<FxRateDto>()
+                : (await _db.FxRates.AsNoTracking().OrderBy(f => f.Currency).ToListAsync(cancellationToken))
+                    .Select(f => new FxRateDto { Currency = f.Currency, RateToDkk = f.RateToDkk }).ToList(),
             Users = users.Select(u => new UserRefDto
             {
                 Id = u.Id,
@@ -415,10 +419,12 @@ public sealed class ReferenceAdminService
         }
         v.ThrowIfInvalid();
         var existing = await _db.FxRates.ToListAsync(cancellationToken);
+        var changes = new List<AuditChange>();
         foreach (var r in input.Rates)
         {
             var currency = r.Currency.Trim().ToUpperInvariant();
             var row = existing.FirstOrDefault(x => x.Currency == currency);
+            var before = row is null ? null : AuditChange.Format(row.RateToDkk);
             if (row is null)
             {
                 row = new FxRate { Id = Guid.NewGuid(), Currency = currency };
@@ -427,8 +433,13 @@ public sealed class ReferenceAdminService
             }
             row.RateToDkk = currency == "DKK" ? 1m : r.RateToDkk;
             row.UpdatedAt = DateTime.UtcNow;
+            var after = AuditChange.Format(row.RateToDkk);
+            if (before != after)
+            {
+                changes.Add(new AuditChange(currency + " to DKK", before, after));
+            }
         }
-        _audit.Record("Settings", null, "FxRates", string.Join(", ", input.Rates.Select(r => r.Currency + "=" + r.RateToDkk)));
+        _audit.Record("Settings", null, "FxRates", string.Join(", ", input.Rates.Select(r => r.Currency + "=" + r.RateToDkk)), changes);
         await _db.SaveChangesAsync(cancellationToken);
         return existing.OrderBy(x => x.Currency).Select(x => new FxRateDto { Currency = x.Currency, RateToDkk = x.RateToDkk }).ToList();
     }

@@ -28,6 +28,8 @@ export const qk = {
   orders: (...rest: unknown[]) => ['orders', ...rest] as const,
   templates: (...rest: unknown[]) => ['templates', ...rest] as const,
   inspections: (...rest: unknown[]) => ['inspections', ...rest] as const,
+  capas: (...rest: unknown[]) => ['capas', ...rest] as const,
+  supplier: (...rest: unknown[]) => ['supplier', ...rest] as const,
   admin: (resource: string, ...rest: unknown[]) => ['admin', resource, ...rest] as const,
 };
 
@@ -91,7 +93,7 @@ export function useLookupsQuery(enabled: boolean) {
 
 /** What the signed-in user may do, derived from `me`. The API enforces the same rules. */
 export function permissions(me: Me) {
-  const has = (role: Role) => me.roles.includes(role);
+  const has = (role: Role) => !me.isExternal && me.roles.includes(role);
   const isAdmin = has('Admin');
   return {
     isAdmin,
@@ -99,8 +101,13 @@ export function permissions(me: Me) {
     canApprove: has('QcManager') || isAdmin,
     canSeeDashboards: has('QcManager') || has('Management') || isAdmin,
     canManageTemplates: isAdmin,
+    /** Every internal user reads the CAPAs of their sites; suppliers get no access (R3). */
+    canSeeCapa: !me.isExternal && !has('Supplier'),
+    /** Raise CAPAs, change owner and due date, verify (QC managers of the site and admins; the API checks the site). */
+    canRaiseCapa: !me.isExternal && (has('QcManager') || isAdmin),
     canSeeSettings: isAdmin,
-    isSupplier: has('Supplier'),
+    /** Supplier users (R3): the supplier portal only. */
+    isSupplier: me.isExternal && me.roles.includes('Supplier'),
   };
 }
 

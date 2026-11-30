@@ -1,16 +1,11 @@
-import { useMutation, useQuery } from '@tanstack/react-query';
+import { useState } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { qk, useApi } from '../../app/context';
-import { Button, Card, CardTitle, EmptyState, ErrorState, SkeletonRows, Table, useToast, type Column } from '../../components';
-import type { AuditEvent, OutboxMessage } from '../../api/types';
+import { Link } from 'react-router-dom';
+import { Button, Card, CardTitle, EmptyState, ErrorState, Modal, Segmented, SkeletonRows, Table, useToast, type Column } from '../../components';
+import type { OutboxMessage } from '../../api/types';
 import { formatDateTime } from '../../lib/dates';
 import { useT } from '../../i18n';
-
-const auditColumns: Column<AuditEvent>[] = [
-  { key: 'at', header: 'When', render: (a) => formatDateTime(a.at) },
-  { key: 'user', header: 'Who', render: (a) => a.userName },
-  { key: 'what', header: 'What', render: (a) => `${a.entityType} · ${a.action}` },
-  { key: 'text', header: 'Details', render: (a) => a.text },
-];
 
 const outboxColumns: Column<OutboxMessage>[] = [
   { key: 'at', header: 'Created', render: (m) => formatDateTime(m.createdAt) },
@@ -19,16 +14,20 @@ const outboxColumns: Column<OutboxMessage>[] = [
   { key: 'sent', header: 'Sent', render: (m) => (m.sentAt ? formatDateTime(m.sentAt) : m.lastError ?? 'Waiting') },
 ];
 
-/** Admin: audit log, e-mail outbox and background jobs. Shown under Settings > System. */
+/** Admin: e-mail outbox and background jobs. Shown under Settings > System (the audit log has its own tab). */
 export function SystemSection() {
   const api = useApi();
   const t = useT();
   const toast = useToast();
-  const audit = useQuery({ queryKey: qk.admin('audit'), queryFn: () => api.getAudit({ pageSize: 50 }) });
+  const client = useQueryClient();
+  const [shown, setShown] = useState<OutboxMessage | null>(null);
   const outbox = useQuery({ queryKey: qk.admin('outbox'), queryFn: () => api.getOutbox() });
   const jobs = useMutation({
     mutationFn: () => api.runJobs(),
-    onSuccess: (results) => toast.show(results.map((r) => `${r.name}: ${r.result}`).join(' ')),
+    onSuccess: (results) => {
+      toast.show(results.map((r) => `${r.name}: ${r.result}`).join(' '));
+      void client.invalidateQueries({ queryKey: ['admin'] });
+    },
     onError: (e) => toast.error(e),
   });
 
@@ -42,17 +41,11 @@ export function SystemSection() {
             </Button>
           }
         >
-          Audit log
+          Background jobs
         </CardTitle>
-        {audit.isLoading ? (
-          <SkeletonRows rows={4} label={t('common.loading')} />
-        ) : audit.isError ? (
-          <ErrorState onRetry={() => void audit.refetch()} />
-        ) : (audit.data?.items.length ?? 0) === 0 ? (
-          <EmptyState compact title="Nothing recorded yet" />
-        ) : (
-          <Table caption="Audit log" columns={auditColumns} rows={audit.data?.items ?? []} rowKey={(a) => `${a.at}${a.text}`} />
-        )}
+        <p className="muted settings-intro">
+          The jobs run by themselves: e-mails every 5 minutes, order sync every 15 minutes, CAPA reminders every hour and data retention once a day. Run them now to see their result at once. Who did what is in the <Link to="/settings/audit">audit log</Link>.
+        </p>
       </Card>
       <Card pad>
         <CardTitle>E-mail outbox</CardTitle>
@@ -63,9 +56,51 @@ export function SystemSection() {
         ) : (outbox.data?.length ?? 0) === 0 ? (
           <EmptyState compact title="No e-mails yet" text="On the test site e-mails are kept here instead of being sent." />
         ) : (
-          <Table caption="E-mail outbox" columns={outboxColumns} rows={outbox.data ?? []} rowKey={(m) => m.id} />
+          <>
+            <p className="caption">Open an e-mail to read it.</p>
+            <Table caption="E-mail outbox" columns={outboxColumns} rows={outbox.data ?? []} rowKey={(m) => m.id} onRowClick={setShown} />
+          </>
         )}
       </Card>
+      {shown ? <OutboxPreview message={shown} onClose={() => setShown(null)} /> : null}
     </>
+  );
+}
+
+/**
+ * One outbox e-mail as the recipient would see it. The HTML version is shown in a sandboxed frame
+ * (no scripts, no forms, links do not open), the text version as plain text.
+ */
+function OutboxPreview({ message, onClose }: { message: OutboxMessage; onClose: () => void }) {
+  const [view, setView] = useState<'html' | 'text'>(message.htmlBody ? 'html' : 'text');
+  return (
+    <Modal
+      wide
+      title={message.subject}
+      subtitle={`To ${message.to} · ${formatDateTime(message.createdAt)}`}
+      onClose={onClose}
+      footer={
+        <Button variant="secondary" onClick={onClose}>
+          Close
+        </Button>
+      }
+    >
+      {message.htmlBody ? (
+        <Segmented<'html' | 'text'>
+          ariaLabel="Version"
+          options={[
+            { value: 'html', label: 'HTML' },
+            { value: 'text', label: 'Text' },
+          ]}
+          value={view}
+          onChange={setView}
+        />
+      ) : null}
+      {view === 'html' && message.htmlBody ? (
+        <iframe title={`E-mail: ${message.subject}`} sandbox="" srcDoc={message.htmlBody} className="outbox-frame" />
+      ) : (
+        <pre className="outbox-text">{message.body}</pre>
+      )}
+    </Modal>
   );
 }

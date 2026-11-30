@@ -30,4 +30,9 @@ export const USERS = {
   inspectorPl: '0a000000-0000-4000-8000-000000000005',
   management: '0a000000-0000-4000-8000-000000000009',
   production: '0a000000-0000-4000-8000-000000000003',
+  managerPl: '0a000000-0000-4000-8000-000000000004',
+  /** Katarzyna Zielińska, Vistula Foam (S-1004). */
+  supplierVistula: '0a000000-0000-4000-8000-000000000020',
+  /** Tomas Petrauskas, Baltic Rubber Compounds (S-1002). */
+  supplierBaltic: '0a000000-0000-4000-8000-000000000021',
 } as const;

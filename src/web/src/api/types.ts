@@ -25,6 +25,9 @@ export interface Me {
   siteIds: Id[];
   seesAllSites: boolean;
   isExternal: boolean;
+  /** Supplier users: the supplier whose data they see. */
+  supplierId?: Id | null;
+  supplierName?: string | null;
   language: LanguageCode;
   authMode: AuthMode;
 }
@@ -33,6 +36,8 @@ export interface DevConfig {
   authMode: AuthMode;
   accessCodeRequired: boolean;
   httpsRequired?: boolean;
+  /** Entra mode: suppliers sign in with Microsoft Entra External ID. */
+  supplierSignIn?: boolean;
 }
 
 export interface DevUser {
@@ -71,13 +76,133 @@ export interface NotificationList {
   items: AppNotification[];
 }
 
+/** One changed field of an audit event. */
+export interface AuditChange {
+  field: string;
+  before: string | null;
+  after: string | null;
+}
+
 export interface AuditEvent {
+  id: Id;
   at: string;
+  userId: Id | null;
   userName: string;
   entityType: string;
   entityId: Id | null;
+  /** A readable name of the entity while it exists (inspection or CAPA number, user name, ...). */
+  entityLabel: string | null;
+  /** The entity still exists, so the screen can link to it. */
+  entityExists: boolean;
+  siteId: Id | null;
+  siteCode: string | null;
   action: string;
   text: string;
+  /** Before and after values, when they were recorded. */
+  changes: AuditChange[];
+}
+
+/** Filters of the audit log; dates are UTC days (both included). */
+export interface AuditQuery {
+  from?: string;
+  to?: string;
+  userId?: Id;
+  action?: string;
+  entityType?: string;
+  entityId?: Id;
+  /** Inspection or CAPA number (also part of one). */
+  reference?: string;
+  siteId?: Id;
+  q?: string;
+  page?: number;
+  pageSize?: number;
+}
+
+export interface AuditOptions {
+  actions: string[];
+  entityTypes: string[];
+  users: { value: string; label: string }[];
+}
+
+export type RetentionAction = 'ReviewThenDelete' | 'DeleteAutomatically' | 'Keep';
+export const RETENTION_ACTIONS: RetentionAction[] = ['ReviewThenDelete', 'DeleteAutomatically', 'Keep'];
+
+/** Retention periods. Nothing is deleted while `deletionEnabled` is false. */
+export interface RetentionSettings {
+  deletionEnabled: boolean;
+  inspectionYears: number;
+  capaYears: number;
+  notificationMonths: number;
+  outboxDays: number;
+  invitationDays: number;
+  auditYears: number;
+}
+
+export interface RetentionType {
+  id: Id;
+  name: string;
+  isActive: boolean;
+  /** Null uses the general inspection period. */
+  years: number | null;
+  action: RetentionAction;
+}
+
+export interface RetentionInput extends RetentionSettings {
+  types: { id: Id; years: number | null; action: RetentionAction }[];
+}
+
+export interface RetentionCounts {
+  inspections: number;
+  defects: number;
+  photos: number;
+  signatures: number;
+  files: number;
+  capas: number;
+  capaActions: number;
+  notifications: number;
+  outboxMessages: number;
+  invitations: number;
+  auditEvents: number;
+  total: number;
+}
+
+export interface RetentionPreview {
+  next: RetentionCounts;
+  waitingForReview: number;
+  heldByCapa: number;
+  calculatedAt: string;
+}
+
+export interface RetentionOverview {
+  settings: RetentionSettings;
+  defaults: RetentionSettings;
+  types: RetentionType[];
+  preview: RetentionPreview;
+  lastRunAt: string | null;
+  lastRunResult: string | null;
+}
+
+export interface RetentionReviewItem {
+  id: Id;
+  number: string;
+  typeName: string;
+  siteCode: string;
+  itemName: string;
+  status: string;
+  completedAt: string;
+  dueAt: string;
+}
+
+export interface RetentionReview {
+  total: number;
+  items: RetentionReviewItem[];
+}
+
+export interface RetentionRun {
+  ran: boolean;
+  message: string;
+  removed: RetentionCounts;
+  skipped: number;
 }
 
 export interface OutboxMessage {
@@ -122,10 +247,8 @@ export const PROBLEM = {
   stale: 'https://dafa.dk/problems/stale',
 } as const;
 
-// Display formats (fixed for now; kept as types so lib/displayFormat stays reusable).
-export type DateFormat = 'd MMM yyyy' | 'dd-MM-yyyy' | 'yyyy-MM-dd' | 'dd.MM.yyyy' | 'dd/MM/yyyy' | 'MM/dd/yyyy';
-export type NumberFormat = 'en-GB' | 'da-DK' | 'de-DE';
-export type ThemePreference = 'light' | 'dark' | 'system';
+// Number format of the user's language (lib/displayFormat): en-GB 1,250.5 · da-DK and it-IT 1.250,5 · pl-PL 1 250,5.
+export type NumberFormat = 'en-GB' | 'da-DK' | 'it-IT' | 'pl-PL';
 
 // ----- Reference data (T03) -----
 
@@ -533,6 +656,9 @@ export interface Inspection {
   submittedAt: string | null;
   approvedAt: string | null;
   approvedByName: string | null;
+  /** When the approved result was shared with the supplier (null = not shared). */
+  sharedWithSupplierAt?: string | null;
+  sharedWithSupplierByName?: string | null;
   version: Id;
   answers: Answer[];
   defects: Defect[];
@@ -541,7 +667,7 @@ export interface Inspection {
   counts: SeverityCount[];
   /** Why it cannot be submitted yet; empty when it can. */
   missing: string[];
-  can: { canEdit: boolean; canSubmit: boolean; canApprove: boolean; canDelete: boolean };
+  can: { canEdit: boolean; canSubmit: boolean; canApprove: boolean; canDelete: boolean; canShare?: boolean };
 }
 
 export interface InspectionQuery {
@@ -655,4 +781,631 @@ export interface DefectListItem {
 export interface DefectPage extends Paged<DefectListItem> {
   totalQuantity: number;
   totalCostDkk: number;
+}
+
+// ----- Dashboards (T14) -----
+
+/** Filters of the quality dashboard: whole UTC days (yyyy-MM-dd), both inclusive. */
+export interface DashboardQuery {
+  from?: string;
+  to?: string;
+  siteId?: Id;
+  inspectionTypeId?: Id;
+  /** The inspection's product type. */
+  productTypeId?: Id;
+  /** Inspections: the inspection's supplier; defects: the supplier the defect is put on; CAPAs: the CAPA's supplier. */
+  supplierId?: Id;
+}
+
+/** Tables of the quality dashboard that export to CSV on their own. */
+export type QualityExportTable = 'summary' | 'pareto' | 'severity' | 'results' | 'workload';
+
+/** Headline KPIs of completed inspections; rates in % with one decimal, null without data (docs/DECISIONS.md). */
+export interface KpiSet {
+  completed: number;
+  passed: number;
+  firstPass: number;
+  unitsInspected: number;
+  defectQuantity: number;
+  passRate: number | null;
+  firstPassYield: number | null;
+  defectsPer100: number | null;
+  avgLeadTimeHours: number | null;
+  avgApprovalWaitHours: number | null;
+}
+
+export interface OpenWorkload {
+  inProgress: number;
+  waitingApproval: number;
+  returned: number;
+  total: number;
+}
+
+export interface TrendPoint {
+  /** yyyy-MM */
+  month: string;
+  kpis: KpiSet;
+}
+
+export interface ParetoRow {
+  defectTypeId: Id | null;
+  code: string | null;
+  name: Text | null;
+  isOther: boolean;
+  count: number;
+  quantity: number;
+  percent: number;
+  cumulativePercent: number;
+}
+
+export interface SeverityRow {
+  severity: Severity;
+  count: number;
+  quantity: number;
+}
+
+export interface SiteKpi {
+  siteId: Id;
+  siteCode: string;
+  siteName: string;
+  kpis: KpiSet;
+  open: OpenWorkload;
+}
+
+export interface InspectorWorkload {
+  userId: Id;
+  name: string;
+  inProgress: number;
+  waitingApproval: number;
+  returned: number;
+  completed: number;
+}
+
+export interface QualityDashboard {
+  from: string;
+  to: string;
+  previousFrom: string;
+  previousTo: string;
+  current: KpiSet;
+  previous: KpiSet;
+  open: OpenWorkload;
+  trend: TrendPoint[];
+  pareto: ParetoRow[];
+  severity: SeverityRow[];
+  results: { pass: number; conditionalPass: number; fail: number };
+  sites: SiteKpi[];
+  inspectors: InspectorWorkload[];
+  capas: CapaStats;
+}
+
+/** CAPA counts now (open = not closed) and closures in the period. */
+export interface CapaStats {
+  open: number;
+  overdue: number;
+  verification: number;
+  closedInPeriod: number;
+  avgDaysToClose: number | null;
+}
+
+// ----- Cost of poor quality and supplier scorecard (T18) -----
+
+/** Cost of poor quality of a set of defects, in the dashboard currency. */
+export interface CopqSet {
+  defects: number;
+  quantity: number;
+  hours: number;
+  labour: number;
+  material: number;
+  total: number;
+}
+
+export interface CopqRow {
+  /** Site, category, defect type, supplier or product type; null for "none" and "other". */
+  id: Id | null;
+  /** Site code, defect type code, supplier number, product type code or disposition. */
+  code: string | null;
+  name: Text | null;
+  isOther: boolean;
+  copq: CopqSet;
+  percent: number;
+  cumulativePercent: number;
+}
+
+export interface CopqDashboard {
+  from: string;
+  to: string;
+  previousFrom: string;
+  previousTo: string;
+  /** The site's currency when one site is chosen, else DKK. */
+  currency: string;
+  current: CopqSet;
+  previous: CopqSet;
+  inspections: number;
+  costPerInspection: number | null;
+  previousCostPerInspection: number | null;
+  trend: { month: string; copq: CopqSet }[];
+  sites: CopqRow[];
+  categories: CopqRow[];
+  typesByCost: CopqRow[];
+  typesByQuantity: CopqRow[];
+  dispositions: CopqRow[];
+  suppliers: CopqRow[];
+  productTypes: CopqRow[];
+}
+
+export type SupplierRating = 'A' | 'B' | 'C' | 'D';
+
+export interface SupplierScore {
+  supplierId: Id;
+  number: string;
+  name: string;
+  kpis: KpiSet;
+  /** Defect records put on the supplier, by severity. */
+  critical: number;
+  major: number;
+  minor: number;
+  defectQuantity: number;
+  copq: number;
+  openCapas: number;
+  overdueCapas: number;
+  /** 0–100; null without completed inspections. */
+  score: number | null;
+  rating: SupplierRating | null;
+}
+
+export interface SupplierScorecard {
+  from: string;
+  to: string;
+  currency: string;
+  suppliers: SupplierScore[];
+}
+
+export interface SupplierDetail {
+  from: string;
+  to: string;
+  previousFrom: string;
+  previousTo: string;
+  currency: string;
+  current: SupplierScore;
+  previous: KpiSet;
+  previousCopq: number;
+  trend: { month: string; kpis: KpiSet; defectQuantity: number; copq: number }[];
+  topDefects: ParetoRow[];
+}
+
+// ----- CAPA (T16) -----
+
+export type CapaStatus = 'Open' | 'InProgress' | 'Verification' | 'Closed';
+export const CAPA_STATUSES: CapaStatus[] = ['Open', 'InProgress', 'Verification', 'Closed'];
+export type CapaActionKind = 'Containment' | 'Corrective' | 'Preventive';
+export const CAPA_ACTION_KINDS: CapaActionKind[] = ['Containment', 'Corrective', 'Preventive'];
+
+export interface CapaListItem {
+  id: Id;
+  /** CAPA-YYYY-NNNNN */
+  number: string;
+  title: string;
+  siteId: Id;
+  siteCode: string;
+  status: CapaStatus;
+  severity: Severity;
+  ownerId: Id;
+  ownerName: string;
+  /** yyyy-MM-dd */
+  dueDate: string;
+  /** Not closed and the due date (UTC day) has passed. */
+  overdue: boolean;
+  inspectionId: Id | null;
+  inspectionNumber: string | null;
+  defectId: Id | null;
+  supplierId: Id | null;
+  supplierName: string | null;
+  supplierEscalated: boolean;
+  actionsTotal: number;
+  actionsOpen: number;
+  createdAt: string;
+  closedAt: string | null;
+}
+
+export interface CapaAction {
+  id: Id;
+  kind: CapaActionKind;
+  description: string;
+  ownerId: Id;
+  ownerName: string;
+  /** yyyy-MM-dd */
+  dueDate: string;
+  done: boolean;
+  overdue: boolean;
+  completedAt: string | null;
+  completedByName: string | null;
+  completionNote: string | null;
+  createdAt: string;
+}
+
+export interface CapaPermissions {
+  /** Title, problem, root cause, severity, supplier fields. */
+  canEdit: boolean;
+  /** Owner and due date (QC manager of the site or admin). */
+  canAssign: boolean;
+  /** Add, change and remove actions. */
+  canEditActions: boolean;
+  canStart: boolean;
+  /** Send to verification (needs root cause, a corrective/preventive action, all actions done). */
+  canSubmit: boolean;
+  /** Close as effective or send back (QC manager of the site or admin). */
+  canVerify: boolean;
+  canDelete: boolean;
+}
+
+export interface CapaHistoryEntry {
+  at: string;
+  userName: string;
+  action: string;
+  text: string;
+}
+
+export interface Capa {
+  id: Id;
+  number: string;
+  siteId: Id;
+  siteCode: string;
+  inspectionId: Id | null;
+  inspectionNumber: string | null;
+  defectId: Id | null;
+  defectDescription: string | null;
+  supplierId: Id | null;
+  supplierName: string | null;
+  title: string;
+  problem: string;
+  rootCause: string | null;
+  severity: Severity;
+  ownerId: Id;
+  ownerName: string;
+  dueDate: string;
+  overdue: boolean;
+  status: CapaStatus;
+  supplierEscalated: boolean;
+  supplierEscalatedAt: string | null;
+  supplierReference: string | null;
+  /** The supplier's answer (written in the supplier view). */
+  supplierResponse?: string | null;
+  supplierRespondedAt?: string | null;
+  /** The owner's note when sending to verification. */
+  verificationNote: string | null;
+  /** Why verification sent it back (last time). */
+  returnComment: string | null;
+  /** The QC manager's verification of effectiveness. */
+  closureComment: string | null;
+  createdAt: string;
+  createdByName: string;
+  startedAt: string | null;
+  submittedAt: string | null;
+  closedAt: string | null;
+  closedByName: string | null;
+  updatedAt: string;
+  /** Concurrency token: send it back with updates and status changes (409 when stale). */
+  version: Id;
+  /** Containment, then corrective, then preventive; oldest first within each. */
+  actions: CapaAction[];
+  /** Audit trail, newest first. */
+  history: CapaHistoryEntry[];
+  can: CapaPermissions;
+}
+
+export interface CapaQuery {
+  q?: string;
+  siteId?: Id;
+  /** One status or several separated by commas. */
+  status?: string;
+  ownerId?: Id;
+  /** CAPAs the user owns or has an open action in. */
+  mine?: boolean;
+  overdue?: boolean;
+  severity?: Severity;
+  supplierId?: Id;
+  inspectionId?: Id;
+  defectId?: Id;
+  /** Created from/to, yyyy-MM-dd (UTC days, inclusive). */
+  from?: string;
+  to?: string;
+  page?: number;
+  pageSize?: number;
+}
+
+/**
+ * Raise a CAPA (QC managers and admins). From a defect: site, inspection, supplier, severity and
+ * default title/problem come from it. From an inspection: site and supplier. Otherwise `siteId`.
+ * Owner defaults to the creator, due date to 30 days ahead.
+ */
+export interface CreateCapaInput {
+  defectId?: Id | null;
+  inspectionId?: Id | null;
+  siteId?: Id | null;
+  title?: string | null;
+  problem?: string | null;
+  severity?: Severity | null;
+  ownerId?: Id | null;
+  dueDate?: string | null;
+  supplierId?: Id | null;
+}
+
+/**
+ * Full update. `ownerId`/`dueDate` null keep the current value (changing them needs `can.canAssign`);
+ * `supplierId` null removes the supplier.
+ */
+export interface UpdateCapaInput {
+  version: Id;
+  title: string;
+  problem: string;
+  rootCause: string | null;
+  severity: Severity;
+  ownerId?: Id | null;
+  dueDate?: string | null;
+  supplierId: Id | null;
+  supplierEscalated: boolean;
+  supplierReference: string | null;
+}
+
+/** New action: owner defaults to the CAPA owner, due date to the CAPA's due date, kind to Corrective. */
+export interface CapaActionInput {
+  kind?: CapaActionKind | null;
+  description: string;
+  ownerId?: Id | null;
+  dueDate?: string | null;
+}
+
+export interface CapaTransitionInput {
+  version: Id;
+  /** Optional on submit; required on close (verification of effectiveness) and return. */
+  comment?: string | null;
+}
+
+export interface SupplierEscalationText {
+  text: Text;
+}
+
+// ----- User administration and supplier access (T19) -----
+
+export type InvitationState = 'None' | 'Pending' | 'Expired' | 'Accepted';
+
+export interface AdminUser {
+  id: Id;
+  name: string;
+  email: string;
+  initials: string;
+  jobTitle: string | null;
+  roles: Role[];
+  siteIds: Id[];
+  isActive: boolean;
+  isExternal: boolean;
+  supplierId: Id | null;
+  supplierName: string | null;
+  language: LanguageCode;
+  lastSignInAt: string | null;
+  createdAt: string;
+  /** Roles and sites come from Entra groups at each sign-in and cannot be changed here. */
+  rolesFromDirectory: boolean;
+  /** Supplier users only. */
+  invitation: InvitationState;
+  invitedAt: string | null;
+  invitationExpiresAt: string | null;
+  /** Name and e-mail were replaced by "Former user N" (cannot be undone). */
+  anonymised: boolean;
+  anonymisedAt: string | null;
+}
+
+export interface CreateInternalUserInput {
+  name: string;
+  email: string;
+  jobTitle?: string | null;
+  roles: Role[];
+  siteIds: Id[];
+  language?: LanguageCode | null;
+}
+
+export interface InviteSupplierUserInput {
+  name: string;
+  email: string;
+  supplierId: Id | null;
+  language?: LanguageCode | null;
+}
+
+/** Fields left out are not changed. Roles and sites apply to internal users only. */
+export interface UpdateUserInput {
+  name?: string | null;
+  jobTitle?: string | null;
+  roles?: Role[] | null;
+  siteIds?: Id[] | null;
+  language?: LanguageCode | null;
+  supplierId?: Id | null;
+}
+
+/** What the invitation screen may show. Unknown, used and expired links all give `valid: false`. */
+export interface InvitationInfo {
+  valid: boolean;
+  name: string | null;
+  email: string | null;
+  supplierName: string | null;
+  language: LanguageCode | null;
+}
+
+export interface SupplierSummary {
+  supplierName: string;
+  openCapas: number;
+  /** Open or in progress and not answered yet. */
+  capasToAnswer: number;
+  openActions: number;
+  /** Shared in the last 90 days. */
+  inspectionsShared: number;
+  inspectionsFailed: number;
+}
+
+export interface SupplierInspectionSummary {
+  id: Id;
+  number: string;
+  siteName: string;
+  inspectionTypeName: string;
+  orderNo: string;
+  itemNo: string;
+  itemName: string;
+  lotSize: number;
+  sampleSize: number;
+  status: InspectionStatus;
+  result: InspectionResult;
+  defectCount: number;
+  submittedAt: string | null;
+  approvedAt: string | null;
+  sharedAt: string;
+}
+
+export interface SupplierAnswer {
+  itemId: string;
+  outcome: AnswerOutcome;
+  numberValue: number | null;
+  textValue: string | null;
+  choices: string[];
+  comment: string | null;
+}
+
+export interface SupplierDefect {
+  id: Id;
+  inspectionId: Id;
+  inspectionNumber: string;
+  orderNo: string;
+  itemNo: string;
+  itemName: string;
+  itemId: string | null;
+  defectTypeName: string;
+  description: string;
+  severity: Severity;
+  quantity: number;
+  disposition: Disposition;
+  createdAt: string;
+}
+
+export interface SupplierPhoto {
+  id: Id;
+  itemId: string | null;
+  defectId: Id | null;
+  caption: string | null;
+  annotated: boolean;
+  uploadedAt: string;
+}
+
+export interface SupplierCapaSummary {
+  id: Id;
+  number: string;
+  title: string;
+  siteName: string;
+  status: CapaStatus;
+  severity: Severity;
+  dueDate: string;
+  overdue: boolean;
+  escalatedAt: string | null;
+  supplierReference: string | null;
+  answered: boolean;
+  inspectionNumber: string | null;
+  actionsTotal: number;
+  actionsOpen: number;
+}
+
+export interface SupplierInspection {
+  id: Id;
+  number: string;
+  siteName: string;
+  inspectionTypeName: string;
+  orderKind: string;
+  orderNo: string;
+  itemNo: string;
+  itemName: string;
+  templateName: string;
+  content: TemplateContent;
+  lotSize: number;
+  sampleSize: number;
+  status: InspectionStatus;
+  result: InspectionResult;
+  submittedAt: string | null;
+  approvedAt: string | null;
+  sharedAt: string;
+  answers: SupplierAnswer[];
+  defects: SupplierDefect[];
+  photos: SupplierPhoto[];
+  counts: SeverityCount[];
+  capas: SupplierCapaSummary[];
+}
+
+export interface SupplierCapaAction {
+  id: Id;
+  kind: CapaActionKind;
+  description: string;
+  /** Empty for DAFA's actions (names of DAFA staff stay internal). */
+  ownerName: string;
+  dueDate: string;
+  done: boolean;
+  overdue: boolean;
+  completedAt: string | null;
+  completionNote: string | null;
+  /** Owned by a user of the reader's supplier: they may change and complete it. */
+  mine: boolean;
+}
+
+export interface SupplierCapa {
+  id: Id;
+  number: string;
+  title: string;
+  problem: string;
+  rootCause: string | null;
+  siteName: string;
+  status: CapaStatus;
+  severity: Severity;
+  dueDate: string;
+  overdue: boolean;
+  contactName: string;
+  contactEmail: string;
+  /** Set only when that inspection is shared with the supplier. */
+  inspectionId: Id | null;
+  inspectionNumber: string | null;
+  defectDescription: string | null;
+  escalatedAt: string | null;
+  supplierReference: string | null;
+  supplierResponse: string | null;
+  supplierRespondedAt: string | null;
+  closedAt: string | null;
+  version: Id;
+  actions: SupplierCapaAction[];
+  can: { canRespond: boolean; canEditActions: boolean };
+}
+
+export interface SupplierInspectionQuery {
+  q?: string;
+  result?: InspectionResult;
+  page?: number;
+  pageSize?: number;
+}
+
+export interface SupplierDefectQuery {
+  q?: string;
+  severity?: Severity;
+  page?: number;
+  pageSize?: number;
+}
+
+export interface SupplierCapaQuery {
+  /** Comma-separated statuses. */
+  status?: string;
+  page?: number;
+  pageSize?: number;
+}
+
+export interface SupplierCapaUpdateInput {
+  version: Id;
+  supplierReference: string | null;
+  supplierResponse: string | null;
+}
+
+export interface SupplierCapaActionInput {
+  kind?: CapaActionKind | null;
+  description: string;
+  dueDate?: string | null;
 }

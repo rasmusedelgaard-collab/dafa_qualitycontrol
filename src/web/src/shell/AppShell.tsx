@@ -9,6 +9,17 @@ import { useT, type MessageKey } from '../i18n';
 import { NotificationBell } from './NotificationBell';
 import { UserSwitcher } from './UserSwitcher';
 import { BrandMark } from './Brand';
+import type { Api } from '../api/api';
+
+/**
+ * The count behind the CAPA badge and the My work tile: for verifiers (QC managers, admins) the
+ * CAPAs waiting for verification at their sites, for everyone else their own open CAPAs and actions.
+ */
+export function capaCountQuery(api: Api, verifier: boolean) {
+  return verifier
+    ? { queryKey: qk.capas('count', 'verification'), queryFn: () => api.getCapas({ status: 'Verification', pageSize: 1 }) }
+    : { queryKey: qk.capas('count', 'mine'), queryFn: () => api.getCapas({ mine: true, status: 'Open,InProgress', pageSize: 1 }) };
+}
 
 export interface NavItem {
   to: string;
@@ -30,6 +41,31 @@ export function useNavigation(): { inspect: NavItem[]; manage: NavItem[]; tabs: 
     enabled: perms.canApprove,
     refetchInterval: 60_000,
   }).data?.total;
+  // CAPA badge: what waits for this user. QC managers and admins: CAPAs waiting for verification;
+  // everyone else: their open CAPAs and CAPAs with an open action of theirs. Shared with My work.
+  const capaBadge = useQuery({
+    ...capaCountQuery(api, perms.canRaiseCapa),
+    enabled: perms.canSeeCapa,
+    refetchInterval: 60_000,
+  }).data?.total;
+  // Supplier users: CAPAs waiting for their answer (same query as their My work).
+  const supplierBadge = useQuery({
+    queryKey: qk.supplier('summary'),
+    queryFn: () => api.getSupplierSummary(),
+    enabled: perms.isSupplier,
+    refetchInterval: 60_000,
+  }).data?.capasToAnswer;
+  if (perms.isSupplier) {
+    // Reduced navigation (R3): My work, their shared inspections, defects and escalated CAPAs.
+    const items: NavItem[] = [
+      { to: '/', label: 'nav.home', icon: 'home', end: true },
+      { to: '/inspections', label: 'nav.inspections', icon: 'clipboard' },
+      { to: '/defects', label: 'nav.defects', icon: 'flag' },
+      { to: '/capa', label: 'nav.capa', icon: 'wrench', badge: supplierBadge || undefined },
+    ];
+    return { inspect: items, manage: [], tabs: items };
+  }
+  const capa: NavItem = { to: '/capa', label: 'nav.capa', icon: 'wrench', badge: capaBadge || undefined };
   const approvals: NavItem = { to: '/approvals', label: 'nav.approvals', icon: 'check', badge: waiting || undefined };
   const inspect: NavItem[] = [
     { to: '/', label: 'nav.home', icon: 'home', end: true },
@@ -39,7 +75,7 @@ export function useNavigation(): { inspect: NavItem[]; manage: NavItem[]; tabs: 
   const manage: NavItem[] = [
     ...(perms.canApprove ? [approvals] : []),
     { to: '/defects', label: 'nav.defects', icon: 'flag' },
-    { to: '/capa', label: 'nav.capa', icon: 'wrench' },
+    ...(perms.canSeeCapa ? [capa] : []),
     ...(perms.canSeeDashboards ? [{ to: '/dashboards', label: 'nav.dashboards' as const, icon: 'chart' as const }] : []),
     ...(perms.canManageTemplates ? [{ to: '/templates', label: 'nav.templates' as const, icon: 'list' as const }] : []),
     ...(perms.canSeeSettings ? [{ to: '/settings', label: 'nav.settings' as const, icon: 'gear' as const }] : []),
@@ -49,6 +85,8 @@ export function useNavigation(): { inspect: NavItem[]; manage: NavItem[]; tabs: 
     ...(perms.canInspect ? [{ to: '/inspect/new', label: 'nav.newInspection' as const, icon: 'scan' as const }] : []),
     { to: '/inspections', label: 'nav.inspections', icon: 'clipboard' },
     ...(perms.canApprove ? [approvals] : [{ to: '/defects', label: 'nav.defects' as const, icon: 'flag' as const }]),
+    // No fifth tab for CAPA: the labels no longer fit at 360-390 px in Danish and Polish. On a
+    // phone, CAPA is reached from My work (tile with the count, and the list of my CAPAs).
   ];
   return { inspect, manage, tabs };
 }
@@ -73,7 +111,7 @@ function Sidebar({ inspect, manage, onUser }: { inspect: NavItem[]; manage: NavI
       <Link to="/" className="brand" aria-label={`${t('app.name')}, ${t('nav.home')}`}>
         <BrandMark />
       </Link>
-      <span className="nav-group">{t('nav.inspect')}</span>
+      <span className="nav-group">{me.isExternal ? (me.supplierName ?? t('role.Supplier')) : t('nav.inspect')}</span>
       {inspect.map((item) => (
         <NavLinkItem key={item.to} item={item} />
       ))}
@@ -92,7 +130,7 @@ function Sidebar({ inspect, manage, onUser }: { inspect: NavItem[]; manage: NavI
           <Icon name="chevronDown" size={14} stroke={2.4} />
         </span>
       </button>
-      {me.authMode === 'Dev' ? <span className="mode-note">{apiMode === 'mock' ? 'Dev mode · sample data in the browser' : 'Dev mode · test data'}</span> : null}
+      {me.authMode === 'Dev' ? <span className="mode-note">{apiMode === 'mock' ? t('shell.devMock') : t('shell.devTest')}</span> : null}
     </nav>
   );
 }
@@ -135,6 +173,7 @@ function TabBar({ items }: { items: NavItem[] }) {
 /** Sidebar + top bar + routed page; the sidebar becomes a bottom tab bar under 720px. */
 export function AppShell() {
   const nav = useNavigation();
+  const t = useT();
   const [switching, setSwitching] = useState(false);
   const location = useLocation();
   const mainRef = useRef<HTMLElement>(null);
@@ -168,7 +207,7 @@ export function AppShell() {
         <main ref={mainRef} id="main-content" tabIndex={-1} style={{ outline: 'none' }}>
           <Suspense
             fallback={
-              <div className="page" style={{ paddingTop: 10 }} role="status" aria-label="Loading page">
+              <div className="page" style={{ paddingTop: 10 }} role="status" aria-label={t('common.loading')}>
                 <Skeleton width={220} height={30} />
                 <Skeleton height={180} radius={18} />
               </div>

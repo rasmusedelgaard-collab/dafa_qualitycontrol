@@ -7,6 +7,7 @@ import { permissions, qk, useApi, useLookups, useMe, useSites } from '../../app/
 import { Button, Card, CardTitle, EmptyState, Field, NumberValueInput, Scanner, Segmented, Select, SkeletonRows, TextInput, useToast } from '../../components';
 import { useT, useText } from '../../i18n';
 import { formatDate } from '../../lib/dates';
+import { formatNumber } from '../../lib/displayFormat';
 
 /** Start an inspection: type, then the order (scan, search or by hand), checklist and lot size. */
 export function NewInspection() {
@@ -110,7 +111,7 @@ export function NewInspection() {
     return (
       <div className="page">
         <Card pad>
-          <EmptyState icon="scan" title={t('inspect.newTitle')} text="Your role cannot start inspections." />
+          <EmptyState icon="scan" title={t('inspect.newTitle')} text={t('inspect.noRole')} />
         </Card>
       </div>
     );
@@ -194,7 +195,7 @@ export function NewInspection() {
                         <strong>{o.orderNo}</strong> · {o.itemNo} {o.itemName}
                       </span>
                       <span className="pick-list__meta">
-                        {o.siteCode} · {o.supplierName ?? o.customerName ?? ''} · {o.quantity} {o.unit} {o.plannedEnd ? `· ${formatDate(o.plannedEnd)}` : ''}
+                        {o.siteCode} · {o.supplierName ?? o.customerName ?? ''} · {formatNumber(o.quantity, 2)} {o.unit} {o.plannedEnd ? `· ${formatDate(o.plannedEnd)}` : ''}
                       </span>
                     </button>
                   </li>
@@ -264,7 +265,7 @@ function OrderCard({ order }: { order: Order }) {
       <div>
         <dt>{t('inspect.lotSize')}</dt>
         <dd>
-          {order.quantity} {order.unit}
+          {formatNumber(order.quantity, 2)} {order.unit}
         </dd>
       </div>
     </dl>

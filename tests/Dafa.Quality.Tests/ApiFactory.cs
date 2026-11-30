@@ -6,7 +6,7 @@ using Microsoft.AspNetCore.Mvc.Testing;
 namespace Dafa.Quality.Tests;
 
 /// <summary>Runs the API in Dev mode against a fresh Sqlite file with demo data.</summary>
-public sealed class ApiFactory : WebApplicationFactory<Program>
+public class ApiFactory : WebApplicationFactory<Program>
 {
     private readonly string _dir = Path.Combine(Path.GetTempPath(), "dafa-quality-tests", Guid.NewGuid().ToString("N"));
 
@@ -26,9 +26,17 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
             ["Files:LocalPath"] = Path.Combine(_dir, "files"),
             ["Email:Provider"] = "Outbox",
             ["DataProtection:KeysPath"] = Path.Combine(_dir, "keys"),
-            ["Jobs:Enabled"] = "false"
+            ["Jobs:Enabled"] = "false",
+            // Tests sign in hundreds of times from one address; RateLimitTests uses its own low limit.
+            ["Auth:SignInRateLimit"] = "100000"
         };
+        AddSettings(settings);
         foreach (var (key, value) in settings) builder.UseSetting(key, value);
+    }
+
+    /// <summary>Extra settings for a derived factory.</summary>
+    protected virtual void AddSettings(Dictionary<string, string> settings)
+    {
     }
 
     /// <summary>A client signed in as the demo user with the given name.</summary>

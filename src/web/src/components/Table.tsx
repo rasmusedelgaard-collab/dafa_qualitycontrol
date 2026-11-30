@@ -10,7 +10,7 @@ export interface Column<T> {
   className?: string;
   /** Column width (e.g. `42%`) when the table has `fixed` layout. */
   width?: string;
-  /** Release 4: a header filter control (register), shown after the header text. */
+  /** A header filter control, shown after the header text. */
   filter?: ReactNode;
 }
 

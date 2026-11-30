@@ -59,7 +59,7 @@ function stateClass(base: string, invalid: unknown, suggested?: boolean, classNa
   return [base, invalid ? `${base}--invalid` : '', suggested ? `${base}--suggested` : '', className ?? ''].filter(Boolean).join(' ');
 }
 
-export function TextInput({ suggested, className, ...rest }: InputHTMLAttributes<HTMLInputElement> & { suggested?: boolean }) {
+export function TextInput({ suggested, className, ...rest }: InputHTMLAttributes<HTMLInputElement> & { suggested?: boolean; ref?: React.Ref<HTMLInputElement> }) {
   return <input type="text" className={stateClass('input', rest['aria-invalid'], suggested, className)} {...rest} />;
 }
 

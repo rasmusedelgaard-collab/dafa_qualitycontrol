@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
+import { useT } from '../i18n';
 import { usePhone } from '../lib/media';
 import { Icon } from './Icon';
 
@@ -38,6 +39,7 @@ export function initialFocus(dialog: HTMLElement | null): HTMLElement | null {
  */
 export function Modal({ title, subtitle, onClose, children, footer, wide, onSubmit }: ModalProps) {
   const titleId = useId();
+  const t = useT();
   const ref = useRef<HTMLDivElement>(null);
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
@@ -98,7 +100,7 @@ export function Modal({ title, subtitle, onClose, children, footer, wide, onSubm
             </h2>
             {subtitle && !phone ? <p className="modal__sub">{subtitle}</p> : null}
           </div>
-          <button type="button" className="modal__close" aria-label="Close" onClick={onClose}>
+          <button type="button" className="modal__close" aria-label={t('common.close')} onClick={onClose}>
             <Icon name="x" size={18} stroke={2.2} />
           </button>
         </div>

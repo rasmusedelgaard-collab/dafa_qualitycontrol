@@ -22,10 +22,12 @@ public sealed class InspectionService
     private readonly InspectionNotifier _notifier;
     private readonly IClock _clock;
     private readonly IFileStore _files;
+    private readonly SupplierNotifier _supplierNotifier;
 
-    public InspectionService(IAppDbContext db, ICurrentUser currentUser, AuditService audit, InspectionNotifier notifier, IClock clock, IFileStore files)
+    public InspectionService(IAppDbContext db, ICurrentUser currentUser, AuditService audit, InspectionNotifier notifier, IClock clock, IFileStore files, SupplierNotifier supplierNotifier)
     {
         _files = files;
+        _supplierNotifier = supplierNotifier;
         _db = db;
         _currentUser = currentUser;
         _audit = audit;
@@ -438,6 +440,47 @@ public sealed class InspectionService
         return await ToDtoAsync(inspection, profile, ct);
     }
 
+    // ----- Share with the supplier (R3) -----
+
+    /// <summary>
+    /// Releases an approved inspection of a supplier's delivery to that supplier's users (or takes
+    /// it back). QC managers of the site and admins. The supplier's users are notified on release.
+    /// </summary>
+    public async Task<InspectionDto> ShareAsync(Guid id, ShareInspectionInput input, CancellationToken ct)
+    {
+        var profile = await InternalAsync(ct);
+        var inspection = await FindVisibleAsync(id, profile, ct, track: true);
+        Guard.Require(CanShare(inspection, profile), "Only a QC manager of the site can share an approved inspection with its supplier.");
+        CheckVersion(inspection, input.Version);
+        var supplierName = await _db.Suppliers.AsNoTracking().Where(s => s.Id == inspection.SupplierId).Select(s => s.Name).FirstOrDefaultAsync(ct) ?? "";
+        if (input.Shared && inspection.SharedWithSupplierAt is null)
+        {
+            var now = _clock.UtcNow;
+            inspection.SharedWithSupplierAt = now;
+            inspection.SharedWithSupplierById = profile.UserId;
+            inspection.UpdatedAt = now;
+            _audit.Record("Inspection", inspection.Id, "Shared with supplier", $"Inspection {inspection.Number} shared with the supplier {supplierName}.");
+            await _supplierNotifier.InspectionSharedAsync(inspection, profile.UserId, ct);
+            await _db.SaveChangesAsync(ct);
+        }
+        else if (!input.Shared && inspection.SharedWithSupplierAt is not null)
+        {
+            inspection.SharedWithSupplierAt = null;
+            inspection.SharedWithSupplierById = null;
+            inspection.UpdatedAt = _clock.UtcNow;
+            _audit.Record("Inspection", inspection.Id, "Sharing withdrawn", $"Inspection {inspection.Number} is no longer shared with the supplier {supplierName}.");
+            await _db.SaveChangesAsync(ct);
+        }
+        return await ToDtoAsync(inspection, profile, ct);
+    }
+
+    /// <summary>An approved (final) inspection with a supplier, by a QC manager of its site or an admin.</summary>
+    public static bool CanShare(Inspection i, AccessProfile p) =>
+        i.SupplierId is not null
+        && i.Status is InspectionStatus.Approved or InspectionStatus.Closed
+        && p.CanSeeSite(i.SiteId)
+        && (p.Has(AppRole.QcManager) || p.IsAdmin);
+
     // ----- Approve, return, delete -----
 
     public async Task<InspectionDto> ApproveAsync(Guid id, ApproveInput input, CancellationToken ct)
@@ -480,6 +523,7 @@ public sealed class InspectionService
         v.ThrowIfInvalid();
         inspection.Status = InspectionStatus.Returned;
         inspection.ReturnComment = input.Comment.Trim();
+        inspection.ReturnCount++;
         inspection.UpdatedAt = _clock.UtcNow;
         _audit.Record("Inspection", inspection.Id, "Returned", $"Inspection {inspection.Number} returned: {inspection.ReturnComment}");
         await _notifier.ReturnedAsync(inspection, profile, ct);
@@ -599,7 +643,7 @@ public sealed class InspectionService
         var type = await _db.InspectionTypes.AsNoTracking().FirstOrDefaultAsync(t => t.Id == i.InspectionTypeId, ct);
         var supplierName = i.SupplierId is Guid sid ? await _db.Suppliers.Where(s => s.Id == sid).Select(s => s.Name).FirstOrDefaultAsync(ct) : null;
         var names = await UserNamesAsync(answers.Select(a => (Guid?)a.AnsweredById).Concat(defects.Select(d => (Guid?)d.CreatedById))
-            .Concat(photos.Select(p => (Guid?)p.UploadedById)).Append(i.InspectorId).Append(i.ApprovedById), ct);
+            .Concat(photos.Select(p => (Guid?)p.UploadedById)).Append(i.InspectorId).Append(i.ApprovedById).Append(i.SharedWithSupplierById), ct);
         var outcomes = answers.ToDictionary(a => a.ItemId, a => a.Outcome);
         var counts = InspectionRules.Counts(snapshot, plan, outcomes, defects);
         var itemsWithPhotos = photos.Where(p => p.ItemId != null).Select(p => p.ItemId!).ToHashSet();
@@ -641,6 +685,8 @@ public sealed class InspectionService
             SubmittedAt = i.SubmittedAt,
             ApprovedAt = i.ApprovedAt,
             ApprovedByName = i.ApprovedById is Guid aid ? names.GetValueOrDefault(aid) : null,
+            SharedWithSupplierAt = i.SharedWithSupplierAt,
+            SharedWithSupplierByName = i.SharedWithSupplierById is Guid shid ? names.GetValueOrDefault(shid) : null,
             Version = i.Version,
             Answers = answers.Select(a => new AnswerDto
             {
@@ -674,7 +720,8 @@ public sealed class InspectionService
                 CanEdit = editable,
                 CanSubmit = editable,
                 CanApprove = CanApprove(i, profile),
-                CanDelete = editable && i.SubmittedAt is null
+                CanDelete = editable && i.SubmittedAt is null,
+                CanShare = CanShare(i, profile)
             }
         };
     }

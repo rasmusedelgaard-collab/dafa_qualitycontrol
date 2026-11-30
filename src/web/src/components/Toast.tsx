@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useT } from '../i18n';
 import { errorMessage } from '../lib/errors';
 import { Icon } from './Icon';
 
@@ -13,6 +14,7 @@ interface ToastItem {
   kind: 'info' | 'error';
   text: string;
   action?: ToastAction;
+  dismissLabel?: string;
 }
 
 export interface ToastApi {
@@ -21,7 +23,9 @@ export interface ToastApi {
   error: (error: unknown, fallback?: string, action?: ToastAction) => void;
 }
 
-const ToastContext = createContext<ToastApi | null>(null);
+type Push = (kind: ToastItem['kind'], text: string, action?: ToastAction, dismissLabel?: string) => void;
+
+const ToastContext = createContext<Push | null>(null);
 
 export function ToastProvider({ children }: { children: ReactNode }) {
   const [items, setItems] = useState<ToastItem[]>([]);
@@ -29,24 +33,16 @@ export function ToastProvider({ children }: { children: ReactNode }) {
 
   const dismiss = useCallback((id: number) => setItems((list) => list.filter((t) => t.id !== id)), []);
   const push = useCallback(
-    (kind: ToastItem['kind'], text: string, action?: ToastAction) => {
+    (kind: ToastItem['kind'], text: string, action?: ToastAction, dismissLabel?: string) => {
       const id = nextId.current++;
-      setItems((list) => [...list.slice(-3), { id, kind, text, action }]);
+      setItems((list) => [...list.slice(-3), { id, kind, text, action, dismissLabel }]);
       window.setTimeout(() => dismiss(id), action ? 15000 : kind === 'error' ? 8000 : 4500);
     },
     [dismiss],
   );
 
-  const api = useMemo<ToastApi>(
-    () => ({
-      show: (text) => push('info', text),
-      error: (error, fallback, action) => push('error', errorMessage(error, fallback), action),
-    }),
-    [push],
-  );
-
   return (
-    <ToastContext.Provider value={api}>
+    <ToastContext.Provider value={push}>
       {children}
       <div className="toasts" aria-live="polite" aria-atomic="false">
         {items.map((t) => (
@@ -61,7 +57,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
                 {t.action.label}
               </button>
             ) : null}
-            <button type="button" className="toast__close" aria-label="Dismiss" onClick={() => dismiss(t.id)}>
+            <button type="button" className="toast__close" aria-label={t.dismissLabel ?? 'Dismiss'} onClick={() => dismiss(t.id)}>
               <Icon name="x" size={14} stroke={2.4} />
             </button>
           </div>
@@ -73,7 +69,16 @@ export function ToastProvider({ children }: { children: ReactNode }) {
 
 // eslint-disable-next-line react-refresh/only-export-components
 export function useToast(): ToastApi {
-  const ctx = useContext(ToastContext);
-  if (!ctx) throw new Error('useToast must be used inside ToastProvider');
-  return ctx;
+  const push = useContext(ToastContext);
+  // The provider sits above the language; messages are worded here, in the caller's language.
+  const t = useT();
+  const api = useMemo<ToastApi>(
+    () => ({
+      show: (text) => push?.('info', text, undefined, t('common.dismiss')),
+      error: (error, fallback, action) => push?.('error', errorMessage(error, fallback, t), action, t('common.dismiss')),
+    }),
+    [push, t],
+  );
+  if (!push) throw new Error('useToast must be used inside ToastProvider');
+  return api;
 }

@@ -113,4 +113,34 @@ public sealed class MediaTests : IClassFixture<ApiFactory>
         var denied = await other.GetAsync($"/api/inspections/{i.Id}/signatures/{i.Signatures[0].Id}");
         Assert.Equal(HttpStatusCode.NotFound, denied.StatusCode);
     }
+
+    [Fact]
+    public async Task Photo_and_signature_changes_are_audited()
+    {
+        var client = await _factory.SignInAsync("Jonas Berg");
+        var i = await StartFinalAsync(client);
+
+        var response = await UploadAsync(client, i.Id, Jpeg, "photo");
+        i = (await response.Content.ReadFromJsonAsync<InspectionDto>())!;
+        response = await client.DeleteAsync($"/api/inspections/{i.Id}/photos/{i.Photos.Single().Id}");
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+
+        var url = "data:image/png;base64," + Convert.ToBase64String(Png);
+        response = await client.PostAsJsonAsync($"/api/inspections/{i.Id}/signatures", new SignatureInput { ItemId = "sign", ImageDataUrl = url });
+        i = (await response.Content.ReadFromJsonAsync<InspectionDto>())!;
+        response = await client.DeleteAsync($"/api/inspections/{i.Id}/signatures/{i.Signatures.Single().Id}");
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+
+        var admin = await _factory.SignInAsync("Sara Dahl");
+        var audit = (await admin.GetFromJsonAsync<Paged<AuditEventDto>>($"/api/admin/system/audit?entityType=Inspection&entityId={i.Id}"))!;
+        var actions = audit.Items.Select(a => a.Action).ToList();
+        Assert.Contains("Photo added", actions);
+        Assert.Contains("Photo removed", actions);
+        Assert.Contains("Signed", actions);
+        Assert.Contains("Signature removed", actions);
+        var added = audit.Items.First(a => a.Action == "Photo added");
+        Assert.Equal("Jonas Berg", added.UserName);
+        Assert.Contains(i.Number, added.Text);
+        Assert.Contains("(item photo)", added.Text);
+    }
 }

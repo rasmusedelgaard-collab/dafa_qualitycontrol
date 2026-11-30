@@ -2,7 +2,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { qk, useApi, useMe } from '../app/context';
 import { LANGUAGES, type LanguageCode } from '../api/types';
 import { Card, CardTitle, Field, Pill, Select, useToast } from '../components';
-import { useT } from '../i18n';
+import { translate, useT } from '../i18n';
 
 export function Profile() {
   const me = useMe();
@@ -12,9 +12,10 @@ export function Profile() {
   const client = useQueryClient();
   const save = useMutation({
     mutationFn: (language: LanguageCode) => api.setLanguage(language),
-    onSuccess: async () => {
+    // The confirmation is in the language just chosen (this render's `t` is still the old one).
+    onSuccess: async (_, language) => {
       await client.invalidateQueries({ queryKey: qk.me });
-      toast.show(t('common.saved'));
+      toast.show(translate(language, 'common.saved'));
     },
     onError: (e) => toast.error(e),
   });

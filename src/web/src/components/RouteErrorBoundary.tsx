@@ -1,4 +1,5 @@
 import { Component, type ReactNode } from 'react';
+import { useT } from '../i18n';
 import { isChunkLoadError } from '../lib/lazyPage';
 import { Button } from './Button';
 import { Card } from './Card';
@@ -25,25 +26,31 @@ export class RouteErrorBoundary extends Component<Props, State> {
   render() {
     const { error } = this.state;
     if (!error) return this.props.children;
-    if (isChunkLoadError(error)) {
-      return (
-        <div className="page" style={{ paddingTop: 10 }}>
-          <Card>
-            <div className="empty" role="alert">
-              <h2 className="h2">A new version is available</h2>
-              <p className="secondary">DAFA Contracts was updated while this page was open. Reload to continue.</p>
-              <Button onClick={() => window.location.reload()}>Reload</Button>
-            </div>
-          </Card>
-        </div>
-      );
-    }
+    return <RouteErrorFallback newVersion={isChunkLoadError(error)} onRetry={() => this.setState({ error: null })} />;
+  }
+}
+
+/** What the boundary shows, in the user's language. */
+function RouteErrorFallback({ newVersion, onRetry }: { newVersion: boolean; onRetry: () => void }) {
+  const t = useT();
+  if (newVersion) {
     return (
       <div className="page" style={{ paddingTop: 10 }}>
         <Card>
-          <ErrorState title="This page could not be shown" text="Try again. If it keeps happening, reload the browser." onRetry={() => this.setState({ error: null })} />
+          <div className="empty" role="alert">
+            <h2 className="h2">{t('error.newVersion')}</h2>
+            <p className="secondary">{t('error.newVersionText')}</p>
+            <Button onClick={() => window.location.reload()}>{t('error.reload')}</Button>
+          </div>
         </Card>
       </div>
     );
   }
+  return (
+    <div className="page" style={{ paddingTop: 10 }}>
+      <Card>
+        <ErrorState title={t('error.pageFailed')} text={t('error.pageFailedText')} onRetry={onRetry} />
+      </Card>
+    </div>
+  );
 }

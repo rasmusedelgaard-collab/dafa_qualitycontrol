@@ -26,13 +26,15 @@ public sealed class InspectionMediaService
     private readonly IFileStore _files;
     private readonly InspectionService _inspections;
     private readonly IClock _clock;
+    private readonly AuditService _audit;
 
-    public InspectionMediaService(IAppDbContext db, IFileStore files, InspectionService inspections, IClock clock)
+    public InspectionMediaService(IAppDbContext db, IFileStore files, InspectionService inspections, IClock clock, AuditService audit)
     {
         _db = db;
         _files = files;
         _inspections = inspections;
         _clock = clock;
+        _audit = audit;
     }
 
     public async Task<InspectionDto> AddPhotoAsync(Guid id, PhotoUploadInput input, UploadedFile file, CancellationToken ct)
@@ -65,6 +67,7 @@ public sealed class InspectionMediaService
             UploadedAt = _clock.UtcNow,
             UploadedById = profile.UserId
         });
+        _audit.Record("Inspection", inspection.Id, "Photo added", $"Photo added to {inspection.Number}{Place(input.ItemId, input.DefectId)}.");
         await _db.SaveChangesAsync(ct);
         await SyncMediaAnswerAsync(inspection, snapshot, input.ItemId, profile, ct);
         return await _inspections.ToDtoAsync(inspection, profile, ct);
@@ -96,6 +99,8 @@ public sealed class InspectionMediaService
             photo.AnnotatedFileKey = await _files.SaveAsync($"inspections/{id:N}", type == "image/png" ? "annotated.png" : "annotated.jpg", type!, flattened.Content, ct);
             photo.AnnotationsJson = annotationsJson;
         }
+        _audit.Record("Inspection", inspection.Id, photo.AnnotatedFileKey is null ? "Photo drawing removed" : "Photo drawn on",
+            $"{(photo.AnnotatedFileKey is null ? "Drawing removed from" : "Drawing saved on")} a photo of {inspection.Number}{Place(photo.ItemId, photo.DefectId)}.");
         await _db.SaveChangesAsync(ct);
         if (old is not null)
         {
@@ -109,6 +114,7 @@ public sealed class InspectionMediaService
         var (profile, inspection, snapshot) = await EditableAsync(id, ct);
         var photo = await _db.Photos.FirstOrDefaultAsync(p => p.Id == photoId && p.InspectionId == id, ct) ?? throw new NotFoundException("The photo was not found.");
         _db.Photos.Remove(photo);
+        _audit.Record("Inspection", inspection.Id, "Photo removed", $"Photo removed from {inspection.Number}{Place(photo.ItemId, photo.DefectId)} (uploaded {photo.UploadedAt:yyyy-MM-dd HH:mm} UTC).");
         await _db.SaveChangesAsync(ct);
         await DeleteFileQuietlyAsync(photo.FileKey, ct);
         if (photo.AnnotatedFileKey is not null)
@@ -167,6 +173,7 @@ public sealed class InspectionMediaService
         var key = await _files.SaveAsync($"inspections/{id:N}", "signature.png", "image/png", stream, ct);
         _db.Signatures.RemoveRange(replaced);
         _db.Signatures.Add(new InspectionSignature { Id = Guid.NewGuid(), InspectionId = id, ItemId = input.ItemId, UserId = profile.UserId, Name = name, FileKey = key, SignedAt = _clock.UtcNow });
+        _audit.Record("Inspection", inspection.Id, "Signed", $"{name} signed {inspection.Number}{Place(input.ItemId, null)}{(replaced.Count > 0 ? ", replacing the previous signature" : "")}.");
         await _db.SaveChangesAsync(ct);
         foreach (var s in replaced)
         {
@@ -181,6 +188,7 @@ public sealed class InspectionMediaService
         var (profile, inspection, snapshot) = await EditableAsync(id, ct);
         var signature = await _db.Signatures.FirstOrDefaultAsync(s => s.Id == signatureId && s.InspectionId == id, ct) ?? throw new NotFoundException("The signature was not found.");
         _db.Signatures.Remove(signature);
+        _audit.Record("Inspection", inspection.Id, "Signature removed", $"Signature of {signature.Name} removed from {inspection.Number}{Place(signature.ItemId, null)}.");
         await _db.SaveChangesAsync(ct);
         await DeleteFileQuietlyAsync(signature.FileKey, ct);
         await SyncMediaAnswerAsync(inspection, snapshot, signature.ItemId, profile, ct);
@@ -205,6 +213,10 @@ public sealed class InspectionMediaService
     }
 
     // ----- Helpers -----
+
+    /// <summary>" (item x)", " (defect)" or nothing, for audit texts.</summary>
+    private static string Place(string? itemId, Guid? defectId) =>
+        itemId is not null ? $" (item {itemId})" : defectId is not null ? " (defect)" : "";
 
     private async Task<(AccessProfile Profile, Inspection Inspection, TemplateSnapshot Snapshot)> EditableAsync(Guid id, CancellationToken ct)
     {

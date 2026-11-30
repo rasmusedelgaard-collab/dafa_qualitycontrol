@@ -13,6 +13,7 @@ public sealed partial class AppDbContext : DbContext, IAppDbContext
     public DbSet<AppUser> Users => Set<AppUser>();
     public DbSet<Site> Sites => Set<Site>();
     public DbSet<UserSite> UserSites => Set<UserSite>();
+    public DbSet<UserInvitation> Invitations => Set<UserInvitation>();
     public DbSet<FxRate> FxRates => Set<FxRate>();
     public DbSet<AuditEvent> AuditEvents => Set<AuditEvent>();
     public DbSet<OutboxMessage> Outbox => Set<OutboxMessage>();
@@ -52,6 +53,14 @@ public sealed partial class AppDbContext : DbContext, IAppDbContext
             e.HasIndex(x => x.ExternalId).IsUnique();
             e.HasIndex(x => x.Email);
         });
+        modelBuilder.Entity<UserInvitation>(e =>
+        {
+            e.ToTable("UserInvitations");
+            e.Property(x => x.TokenHash).HasMaxLength(64);
+            e.HasIndex(x => x.TokenHash).IsUnique();
+            e.HasIndex(x => x.UserId);
+            e.HasIndex(x => x.ExpiresAt);
+        });
         modelBuilder.Entity<Site>(e =>
         {
             e.ToTable("Sites");
@@ -84,6 +93,8 @@ public sealed partial class AppDbContext : DbContext, IAppDbContext
             e.Property(x => x.Text).HasMaxLength(1000);
             e.HasIndex(x => x.At);
             e.HasIndex(x => new { x.EntityType, x.EntityId });
+            e.HasIndex(x => x.UserId);
+            e.HasIndex(x => x.SiteId);
         });
         modelBuilder.Entity<OutboxMessage>(e =>
         {
@@ -91,6 +102,7 @@ public sealed partial class AppDbContext : DbContext, IAppDbContext
             e.Property(x => x.To).HasMaxLength(320);
             e.Property(x => x.Subject).HasMaxLength(300);
             e.HasIndex(x => x.SentAt);
+            e.HasIndex(x => x.CreatedAt);
         });
         modelBuilder.Entity<Notification>(e =>
         {

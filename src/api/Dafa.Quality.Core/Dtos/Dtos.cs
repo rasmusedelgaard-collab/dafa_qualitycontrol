@@ -12,6 +12,9 @@ public sealed class MeDto
     public List<Guid> SiteIds { get; set; } = new();
     public bool SeesAllSites { get; set; }
     public bool IsExternal { get; set; }
+    /// <summary>Supplier users: the supplier whose data they see.</summary>
+    public Guid? SupplierId { get; set; }
+    public string? SupplierName { get; set; }
     public string Language { get; set; } = "en";
     public string AuthMode { get; set; } = "Dev";
 }
@@ -21,6 +24,8 @@ public sealed class DevConfigDto
     public string AuthMode { get; set; } = "Dev";
     public bool AccessCodeRequired { get; set; }
     public bool HttpsRequired { get; set; }
+    /// <summary>Entra mode: suppliers can sign in with their external account (Microsoft Entra External ID is configured).</summary>
+    public bool SupplierSignIn { get; set; }
 }
 
 public sealed class DevUserDto
@@ -69,15 +74,6 @@ public sealed class NotificationListDto
     public List<NotificationDto> Items { get; set; } = new();
 }
 
-public sealed class AuditEventDto
-{
-    public DateTime At { get; set; }
-    public string UserName { get; set; } = "";
-    public string EntityType { get; set; } = "";
-    public Guid? EntityId { get; set; }
-    public string Action { get; set; } = "";
-    public string Text { get; set; } = "";
-}
 
 public sealed class OutboxMessageDto
 {

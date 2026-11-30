@@ -1,4 +1,4 @@
-using Azure.Identity;
+using Azure.Core;
 using Azure.Storage.Blobs;
 using Azure.Storage.Blobs.Models;
 using Dafa.Quality.Core.Abstractions;
@@ -8,8 +8,11 @@ namespace Dafa.Quality.Infrastructure.Providers;
 
 /// <summary>
 /// PRODUCTION: files in Azure Blob Storage. Files:AzureBlob:ServiceUri (https://account.blob.core.windows.net)
-/// with managed identity (DefaultAzureCredential), or Files:AzureBlob:ConnectionString. Container from
-/// Files:AzureBlob:Container (default "quality"). Not exercised on the test site.
+/// with the App Service's managed identity (role Storage Blob Data Contributor; see
+/// <see cref="AzureCredentials"/>), or Files:AzureBlob:ConnectionString for local trials against
+/// Azurite. Container from Files:AzureBlob:Container (default "quality"); the container is private
+/// and is created by infra/main.bicep (the store creates it only if it is missing). Not exercised on
+/// the test site; the unit tests cover configuration and key rules without Azure.
 /// </summary>
 public sealed class AzureBlobFileStore : IFileStore
 {
@@ -17,6 +20,11 @@ public sealed class AzureBlobFileStore : IFileStore
     private bool _ensured;
 
     public AzureBlobFileStore(IConfiguration configuration)
+        : this(configuration, null)
+    {
+    }
+
+    public AzureBlobFileStore(IConfiguration configuration, TokenCredential? credential)
     {
         var section = configuration.GetSection("Files:AzureBlob");
         var containerName = section["Container"];
@@ -33,7 +41,7 @@ public sealed class AzureBlobFileStore : IFileStore
         }
         else if (!string.IsNullOrWhiteSpace(serviceUri))
         {
-            service = new BlobServiceClient(new Uri(serviceUri), new DefaultAzureCredential());
+            service = new BlobServiceClient(new Uri(serviceUri), credential ?? AzureCredentials.Create(configuration));
         }
         else
         {
@@ -43,6 +51,9 @@ public sealed class AzureBlobFileStore : IFileStore
     }
 
     public string Name => "AzureBlob";
+
+    /// <summary>The container's address (no credentials in it).</summary>
+    public Uri ContainerUri => _container.Uri;
 
     private async Task EnsureAsync(CancellationToken cancellationToken)
     {
@@ -56,16 +67,26 @@ public sealed class AzureBlobFileStore : IFileStore
     public async Task<string> SaveAsync(string folder, string fileName, string contentType, Stream content, CancellationToken cancellationToken)
     {
         await EnsureAsync(cancellationToken);
-        var extension = Path.GetExtension(fileName).ToLowerInvariant();
+        var key = MakeKey(folder, fileName);
+        var blob = _container.GetBlobClient(key);
+        await blob.UploadAsync(content, new BlobUploadOptions { HttpHeaders = new BlobHttpHeaders { ContentType = contentType } }, cancellationToken);
+        return key;
+    }
+
+    /// <summary>
+    /// A new blob name: the folder with only letters, digits, '/', '-' and '_' (or "misc"), a random
+    /// id and the file's extension when it is short and plain. Never anything taken verbatim from
+    /// the user's file name.
+    /// </summary>
+    public static string MakeKey(string folder, string fileName)
+    {
+        var extension = Path.GetExtension(fileName ?? "").ToLowerInvariant();
         if (extension.Length > 10 || extension.Any(c => !char.IsLetterOrDigit(c) && c != '.'))
         {
             extension = "";
         }
-        var safeFolder = new string(folder.Where(c => char.IsLetterOrDigit(c) || c == '/' || c == '-' || c == '_').ToArray()).Trim('/');
-        var key = (safeFolder.Length == 0 ? "misc" : safeFolder) + "/" + Guid.NewGuid().ToString("N") + extension;
-        var blob = _container.GetBlobClient(key);
-        await blob.UploadAsync(content, new BlobUploadOptions { HttpHeaders = new BlobHttpHeaders { ContentType = contentType } }, cancellationToken);
-        return key;
+        var safeFolder = new string((folder ?? "").Where(c => char.IsLetterOrDigit(c) || c == '/' || c == '-' || c == '_').ToArray()).Trim('/');
+        return (safeFolder.Length == 0 ? "misc" : safeFolder) + "/" + Guid.NewGuid().ToString("N") + extension;
     }
 
     public async Task<Stream> OpenAsync(string key, CancellationToken cancellationToken)

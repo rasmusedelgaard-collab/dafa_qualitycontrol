@@ -1,17 +1,20 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useParams } from 'react-router-dom';
-import { LANGUAGES, type Answer, type AnswerInput, type Inspection, type InspectionResult, type LanguageCode, type TemplateItem } from '../../api/types';
-import { qk, useApi } from '../../app/context';
+import { LANGUAGES, type Answer, type Defect, type AnswerInput, type Inspection, type InspectionResult, type LanguageCode, type TemplateItem } from '../../api/types';
+import { permissions, qk, useApi, useMe } from '../../app/context';
 import { Button, Card, CardTitle, ErrorState, Field, Modal, NumberValueInput, Pill, Segmented, Select, SkeletonRows, Textarea, useToast } from '../../components';
 import { useI18n, useT, useText, type MessageKey } from '../../i18n';
 import { saveBlob } from '../../lib/format';
 import { formatDateTime } from '../../lib/dates';
+import { formatNumber } from '../../lib/displayFormat';
 import { isConflict } from '../../lib/errors';
 import { NotFound } from '../NotFound';
 import { ApiError } from '../../api/api';
-import { RESULT_TONE, STATUS_TONE, useDefectLabel, type DefectTarget } from './labels';
-import { DefectDialog, DefectsCard } from './Defects';
+import { missingLines, RESULT_TONE, STATUS_TONE, useDefectLabel, type DefectTarget } from './labels';
+import { DefectDialog, DefectsCard, type DefectCapas } from './Defects';
+import { NewCapaDialog } from '../capa/CapaDialogs';
+import { CapaCards } from '../capa/CapaCards';
 import { PhotoStrip, SignatureBlock } from './Media';
 
 /** One inspection: answer the checklist, submit, and approve or return (QC managers). */
@@ -27,6 +30,12 @@ export function InspectionRun() {
   const query = useQuery({ queryKey: key, queryFn: () => api.getInspection(id) });
   const [dialog, setDialog] = useState<'approve' | 'return' | 'delete' | null>(null);
   const [defect, setDefect] = useState<DefectTarget | null>(null);
+  const [raise, setRaise] = useState<Defect | null>(null);
+  const [raiseFromInspection, setRaiseFromInspection] = useState(false);
+  const perms = permissions(useMe());
+  const defectLabel = useDefectLabel();
+  // CAPAs raised from this inspection, to show each defect's CAPA instead of offering a second one.
+  const capaList = useQuery({ queryKey: qk.capas('inspection', id), queryFn: () => api.getCapas({ inspectionId: id, pageSize: 200 }), enabled: perms.canSeeCapa });
 
   const put = (next: Inspection) => {
     client.setQueryData(key, next);
@@ -74,6 +83,11 @@ export function InspectionRun() {
   }
 
   const i = query.data;
+  const capas: DefectCapas = {
+    byDefect: new Map((capaList.data?.items ?? []).filter((c) => c.defectId).map((c) => [c.defectId!, c])),
+    // Offered once the list is loaded, so a defect with a CAPA never offers a second one.
+    onRaise: perms.canRaiseCapa && capaList.isSuccess ? (d) => (setDefect(null), setRaise(d)) : undefined,
+  };
   const items = i.content.sections.flatMap((s) => s.items);
   const byItem = new Map(i.answers.map((a) => [a.itemId, a]));
   const done = items.filter((x) => (byItem.get(x.id)?.outcome ?? 'None') !== 'None').length;
@@ -138,7 +152,24 @@ export function InspectionRun() {
         </Card>
       ))}
 
-      <DefectsCard inspection={i} canChange={canChangeDefects} onOpen={setDefect} />
+      <DefectsCard inspection={i} canChange={canChangeDefects} onOpen={setDefect} capas={capas} />
+
+      {perms.canSeeCapa && capaList.isSuccess && (capaList.data.items.length > 0 || perms.canRaiseCapa) ? (
+        <Card pad>
+          <CardTitle
+            action={
+              perms.canRaiseCapa ? (
+                <Button size="sm" variant="secondary" icon="wrench" onClick={() => setRaiseFromInspection(true)}>
+                  {t('capa.new')}
+                </Button>
+              ) : null
+            }
+          >
+            {t('capa.inspectionTitle')}
+          </CardTitle>
+          {capaList.data.items.length === 0 ? <p className="secondary">{t('capa.inspectionNone')}</p> : <CapaCards caption={t('capa.inspectionTitle')} rows={capaList.data.items} />}
+        </Card>
+      ) : null}
 
       {editable || i.photos.some((p) => !p.itemId && !p.defectId) ? (
         <Card pad>
@@ -183,11 +214,13 @@ export function InspectionRun() {
 
       <ReportCard inspection={i} />
 
+      <ShareCard inspection={i} onDone={acted} onError={onError} />
+
       {editable && i.missing.length > 0 ? (
         <Card pad className="run-missing">
           <CardTitle>{t('inspect.notReady')}</CardTitle>
           <ul>
-            {i.missing.map((m) => (
+            {missingLines(i, t, text).map((m) => (
               <li key={m}>{m}</li>
             ))}
           </ul>
@@ -217,7 +250,9 @@ export function InspectionRun() {
         ) : null}
       </div>
 
-      {defect ? <DefectDialog inspection={i} target={defect} canChange={canChangeDefects} onDone={put} onClose={() => setDefect(null)} /> : null}
+      {defect ? <DefectDialog inspection={i} target={defect} canChange={canChangeDefects} onDone={put} onClose={() => setDefect(null)} capas={capas} /> : null}
+      {raiseFromInspection ? <NewCapaDialog inspection={{ id: i.id, siteId: i.siteId, number: i.number }} onClose={() => setRaiseFromInspection(false)} /> : null}
+      {raise ? <NewCapaDialog defect={{ id: raise.id, siteId: i.siteId, severity: raise.severity, label: defectLabel(raise), inspectionNumber: i.number }} onClose={() => setRaise(null)} /> : null}
       {dialog === 'approve' ? <ApproveDialog inspection={i} onDone={(x) => (acted(x), setDialog(null))} onError={onError} onClose={() => setDialog(null)} /> : null}
       {dialog === 'return' ? <ReturnDialog inspection={i} onDone={(x) => (acted(x), setDialog(null))} onError={onError} onClose={() => setDialog(null)} /> : null}
       {dialog === 'delete' ? (
@@ -239,6 +274,59 @@ export function InspectionRun() {
         </Modal>
       ) : null}
     </div>
+  );
+}
+
+/**
+ * Sharing with the supplier (R3): an approved or closed inspection with a supplier can be shared
+ * with that supplier's users by a QC manager of the site or an admin, and taken back. Shown to
+ * everyone once shared; the button only to those who may share.
+ */
+function ShareCard({ inspection: i, onDone, onError }: { inspection: Inspection; onDone: (next: Inspection) => void; onError: (e: unknown) => void }) {
+  const api = useApi();
+  const t = useT();
+  const toast = useToast();
+  const share = useMutation({
+    mutationFn: (shared: boolean) => api.shareInspection(i.id, { version: i.version, shared }),
+    onSuccess: (next, shared) => {
+      onDone(next);
+      toast.show(shared ? t('share.done', { supplier: next.supplierName ?? '' }) : t('share.withdrawn'));
+    },
+    onError,
+  });
+  const canShare = !!i.can.canShare;
+  if (!i.supplierId || (!canShare && !i.sharedWithSupplierAt)) return null;
+  const supplier = i.supplierName ?? '';
+  return (
+    <Card pad>
+      <CardTitle
+        action={
+          canShare ? (
+            i.sharedWithSupplierAt ? (
+              <Button size="sm" variant="ghost" loading={share.isPending} onClick={() => share.mutate(false)}>
+                {t('share.withdraw')}
+              </Button>
+            ) : (
+              <Button size="sm" variant="secondary" icon="send" loading={share.isPending} onClick={() => share.mutate(true)}>
+                {t('share.share')}
+              </Button>
+            )
+          ) : null
+        }
+      >
+        {t('share.title')}
+      </CardTitle>
+      {i.sharedWithSupplierAt ? (
+        <p className="secondary">
+          <Pill small tone="green">
+            {t('portal.shared')}
+          </Pill>{' '}
+          {t('share.shared', { supplier, time: formatDateTime(i.sharedWithSupplierAt), name: i.sharedWithSupplierByName ?? '' })}
+        </p>
+      ) : (
+        <p className="secondary">{t('share.notShared', { supplier })}</p>
+      )}
+    </Card>
   );
 }
 
@@ -267,11 +355,13 @@ function ReportCard({ inspection }: { inspection: Inspection }) {
   );
 }
 
+/** Limits in the display language's number format ("11,7 – 12,3 mm" in Danish). */
 function limitsText(item: TemplateItem): string {
   const unit = item.unit ? ` ${item.unit}` : '';
-  if (item.min !== null && item.max !== null) return `${item.min} – ${item.max}${unit}`;
-  if (item.min !== null) return `≥ ${item.min}${unit}`;
-  if (item.max !== null) return `≤ ${item.max}${unit}`;
+  const n = (v: number) => formatNumber(v, 4);
+  if (item.min !== null && item.max !== null) return `${n(item.min)} – ${n(item.max)}${unit}`;
+  if (item.min !== null) return `≥ ${n(item.min)}${unit}`;
+  if (item.max !== null) return `≤ ${n(item.max)}${unit}`;
   return '';
 }
 
@@ -385,7 +475,7 @@ function ItemRow({ inspection, item, answer, editable, onSave, onChange, onDefec
       {limits ? (
         <p className="caption">
           {t('inspect.limits')}: {limits}
-          {item.nominal !== null ? ` · ${item.nominal}${item.unit ? ` ${item.unit}` : ''}` : ''}
+          {item.nominal !== null ? ` · ${t('inspect.nominal')}: ${formatNumber(item.nominal, 4)}${item.unit ? ` ${item.unit}` : ''}` : ''}
         </p>
       ) : null}
       {control}
@@ -393,7 +483,7 @@ function ItemRow({ inspection, item, answer, editable, onSave, onChange, onDefec
       {showPhotos ? <PhotoStrip prominent={needsPhoto} inspection={inspection} photos={photos} itemId={item.id} editable={editable} onChange={onChange} /> : null}
       {defects.map((d) => (
         <button key={d.id} type="button" className="link-button run-item__defect" onClick={() => onDefect({ defect: d })}>
-          {t('defect.onItem', { text: `${defectLabel(d)} (${d.quantity})` })}
+          {t('defect.onItem', { text: `${defectLabel(d)} (${formatNumber(d.quantity, 2)})` })}
         </button>
       ))}
       {outcome === 'Fail' && editable && defects.length === 0 ? (

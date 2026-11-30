@@ -1,6 +1,7 @@
 // In-browser mock database. Plain arrays, mutated by mockApi; seeded by seed.ts.
 import type { MockInspection } from './inspections';
-import type { AppNotification, AuditEvent, DefectCategory, FxRate, Id, InspectionType, LanguageCode, Order, OutboxMessage, Template, ProductType, Role, Site, Supplier } from '../types';
+import type { MockCapa } from './capas';
+import type { AppNotification, AuditChange, DefectCategory, FxRate, Id, InspectionType, LanguageCode, Order, OutboxMessage, RetentionAction, RetentionSettings, Template, ProductType, Role, Site, Supplier, Text } from '../types';
 
 export interface MockUser {
   id: Id;
@@ -14,17 +15,53 @@ export interface MockUser {
   isExternal: boolean;
   supplierId: Id | null;
   active: boolean;
+  createdAt?: string;
+  lastSignInAt?: string | null;
+  /** Roles and sites set from Entra groups (never in the mock's own users). */
+  rolesFromDirectory?: boolean;
+  invitedAt?: string | null;
+  invitationAcceptedAt?: string | null;
+  /** Set when an admin anonymised the user ("Former user N"). */
+  anonymisedAt?: string | null;
+}
+
+/** An audit event as stored (labels, existence and site codes are worked out when it is read). */
+export interface MockAuditEvent {
+  id: Id;
+  at: string;
+  userId: Id | null;
+  userName: string;
+  entityType: string;
+  entityId: Id | null;
+  siteId: Id | null;
+  action: string;
+  text: string;
+  changes: AuditChange[];
+}
+
+/** Supplier invitation. The mock keeps the token itself; the server stores only its SHA-256 hash. */
+export interface MockInvitation {
+  id: Id;
+  userId: Id;
+  token: string;
+  createdAt: string;
+  expiresAt: string;
+  usedAt: string | null;
+  revokedAt: string | null;
 }
 
 export interface MockNotification extends AppNotification {
   userId: Id;
+  /** Idempotency key (reminder jobs): one notification per key. */
+  dedupKey?: string;
 }
 
 export interface MockDb {
   users: MockUser[];
   sites: Site[];
   notifications: MockNotification[];
-  audit: AuditEvent[];
+  /** Newest first. */
+  audit: MockAuditEvent[];
   outbox: OutboxMessage[];
   inspectionTypes: InspectionType[];
   productTypes: ProductType[];
@@ -35,6 +72,63 @@ export interface MockDb {
   orders: Order[];
   templates: Template[];
   inspections: MockInspection[];
+  capas: MockCapa[];
+  invitations: MockInvitation[];
+  /** Admin-maintained supplier escalation text; null uses the built-in one. */
+  capaEscalationText: Text | null;
+  /** Data retention settings and the rule per inspection type (T20). */
+  retention: RetentionSettings;
+  retentionTypes: Record<Id, { years: number | null; action: RetentionAction }>;
+  retentionLastRun: { at: string; result: string } | null;
+  /** Running number of "Former user N". */
+  formerUserSeq: number;
+}
+
+export const RETENTION_DEFAULTS: RetentionSettings = {
+  deletionEnabled: false,
+  inspectionYears: 10,
+  capaYears: 10,
+  notificationMonths: 12,
+  outboxDays: 90,
+  invitationDays: 7,
+  auditYears: 10,
+};
+
+/**
+ * A new audit event (newest first). The site comes from the entity (inspections, CAPAs, sites)
+ * when not given, like AppDbContext.Audit.cs.
+ */
+export function addAudit(
+  db: MockDb,
+  row: { at?: string; userId: Id | null; userName: string; entityType: string; entityId: Id | null; action: string; text: string; siteId?: Id | null; changes?: AuditChange[] },
+  where: 'newest' | 'oldest' = 'newest',
+): MockAuditEvent {
+  const siteId =
+    row.siteId ??
+    (row.entityId
+      ? row.entityType === 'Inspection'
+        ? (db.inspections.find((i) => i.id === row.entityId)?.siteId ?? null)
+        : row.entityType === 'Capa'
+          ? (db.capas.find((c) => c.id === row.entityId)?.siteId ?? null)
+          : row.entityType === 'Site'
+            ? row.entityId
+            : null
+      : null);
+  const event: MockAuditEvent = {
+    id: newId(),
+    at: row.at ?? nowIso(),
+    userId: row.userId,
+    userName: row.userName,
+    entityType: row.entityType,
+    entityId: row.entityId,
+    siteId,
+    action: row.action,
+    text: row.text.slice(0, 1000),
+    changes: row.changes ?? [],
+  };
+  if (where === 'newest') db.audit.unshift(event);
+  else db.audit.push(event);
+  return event;
 }
 
 let counter = 0;

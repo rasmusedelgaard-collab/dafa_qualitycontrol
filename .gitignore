@@ -17,8 +17,8 @@ coverage/
 *.tsbuildinfo
 
 # SPA build output copied into the API host at publish
-src/api/Dafa.Contracts.Api/wwwroot/*
-!src/api/Dafa.Contracts.Api/wwwroot/.gitkeep
+src/api/Dafa.Quality.Api/wwwroot/*
+!src/api/Dafa.Quality.Api/wwwroot/.gitkeep
 
 # Local config and secrets
 .env

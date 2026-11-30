@@ -2,6 +2,7 @@ using Dafa.Quality.Core.Abstractions;
 using Dafa.Quality.Core.Common;
 using Dafa.Quality.Core.Domain;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 
 namespace Dafa.Quality.Core.Services;
 
@@ -15,6 +16,30 @@ public static class AccessProfileLoader
         {
             return null;
         }
+        if (user.IsExternal)
+        {
+            // A supplier user holds the Supplier role and nothing else, is bound to exactly one
+            // (existing) supplier and works at no site, whatever the row says.
+            string? supplierName = null;
+            if (user.SupplierId is Guid supplierId)
+            {
+                supplierName = await db.Suppliers.AsNoTracking().Where(s => s.Id == supplierId).Select(s => s.Name).FirstOrDefaultAsync(cancellationToken);
+            }
+            var bound = supplierName is not null;
+            return new AccessProfile
+            {
+                UserId = user.Id,
+                Name = user.Name,
+                Email = user.Email,
+                Initials = user.Initials,
+                Roles = bound ? AppRole.Supplier : AppRole.None,
+                IsExternal = true,
+                SupplierId = bound ? user.SupplierId : null,
+                SupplierName = supplierName,
+                Language = user.Language,
+                SiteIds = Array.Empty<Guid>()
+            };
+        }
         var siteIds = await db.UserSites.AsNoTracking()
             .Where(s => s.UserId == userId)
             .Select(s => s.SiteId)
@@ -25,13 +50,18 @@ public static class AccessProfileLoader
             Name = user.Name,
             Email = user.Email,
             Initials = user.Initials,
-            Roles = user.Roles,
-            IsExternal = user.IsExternal,
-            SupplierId = user.SupplierId,
+            // Internal users never hold the Supplier role.
+            Roles = user.Roles & ~AppRole.Supplier,
+            IsExternal = false,
+            SupplierId = null,
             Language = user.Language,
             SiteIds = siteIds
         };
     }
+
+    /// <summary>The roles a user really has (see <see cref="LoadAsync"/>): Supplier only for external users, never for internal ones.</summary>
+    public static AppRole EffectiveRoles(AppUser user) =>
+        user.IsExternal ? (user.SupplierId is null ? AppRole.None : AppRole.Supplier) : user.Roles & ~AppRole.Supplier;
 
     public static string MakeInitials(string name)
     {
@@ -62,7 +92,12 @@ public sealed class AuditService
         _clock = clock;
     }
 
-    public void Record(string entityType, Guid? entityId, string action, string text)
+    /// <summary>
+    /// Records an event of the signed-in user (or "System" in a background job). Without
+    /// <paramref name="changes"/>, the database context adds the changed fields of the entity as
+    /// before/after; pass an empty list to store none. The site is taken from the entity when not given.
+    /// </summary>
+    public void Record(string entityType, Guid? entityId, string action, string text, IReadOnlyCollection<AuditChange>? changes = null, Guid? siteId = null)
     {
         _db.AuditEvents.Add(new AuditEvent
         {
@@ -72,9 +107,48 @@ public sealed class AuditService
             UserName = _currentUser.UserName ?? "System",
             EntityType = entityType,
             EntityId = entityId,
-            Action = action,
+            SiteId = siteId,
+            Action = action.Length > 64 ? action.Substring(0, 64) : action,
+            Text = text.Length > 1000 ? text.Substring(0, 1000) : text,
+            Changes = changes is null ? null : AuditChange.Serialize(changes)
+        });
+    }
+
+    /// <summary>
+    /// An event on behalf of a named user, for moments without a signed-in user of the request
+    /// (sign-in, invitation). Saved by the caller.
+    /// </summary>
+    public void RecordAs(Guid? userId, string userName, string entityType, Guid? entityId, string action, string text)
+    {
+        _db.AuditEvents.Add(new AuditEvent
+        {
+            Id = Guid.NewGuid(),
+            At = _clock.UtcNow,
+            UserId = userId,
+            UserName = string.IsNullOrWhiteSpace(userName) ? "Unknown" : (userName.Length > 200 ? userName.Substring(0, 200) : userName),
+            EntityType = entityType,
+            EntityId = entityId,
+            Action = action.Length > 64 ? action.Substring(0, 64) : action,
             Text = text.Length > 1000 ? text.Substring(0, 1000) : text
         });
+    }
+
+    public const string SignedIn = "Signed in";
+    public const string SignInFailed = "Sign-in failed";
+
+    /// <summary>A successful sign-in, saved at once.</summary>
+    public async Task SignedInAsync(AppUser user, string method, CancellationToken cancellationToken)
+    {
+        RecordAs(user.Id, user.Name, "User", user.Id, SignedIn, $"{user.Name} signed in ({method}).");
+        await _db.SaveChangesAsync(cancellationToken);
+    }
+
+    /// <summary>A refused sign-in, saved at once. <paramref name="who"/> is what is known (a name, an e-mail or nothing).</summary>
+    public async Task SignInFailedAsync(Guid? userId, string? who, string method, string reason, CancellationToken cancellationToken)
+    {
+        var name = string.IsNullOrWhiteSpace(who) ? "Unknown" : who.Trim();
+        RecordAs(userId, name, "User", userId, SignInFailed, $"Sign-in refused ({method}): {reason}");
+        await _db.SaveChangesAsync(cancellationToken);
     }
 }
 
@@ -197,12 +271,14 @@ public sealed class JobRunner
     private readonly IEnumerable<IJob> _jobs;
     private readonly IAppDbContext _db;
     private readonly IClock _clock;
+    private readonly ILogger<JobRunner> _logger;
 
-    public JobRunner(IEnumerable<IJob> jobs, IAppDbContext db, IClock clock)
+    public JobRunner(IEnumerable<IJob> jobs, IAppDbContext db, IClock clock, ILogger<JobRunner> logger)
     {
         _jobs = jobs;
         _db = db;
         _clock = clock;
+        _logger = logger;
     }
 
     public IReadOnlyList<string> JobNames => _jobs.Select(j => j.Name).ToList();
@@ -250,6 +326,10 @@ public sealed class JobRunner
         {
             _db.DiscardChanges();
             result = "Failed: " + ex.Message;
+            // Fixed message start, logged without the exception so it stays a trace: the Azure alert
+            // "job failed" searches for it (infra/main.bicep). The stack trace follows separately.
+            _logger.LogError("Background job failed: {Job}. {Error}", job.Name, ex.Message);
+            _logger.LogWarning(ex, "Details of the failed background job {Job}", job.Name);
         }
         var state = await _db.JobStates.FirstOrDefaultAsync(s => s.Name == job.Name, cancellationToken);
         if (state is null)
@@ -269,15 +349,20 @@ public sealed record JobResult(string Name, string Result);
 /// <summary>Sends queued e-mails through the configured sender.</summary>
 public sealed class OutboxDispatchJob : IJob
 {
+    /// <summary>Attempts per message before it is left as failed (shown in Settings › System › E-mail outbox).</summary>
+    public const int MaxAttempts = 5;
+
     private readonly IAppDbContext _db;
     private readonly IEmailSender _sender;
     private readonly IClock _clock;
+    private readonly ILogger<OutboxDispatchJob> _logger;
 
-    public OutboxDispatchJob(IAppDbContext db, IEmailSender sender, IClock clock)
+    public OutboxDispatchJob(IAppDbContext db, IEmailSender sender, IClock clock, ILogger<OutboxDispatchJob> logger)
     {
         _db = db;
         _sender = sender;
         _clock = clock;
+        _logger = logger;
     }
 
     public string Name => "Send e-mails";
@@ -289,7 +374,7 @@ public sealed class OutboxDispatchJob : IJob
         {
             return "Test mode: e-mails stay in the outbox.";
         }
-        var pending = await _db.Outbox.Where(m => m.SentAt == null && m.Attempts < 5)
+        var pending = await _db.Outbox.Where(m => m.SentAt == null && m.Attempts < MaxAttempts)
             .OrderBy(m => m.CreatedAt).Take(100).ToListAsync(cancellationToken);
         var sent = 0;
         foreach (var message in pending)
@@ -304,7 +389,14 @@ public sealed class OutboxDispatchJob : IJob
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
-                message.LastError = ex.Message;
+                message.LastError = ex.Message.Length > 1000 ? ex.Message.Substring(0, 1000) : ex.Message;
+                // Fixed message start, logged without the exception so it stays a trace: the Azure alert
+                // "e-mail failed" searches for it (infra/main.bicep). The recipient's address is not logged.
+                _logger.LogWarning(ex, "E-mail sending failed: message {MessageId}, attempt {Attempts}", message.Id, message.Attempts);
+                if (message.Attempts >= MaxAttempts)
+                {
+                    _logger.LogError("E-mail sending gave up: message {MessageId} after {Attempts} attempts. {Error}", message.Id, message.Attempts, message.LastError);
+                }
             }
         }
         await _db.SaveChangesAsync(cancellationToken);

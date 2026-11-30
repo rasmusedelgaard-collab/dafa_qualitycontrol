@@ -14,7 +14,7 @@ export async function loadApi(): Promise<Api> {
   if (__API_MODE__ !== 'real') {
     const { createMockApi } = await import('./mock/mockApi');
     const accessCode = import.meta.env.VITE_MOCK_ACCESS_CODE || undefined;
-    return createMockApi({ latencyMs: 180, rememberUser: true, accessCode });
+    return createMockApi({ latencyMs: 180, rememberUser: true, accessCode, demoHistory: true });
   }
   return createHttpApi();
 }

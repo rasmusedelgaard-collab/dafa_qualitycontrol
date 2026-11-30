@@ -24,7 +24,7 @@ describe('sign-in and shell', () => {
     const nav = await screen.findByRole('navigation', { name: 'Main' });
     await user.click(within(nav).getByRole('link', { name: /Settings/ }));
     expect(await screen.findByRole('heading', { name: 'Sites and rates' })).toBeInTheDocument();
-    await user.click(screen.getByRole('tab', { name: 'System' }));
+    await user.click(screen.getByRole('tab', { name: 'Audit log' }));
     expect(await screen.findByRole('heading', { name: 'Audit log' })).toBeInTheDocument();
   });
 
@@ -65,5 +65,28 @@ describe('sign-in and shell', () => {
     await user.click(within(panel).getByRole('button', { name: new RegExp(`${i.number} afventer din godkendelse`) }));
     expect(await screen.findByRole('heading', { name: new RegExp(i.number) })).toBeInTheDocument();
     expect(await screen.findByRole('button', { name: 'Notifikationer' })).toBeInTheDocument();
+  });
+
+  it('lets an administrator read an e-mail in the outbox', async () => {
+    const api = createMockApi();
+    await api.devLogin(USERS.inspectorDk);
+    const incoming = '1b000000-0000-4000-8000-000000000001';
+    const order = (await api.searchOrders({ kind: 'Purchase', pageSize: 1 })).items[0]!;
+    const template = (await api.matchTemplates(incoming, null))[0]!;
+    let i = await api.createInspection({ inspectionTypeId: incoming, templateId: template.id, orderId: order.id });
+    for (const itemId of ['coa', 'label', 'packaging']) i = await api.answer(i.id, itemId, { outcome: 'Pass' });
+    i = await api.answer(i.id, 'hardness', { numberValue: 70 });
+    i = await api.submitInspection(i.id, i.version);
+    await api.logout();
+
+    renderApp('/settings/system', api);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: /Sara Dahl/ }));
+    const table = await screen.findByRole('table', { name: 'E-mail outbox' });
+    const rows = within(table).getAllByRole('row');
+    await user.click(rows[1]!);
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getAllByText(new RegExp(i.number)).length).toBeGreaterThan(0);
+    expect(within(dialog).getByText(/mette.holm@example.com/)).toBeInTheDocument();
   });
 });

@@ -9,6 +9,7 @@ public interface IAppDbContext
     DbSet<AppUser> Users { get; }
     DbSet<Site> Sites { get; }
     DbSet<UserSite> UserSites { get; }
+    DbSet<UserInvitation> Invitations { get; }
     DbSet<FxRate> FxRates { get; }
     DbSet<AuditEvent> AuditEvents { get; }
     DbSet<OutboxMessage> Outbox { get; }
@@ -28,11 +29,23 @@ public interface IAppDbContext
     DbSet<InspectionSignature> Signatures { get; }
     DbSet<Defect> Defects { get; }
     DbSet<NumberSequence> Sequences { get; }
+    DbSet<Capa> Capas { get; }
+    DbSet<CapaAction> CapaActions { get; }
 
     Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
 
     /// <summary>Detaches every tracked entity (used after a failed save that will be retried).</summary>
     void DiscardChanges();
+
+    /// <summary>
+    /// Audit events are append-only: saving a changed or removed <see cref="AuditEvent"/> throws.
+    /// Only the retention job (removing events past their retention period) and the anonymisation
+    /// of a user (replacing their name and e-mail) open this scope. Dispose it to close it again.
+    /// </summary>
+    IDisposable AllowAuditMaintenance();
+
+    /// <summary>Runs the work in one database transaction (with the provider's retry strategy).</summary>
+    Task InTransactionAsync(Func<Task> work, CancellationToken cancellationToken);
 
     /// <summary>"Sqlite" or "SqlServer".</summary>
     string ProviderName { get; }
@@ -66,16 +79,19 @@ public sealed class AccessProfile
     public AppRole Roles { get; init; }
     public bool IsExternal { get; init; }
     public Guid? SupplierId { get; init; }
+    public string? SupplierName { get; init; }
     public Language Language { get; init; }
     public IReadOnlyCollection<Guid> SiteIds { get; init; } = Array.Empty<Guid>();
 
     public bool Has(AppRole role) => Roles.Has(role);
-    public bool IsAdmin => Has(AppRole.Admin);
+    public bool IsAdmin => !IsExternal && Has(AppRole.Admin);
+    /// <summary>A supplier user bound to one supplier (R3).</summary>
+    public bool IsSupplier => IsExternal && SupplierId is not null && Has(AppRole.Supplier);
 
     /// <summary>Admin and Management see every site; others only their own sites.</summary>
     public bool SeesAllSites => !IsExternal && (Has(AppRole.Admin) || Has(AppRole.Management));
 
-    public bool CanSeeSite(Guid siteId) => SeesAllSites || SiteIds.Contains(siteId);
+    public bool CanSeeSite(Guid siteId) => !IsExternal && (SeesAllSites || SiteIds.Contains(siteId));
 }
 
 /// <summary>Sends e-mail. Test mode keeps messages in the outbox table.</summary>

@@ -10,6 +10,24 @@ import react from '@vitejs/plugin-react';
 // `VITE_API_MODE` still overrides all of these.
 const MODE_DEFAULT: Record<string, 'mock' | 'real'> = { real: 'real', production: 'real', demo: 'mock' };
 
+// Keep in sync with SecurityHeaders.ContentSecurityPolicy in the API.
+const CONTENT_SECURITY_POLICY = [
+  "default-src 'self'",
+  "script-src 'self'",
+  "style-src 'self' 'unsafe-inline'",
+  "img-src 'self' data: blob:",
+  "font-src 'self' data:",
+  "connect-src 'self'",
+  "media-src 'self' blob:",
+  "worker-src 'self' blob:",
+  "manifest-src 'self'",
+  "frame-src 'self'",
+  "object-src 'none'",
+  "base-uri 'self'",
+  "form-action 'self'",
+  "frame-ancestors 'none'",
+].join('; ');
+
 export default defineConfig(({ mode }) => {
   const env = { ...loadEnv(mode, process.cwd(), 'VITE_'), ...process.env };
   const apiMode = env.VITE_API_MODE ?? MODE_DEFAULT[mode] ?? 'mock';
@@ -23,6 +41,9 @@ export default defineConfig(({ mode }) => {
     // on Safari 14/15. Syntax and CSS are lowered to this; `src/polyfills.ts` adds the few newer
     // library functions the app uses. (No top-level await: see main.tsx.)
     build: { outDir: 'dist', sourcemap: false, target: ['es2020', 'safari14'], cssTarget: ['safari14'] },
+    // `vite preview` sends the same Content-Security-Policy as the API (Hosting/SecurityHeaders.cs),
+    // so a walk through the demo build shows any script or style the policy would block.
+    preview: { headers: { 'Content-Security-Policy': CONTENT_SECURITY_POLICY } },
     server: {
       port: 5173,
       proxy: apiMode === 'real' ? { '/api': { target: 'http://localhost:5080', changeOrigin: true } } : undefined,

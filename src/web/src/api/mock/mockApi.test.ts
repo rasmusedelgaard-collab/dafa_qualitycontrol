@@ -28,7 +28,10 @@ describe('mock API foundation', () => {
     await api.devLogin(USERS.inspectorDk);
     await expect(api.getAudit()).rejects.toMatchObject({ status: 403 });
     await api.devLogin(USERS.admin);
-    await expect(api.getAudit()).resolves.toMatchObject({ total: 0 });
+    // The "Created" entries of the five demo CAPAs (like CapaSeed.cs) and the two sign-ins.
+    const audit = await api.getAudit();
+    expect(audit.items.filter((a) => a.entityType === 'Capa').map((a) => a.action)).toEqual(Array(5).fill('Created'));
+    expect(audit.items.filter((a) => a.entityType === 'User').map((a) => a.action)).toEqual(['Signed in', 'Signed in']);
   });
 
   it('changes the language', async () => {

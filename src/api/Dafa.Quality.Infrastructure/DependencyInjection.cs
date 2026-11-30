@@ -17,7 +17,7 @@ public static class DependencyInjection
     /// <summary>
     /// Database and providers, chosen by configuration:
     /// Database:Provider (Sqlite | SqlServer), Files:Provider (Local | AzureBlob),
-    /// Email:Provider (Outbox | Smtp), Orders:Provider (Demo | Sql).
+    /// Email:Provider (Outbox | Smtp | Graph), Orders:Provider (Demo | Sql).
     /// </summary>
     public static IServiceCollection AddDafaInfrastructure(this IServiceCollection services, IConfiguration configuration, string contentRoot)
     {
@@ -55,15 +55,28 @@ public static class DependencyInjection
         {
             services.AddSingleton<IEmailSender, SmtpEmailSender>();
         }
-        else
+        else if (string.Equals(emailProvider, "Graph", StringComparison.OrdinalIgnoreCase))
+        {
+            services.AddHttpClient(GraphEmailSender.HttpClientName, client => client.Timeout = TimeSpan.FromSeconds(60));
+            services.AddSingleton<IEmailSender, GraphEmailSender>();
+        }
+        else if (emailProvider.Length == 0 || string.Equals(emailProvider, "Outbox", StringComparison.OrdinalIgnoreCase))
         {
             services.AddSingleton<IEmailSender, OutboxEmailSender>();
+        }
+        else
+        {
+            throw new InvalidOperationException("Email:Provider must be Outbox, Smtp or Graph (found '" + emailProvider + "').");
         }
 
         var filesProvider = (configuration["Files:Provider"] ?? "Local").Trim();
         if (string.Equals(filesProvider, "AzureBlob", StringComparison.OrdinalIgnoreCase))
         {
             services.AddSingleton<IFileStore>(_ => new AzureBlobFileStore(configuration));
+        }
+        else if (filesProvider.Length > 0 && !string.Equals(filesProvider, "Local", StringComparison.OrdinalIgnoreCase))
+        {
+            throw new InvalidOperationException("Files:Provider must be Local or AzureBlob (found '" + filesProvider + "').");
         }
         else
         {

@@ -1,5 +1,42 @@
 import type {
+  AdminUser,
+  CreateInternalUserInput,
+  InvitationInfo,
+  InviteSupplierUserInput,
+  UpdateUserInput,
+  SupplierCapa,
+  SupplierCapaActionInput,
+  SupplierCapaQuery,
+  SupplierCapaSummary,
+  SupplierCapaUpdateInput,
+  SupplierDefect,
+  SupplierDefectQuery,
+  SupplierInspection,
+  SupplierInspectionQuery,
+  SupplierInspectionSummary,
+  SupplierSummary,
   AuditEvent,
+  AuditOptions,
+  AuditQuery,
+  RetentionInput,
+  RetentionOverview,
+  RetentionReview,
+  RetentionRun,
+  Capa,
+  CapaActionInput,
+  CapaListItem,
+  CapaQuery,
+  CapaTransitionInput,
+  CreateCapaInput,
+  SupplierEscalationText,
+  Text,
+  UpdateCapaInput,
+  CopqDashboard,
+  DashboardQuery,
+  QualityExportTable,
+  SupplierDetail,
+  SupplierScorecard,
+  QualityDashboard,
   DefectCategory,
   DefectCategoryInput,
   DefectInput,
@@ -80,6 +117,10 @@ export interface Api {
   logout(): Promise<void>;
   getMe(): Promise<Me>;
   setLanguage(language: LanguageCode): Promise<void>;
+  /** Whether an invitation link can still be used, and whose it is (before sign-in). */
+  checkInvitation(token: string): Promise<InvitationInfo>;
+  /** Dev mode: use the invitation and sign in as the invited supplier user. */
+  acceptInvitation(token: string, accessCode?: string): Promise<Me>;
 
   // Reference data
   getSites(): Promise<Site[]>;
@@ -126,6 +167,8 @@ export interface Api {
   approveInspection(id: Id, input: { version: Id; result?: InspectionResult | null; comment?: string | null }): Promise<Inspection>;
   returnInspection(id: Id, input: { version: Id; comment: string }): Promise<Inspection>;
   deleteInspection(id: Id): Promise<void>;
+  /** Share an approved or closed inspection with its supplier, or take it back (QC manager of the site or admin). */
+  shareInspection(id: Id, input: { version: Id; shared: boolean }): Promise<Inspection>;
   /** The register as CSV (same filters as getInspections). */
   exportInspections(query?: InspectionQuery): Promise<FileDownload>;
   /** The inspection report as PDF in the given language (any status; drafts are marked as not approved). */
@@ -148,13 +191,90 @@ export interface Api {
   deleteDefect(id: Id, defectId: Id): Promise<Inspection>;
   getDefects(query?: DefectQuery): Promise<DefectPage>;
 
+  // Dashboards (QC managers: their sites; Management and Admin: all sites)
+  getQualityDashboard(query?: DashboardQuery): Promise<QualityDashboard>;
+  /** One table as CSV: the summary (monthly trend, sites, totals; default), Pareto, severity, results or workload. */
+  exportQualityDashboard(query?: DashboardQuery, table?: QualityExportTable): Promise<FileDownload>;
+  getCopqDashboard(query?: DashboardQuery): Promise<CopqDashboard>;
+  exportCopqDashboard(query?: DashboardQuery): Promise<FileDownload>;
+  getSupplierScorecard(query?: DashboardQuery): Promise<SupplierScorecard>;
+  exportSupplierScorecard(query?: DashboardQuery): Promise<FileDownload>;
+  getSupplierDetail(supplierId: Id, query?: DashboardQuery): Promise<SupplierDetail>;
+
+  // CAPA (internal users see the CAPAs of their sites; QC managers and admins raise them)
+  getCapas(query?: CapaQuery): Promise<Paged<CapaListItem>>;
+  /** The CAPA list as CSV (same filters as getCapas). */
+  exportCapas(query?: CapaQuery): Promise<FileDownload>;
+  getCapa(id: Id): Promise<Capa>;
+  createCapa(input: CreateCapaInput): Promise<Capa>;
+  updateCapa(id: Id, input: UpdateCapaInput): Promise<Capa>;
+  /** Only an open CAPA without completed actions (QC manager). */
+  deleteCapa(id: Id): Promise<void>;
+  /** Open → InProgress. */
+  startCapa(id: Id, input: CapaTransitionInput): Promise<Capa>;
+  /** → Verification (root cause, a corrective/preventive action and all actions done). */
+  submitCapa(id: Id, input: CapaTransitionInput): Promise<Capa>;
+  /** Verification → Closed; the comment (verification of effectiveness) is required. */
+  closeCapa(id: Id, input: CapaTransitionInput): Promise<Capa>;
+  /** Verification → InProgress; the comment is required. */
+  returnCapa(id: Id, input: CapaTransitionInput): Promise<Capa>;
+  addCapaAction(id: Id, input: CapaActionInput): Promise<Capa>;
+  updateCapaAction(id: Id, actionId: Id, input: CapaActionInput): Promise<Capa>;
+  /** Marks an action done (or open again with `done: false`); the action's owner may do this too. */
+  completeCapaAction(id: Id, actionId: Id, input: { done: boolean; note?: string | null }): Promise<Capa>;
+  deleteCapaAction(id: Id, actionId: Id): Promise<Capa>;
+  /** How to escalate to a supplier (admin-maintained, four languages). */
+  getSupplierEscalationText(): Promise<SupplierEscalationText>;
+  /** Admin. */
+  saveSupplierEscalationText(text: Text): Promise<SupplierEscalationText>;
+
+  // Supplier portal (supplier users only; everything is limited to their own supplier)
+  getSupplierSummary(): Promise<SupplierSummary>;
+  getSupplierInspections(query?: SupplierInspectionQuery): Promise<Paged<SupplierInspectionSummary>>;
+  getSupplierInspection(id: Id): Promise<SupplierInspection>;
+  supplierPhotoUrl(id: Id, photoId: Id, annotated?: boolean): string;
+  getSupplierDefects(query?: SupplierDefectQuery): Promise<Paged<SupplierDefect>>;
+  getSupplierCapas(query?: SupplierCapaQuery): Promise<Paged<SupplierCapaSummary>>;
+  getSupplierCapa(id: Id): Promise<SupplierCapa>;
+  /** The supplier's reference and response (while the CAPA is open or in progress). */
+  respondSupplierCapa(id: Id, input: SupplierCapaUpdateInput): Promise<SupplierCapa>;
+  addSupplierCapaAction(id: Id, input: SupplierCapaActionInput): Promise<SupplierCapa>;
+  updateSupplierCapaAction(id: Id, actionId: Id, input: SupplierCapaActionInput): Promise<SupplierCapa>;
+  completeSupplierCapaAction(id: Id, actionId: Id, input: { done: boolean; note?: string | null }): Promise<SupplierCapa>;
+  deleteSupplierCapaAction(id: Id, actionId: Id): Promise<SupplierCapa>;
+
+  // User administration (admins)
+  getUsers(): Promise<AdminUser[]>;
+  createInternalUser(input: CreateInternalUserInput): Promise<AdminUser>;
+  inviteSupplierUser(input: InviteSupplierUserInput): Promise<AdminUser>;
+  updateUser(id: Id, input: UpdateUserInput): Promise<AdminUser>;
+  /** Supplier users: a new invitation (the old link stops working). */
+  resendInvitation(id: Id): Promise<AdminUser>;
+  setUserActive(id: Id, active: boolean): Promise<AdminUser>;
+  /** A deactivated user: name and e-mail become "Former user N" everywhere (cannot be undone). */
+  anonymiseUser(id: Id): Promise<AdminUser>;
+
   // Notifications
   getNotifications(): Promise<NotificationList>;
   markNotificationRead(id: Id): Promise<void>;
   markAllNotificationsRead(): Promise<void>;
 
   // System administration
-  getAudit(query?: { entityType?: string; entityId?: Id; page?: number; pageSize?: number }): Promise<Paged<AuditEvent>>;
+  getAudit(query?: AuditQuery): Promise<Paged<AuditEvent>>;
+  /** The actions, entity types and users the audit filters offer. */
+  getAuditOptions(): Promise<AuditOptions>;
+  /** The filtered audit log as CSV (semicolon, UTF-8 BOM, formula-safe, UTC, max 10,000 rows). */
+  exportAudit(query?: AuditQuery): Promise<FileDownload>;
+
+  // Data retention (admins)
+  getRetention(): Promise<RetentionOverview>;
+  saveRetention(input: RetentionInput): Promise<RetentionOverview>;
+  /** Runs the retention now; refused (409) while deletion is switched off. */
+  runRetention(): Promise<RetentionRun>;
+  /** Inspections past their period whose type says "review, then delete". */
+  getRetentionReview(): Promise<RetentionReview>;
+  /** Removes the reviewed inspections that are still due; refused (409) while deletion is off. */
+  confirmRetentionReview(ids: Id[]): Promise<RetentionRun>;
   getOutbox(): Promise<OutboxMessage[]>;
   runJobs(): Promise<JobResult[]>;
 }

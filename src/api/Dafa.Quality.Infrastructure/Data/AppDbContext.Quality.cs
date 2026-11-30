@@ -18,6 +18,8 @@ public sealed partial class AppDbContext
     public DbSet<InspectionSignature> Signatures => Set<InspectionSignature>();
     public DbSet<Defect> Defects => Set<Defect>();
     public DbSet<NumberSequence> Sequences => Set<NumberSequence>();
+    public DbSet<Capa> Capas => Set<Capa>();
+    public DbSet<CapaAction> CapaActions => Set<CapaAction>();
 
     partial void ConfigureDomainConventions(ModelConfigurationBuilder configurationBuilder)
     {
@@ -29,6 +31,9 @@ public sealed partial class AppDbContext
         configurationBuilder.Properties<TemplateStatus>().HaveConversion<string>().HaveMaxLength(16);
         configurationBuilder.Properties<SamplingMethod>().HaveConversion<string>().HaveMaxLength(16);
         configurationBuilder.Properties<AnswerOutcome>().HaveConversion<string>().HaveMaxLength(16);
+        configurationBuilder.Properties<CapaStatus>().HaveConversion<string>().HaveMaxLength(16);
+        configurationBuilder.Properties<CapaActionKind>().HaveConversion<string>().HaveMaxLength(16);
+        configurationBuilder.Properties<RetentionAction>().HaveConversion<string>().HaveMaxLength(24);
     }
 
     partial void ConfigureDomain(ModelBuilder modelBuilder)
@@ -121,6 +126,7 @@ public sealed partial class AppDbContext
             e.HasIndex(x => x.InspectorId);
             e.HasIndex(x => x.CreatedAt);
             e.HasIndex(x => x.OrderNo);
+            e.HasIndex(x => new { x.SupplierId, x.SharedWithSupplierAt });
         });
         modelBuilder.Entity<InspectionAnswer>(e =>
         {
@@ -167,6 +173,34 @@ public sealed partial class AppDbContext
             e.Property(x => x.Version).IsConcurrencyToken();
             e.HasIndex(x => x.Key).IsUnique();
         });
+        modelBuilder.Entity<Capa>(e =>
+        {
+            e.ToTable("Capas");
+            e.Property(x => x.Number).HasMaxLength(20);
+            e.Property(x => x.Title).HasMaxLength(200);
+            e.Property(x => x.Problem).HasMaxLength(4000);
+            e.Property(x => x.RootCause).HasMaxLength(4000);
+            e.Property(x => x.SupplierReference).HasMaxLength(100);
+            e.Property(x => x.SupplierResponse).HasMaxLength(4000);
+            e.Property(x => x.VerificationNote).HasMaxLength(2000);
+            e.Property(x => x.ReturnComment).HasMaxLength(2000);
+            e.Property(x => x.ClosureComment).HasMaxLength(2000);
+            e.Property(x => x.Version).IsConcurrencyToken();
+            e.HasIndex(x => x.Number).IsUnique();
+            e.HasIndex(x => new { x.SiteId, x.Status });
+            e.HasIndex(x => x.OwnerId);
+            e.HasIndex(x => x.InspectionId);
+            e.HasIndex(x => x.DefectId);
+            e.HasIndex(x => x.SupplierId);
+        });
+        modelBuilder.Entity<CapaAction>(e =>
+        {
+            e.ToTable("CapaActions");
+            e.Property(x => x.Description).HasMaxLength(2000);
+            e.Property(x => x.CompletionNote).HasMaxLength(2000);
+            e.HasIndex(x => x.CapaId);
+            e.HasIndex(x => x.OwnerId);
+        });
     }
 
     /// <summary>Replaces the concurrency token of every modified row that has one.</summary>
@@ -183,6 +217,10 @@ public sealed partial class AppDbContext
                 case Inspection inspection:
                     inspection.Version = Guid.NewGuid();
                     inspection.UpdatedAt = DateTime.UtcNow;
+                    break;
+                case Capa capa:
+                    capa.Version = Guid.NewGuid();
+                    capa.UpdatedAt = DateTime.UtcNow;
                     break;
                 case NumberSequence sequence:
                     sequence.Version = Guid.NewGuid();

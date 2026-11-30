@@ -460,6 +460,9 @@ export function capasApi(ctx: MockContext): CapasApi {
         const i = db.inspections.find((x) => x.defects.some((d) => d.id === input.defectId));
         const d = i?.defects.find((x) => x.id === input.defectId);
         if (!i || !d || !canSeeSite(u, i.siteId)) return fail(404, 'Not found', 'The defect was not found.');
+        // One open CAPA per defect; a closed one does not stop a new CAPA (a recurrence).
+        const open = db.capas.find((c) => c.defectId === d.id && c.status !== 'Closed');
+        if (open) fail(409, 'Conflict', `This defect already has an open CAPA (${open.number}).`);
         siteId = i.siteId;
         inspectionId = i.id;
         defectId = d.id;

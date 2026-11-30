@@ -164,7 +164,12 @@ export function createHttpApi(): Api {
     signatureUrl: (id, signatureId) => `${BASE}/inspections/${id}/signatures/${signatureId}`,
 
     getQualityDashboard: (query) => get(`dashboards/quality${qs(query)}`),
-    exportQualityDashboard: (query) => download(`dashboards/quality/export${qs(query)}`, 'quality-dashboard.csv'),
+    exportQualityDashboard: (query, table) => download(`dashboards/quality/export${qs({ ...query, table })}`, 'quality-dashboard.csv'),
+    getCopqDashboard: (query) => get(`dashboards/copq${qs(query)}`),
+    exportCopqDashboard: (query) => download(`dashboards/copq/export${qs(query)}`, 'cost-of-poor-quality.csv'),
+    getSupplierScorecard: (query) => get(`dashboards/suppliers${qs(query)}`),
+    exportSupplierScorecard: (query) => download(`dashboards/suppliers/export${qs(query)}`, 'supplier-scorecard.csv'),
+    getSupplierDetail: (id, query) => get(`dashboards/suppliers/${id}${qs(query)}`),
 
     getCapas: (query) => get(`capas${qs(query)}`),
     exportCapas: (query) => download(`capas/export${qs(query)}`, 'capas.csv'),

@@ -39,6 +39,12 @@ export function seedHistory(db: MockDb, now = Date.now()): void {
   ] as const;
   const defectTypes = db.defectCategories.flatMap((c) => c.types).filter((t) => t.isActive).sort((a, b) => a.code.localeCompare(b.code));
   const made: MockInspection[] = [];
+  // Materials, supplier attribution and the weaker supplier's extra defects come from a second
+  // generator, so the inspections drawn from the first stay as they were (as in HistorySeed.cs).
+  const extra = random(20261130);
+  const weakSupplier = db.suppliers.find((s) => s.number === 'S-1002');
+  const majorTypes = defectTypes.filter((t) => t.defaultSeverity !== 'Minor');
+  const supplierDraw = ['S-1001', 'S-1001', 'S-1002', 'S-1002', 'S-1002', 'S-1003', 'S-1003', 'S-1004', 'S-1004', 'S-1005', 'S-1006', 'S-1006'];
 
   for (let n = 0; n < 110; n++) {
     const who = weighted[int(weighted.length)]!;
@@ -46,7 +52,14 @@ export function seedHistory(db: MockDb, now = Date.now()): void {
     const template = db.templates.find((t) => t.status === 'Published' && t.inspectionTypeIds.includes(kind.type));
     const orders = db.orders.filter((o) => o.siteId === who.site && o.kind === kind.kind);
     if (!template || orders.length === 0) continue;
-    const order = orders[int(orders.length)]!;
+    let order = orders[int(orders.length)]!;
+    // Incoming lots: spread over the suppliers (some deliver more often) when the site has an
+    // order of the supplier drawn, so the scorecard shows every supplier whatever today's orders are.
+    if (kind.kind === 'Purchase') {
+      const wanted = supplierDraw[Math.floor(extra() * supplierDraw.length)];
+      const theirs = orders.filter((o) => o.supplierNumber === wanted);
+      if (theirs.length > 0) order = theirs[Math.floor(extra() * theirs.length)]!;
+    }
     const site = db.sites.find((s) => s.id === who.site)!;
     const lot = Math.min(10_000, Math.max(50, Math.round(order.quantity)));
     const sampling = computeSampling(template.sampling, lot);
@@ -83,19 +96,21 @@ export function seedHistory(db: MockDb, now = Date.now()): void {
               : { severity: 'Critical', count: 1, qty: () => 1 };
     const pool = defectTypes.filter((t) => (plan.severity === 'Minor' ? t.defaultSeverity === 'Minor' : t.defaultSeverity !== 'Minor'));
     const defects: Defect[] = [];
-    for (let d = 0; d < plan.count && pool.length > 0; d++) {
-      const type = pool[Math.floor(pool.length * rnd() ** 2.2)]!;
-      const severity = plan.severity;
-      const quantity = plan.qty();
+    const orderSupplier = db.suppliers.find((s) => s.number === order.supplierNumber)?.id ?? null;
+    const fx = db.fxRates.find((f) => f.currency === site.currency)?.rateToDkk ?? 0;
+    const make = (type: (typeof defectTypes)[number], severity: Severity, quantity: number, n: number): Defect => {
       const hours = Math.round((0.5 + rnd() * 3.5) * 10) / 10;
-      const costTotal = Math.round(hours * site.hourlyRate * 100) / 100;
-      const fx = db.fxRates.find((f) => f.currency === site.currency)?.rateToDkk ?? 0;
       const disposition: Disposition = severity === 'Critical' ? 'Reject' : severity === 'Major' ? 'Rework' : 'Accept';
-      defects.push({
+      // Scrapped or reworked parts cost material; on production orders some defects come from a
+      // purchased component and are put on its supplier.
+      const materialAmount = disposition === 'Reject' || (disposition === 'Rework' && extra() < 0.6) || extra() < 0.12 ? Math.round(quantity * site.hourlyRate * (0.3 + extra() * 1.2) * 100) / 100 : null;
+      const supplierId = orderSupplier ?? (db.suppliers.length > 0 && extra() < 0.3 ? db.suppliers[Math.floor(extra() * db.suppliers.length)]!.id : null);
+      const costTotal = Math.round((hours * site.hourlyRate + (materialAmount ?? 0)) * 100) / 100;
+      return {
         id: newId(),
         inspectionId: id,
         defectTypeId: type.id,
-        supplierId: db.suppliers.find((s) => s.number === order.supplierNumber)?.id ?? null,
+        supplierId,
         itemId: null,
         description: type.name.en,
         severity,
@@ -105,13 +120,21 @@ export function seedHistory(db: MockDb, now = Date.now()): void {
         hourlyRate: site.hourlyRate,
         materialQuantity: null,
         materialUnitPrice: null,
-        materialAmount: null,
+        materialAmount,
         currency: site.currency,
         costTotal,
         costDkk: Math.round(costTotal * fx * 100) / 100,
-        createdAt: at(created + (30 + d) * 60_000),
+        createdAt: at(created + (30 + n) * 60_000),
         createdByName: who.inspector.name,
-      });
+      };
+    };
+    for (let d = 0; d < plan.count && pool.length > 0; d++) {
+      const type = pool[Math.floor(pool.length * rnd() ** 2.2)]!;
+      defects.push(make(type, plan.severity, plan.qty(), d));
+    }
+    // One supplier delivers noticeably worse lots, so the scorecard has something to show.
+    if (weakSupplier && orderSupplier === weakSupplier.id && majorTypes.length > 0 && extra() < 0.35) {
+      defects.push(make(majorTypes[Math.floor(extra() * majorTypes.length)]!, 'Major', 2 + Math.floor(extra() * 3), defects.length));
     }
 
     const i: MockInspection = {

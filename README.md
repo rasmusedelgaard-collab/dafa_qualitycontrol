@@ -24,11 +24,13 @@ What is built:
 - Dashboards: pass rate, first-pass yield, defects per 100 units, lead time, approval wait, top
   defects, severity and results, sites compared, inspector workload, CSV export.
 - Sign-in with demo users and an access code (test site) or Microsoft Entra ID (production).
-- Release 2 so far: CAPA raised from a defect or on its own, with containment, corrective and
+- Release 2: CAPA raised from a defect or on its own, with containment, corrective and
   preventive actions (owner and due date each), root cause, verification of effectiveness by the QC
-  manager, supplier escalation, reminders and overdue escalation, register with CSV export.
+  manager, supplier escalation, reminders and overdue escalation, register with CSV export; cost of
+  poor quality analytics (labour and material, by type, disposition, supplier, product type and site)
+  and a supplier scorecard with a rating, product type and supplier filters on every dashboard.
 
-Next: cost of poor quality analytics and supplier scorecard (Release 2); supplier access,
+Next: supplier access,
 retention, audit reports and Azure production (Release 3). See `docs/STATUS.md` for the backlog and the
 known gaps after Release 1.
 
@@ -131,11 +133,17 @@ his open inspections (in progress or returned) and the tiles to start one.
 
 **5. Look around as Sara (5 min).** Switch to **Sara Dahl**.
 1. **Dashboards**: six months of demo history. Change the **Period** (for example *12 months*), the
-   site and the inspection type; switch the trend metric; **Show as table**; **Export CSV**.
-2. **Checklists**: open *Final inspection – extruded profiles*. Under **Sampling**, **Try a lot size**
+   site and the inspection type; switch the trend metric; **Show as table**; **Export CSV**. The
+   **CAPAs** card links into the register.
+2. **Cost of poor quality**: total, labour and material against the previous period; rank defect
+   types **by cost** or **by quantity**; pick one **Site** to see its own currency. Click a supplier
+   in **By supplier**.
+3. **Suppliers**: the scorecard, lowest score first (the formula is under the title). Sort by a
+   column, open a supplier for its trend, top defects and open CAPAs, and **Export CSV**.
+4. **Checklists**: open *Final inspection – extruded profiles*. Under **Sampling**, **Try a lot size**
    (for example 500, then 5,000) to see the sample size and the accept/reject numbers per severity.
    **New version** would create a draft to edit and publish.
-3. **Settings**: **Sites and rates** (hourly rate and currency per site), **Defect catalogue** (names
+5. **Settings**: **Sites and rates** (hourly rate and currency per site), **Defect catalogue** (names
    in four languages), **Orders** (order source per site, **Sync now**), **Exchange rates**, **CAPA**
    (the supplier escalation text in four languages), and
    **System**: the audit log, **Run jobs now** and the **E-mail outbox**. Click an e-mail to read

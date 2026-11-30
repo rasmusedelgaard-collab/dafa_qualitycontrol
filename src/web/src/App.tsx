@@ -25,6 +25,9 @@ const DefectList = lazyPage(() => import('./pages/defects/DefectList').then((m) 
 const CapaList = lazyPage(() => import('./pages/capa/CapaList').then((m) => m.CapaList));
 const CapaDetail = lazyPage(() => import('./pages/capa/CapaDetail').then((m) => m.CapaDetail));
 const Dashboards = lazyPage(() => import('./pages/dashboards/Dashboards').then((m) => m.Dashboards));
+const Copq = lazyPage(() => import('./pages/dashboards/Copq').then((m) => m.Copq));
+const Suppliers = lazyPage(() => import('./pages/dashboards/Suppliers').then((m) => m.Suppliers));
+const SupplierDetail = lazyPage(() => import('./pages/dashboards/SupplierDetail').then((m) => m.SupplierDetail));
 const Settings = lazyPage(() => import('./pages/settings/Settings').then((m) => m.Settings));
 
 function SignedOutApp() {
@@ -72,6 +75,9 @@ function SignedOutApp() {
                 <Route path="/capa" element={<CapaList />} />
                 <Route path="/capa/:id" element={<CapaDetail />} />
                 <Route path="/dashboards" element={<Dashboards />} />
+                <Route path="/dashboards/copq" element={<Copq />} />
+                <Route path="/dashboards/suppliers" element={<Suppliers />} />
+                <Route path="/dashboards/suppliers/:id" element={<SupplierDetail />} />
                 <Route path="/templates" element={<TemplateList />} />
                 <Route path="/templates/:id" element={<TemplateEditor />} />
                 <Route path="*" element={<NotFound />} />

@@ -975,6 +975,137 @@ td.cell-wide {
   border-radius: 3px;
 }
 
+/* ----- Dashboards: cost of poor quality, suppliers, CAPA counts (T18) ----- */
+.dash-tabs {
+  margin-bottom: -4px;
+}
+.dash-full {
+  grid-column: 1 / -1;
+}
+.dash-stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  margin: 0;
+}
+.dash-stats dt {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-2);
+}
+.dash-stats dd {
+  margin: 2px 0 0;
+  font-size: 24px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.dash-stats dd a {
+  color: inherit;
+  text-decoration: none;
+}
+.dash-stats dd a:hover {
+  text-decoration: underline;
+}
+.dash-stats__bad,
+.kpi__value--bad {
+  color: var(--red-fg);
+}
+@media (max-width: 720px) {
+  .dash-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .dash-stats dd {
+    font-size: 20px;
+  }
+}
+.bars__name a {
+  color: var(--primary);
+  text-decoration: none;
+}
+.bars__name a:hover {
+  text-decoration: underline;
+}
+.sup-hint {
+  margin: -4px 0 0;
+  max-width: 80ch;
+}
+.sup-table .table th {
+  white-space: normal;
+  vertical-align: bottom;
+}
+.sup-table .table__sort {
+  text-align: inherit;
+}
+.sup-rating {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  white-space: nowrap;
+}
+.kpi__value .sup-rating .num {
+  font-size: inherit;
+}
+.sup-name {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.sup-name a {
+  color: var(--text);
+  font-weight: 600;
+  text-decoration: none;
+}
+.sup-name a:hover {
+  text-decoration: underline;
+}
+.sup-critical {
+  color: var(--red-fg);
+  font-weight: 700;
+}
+.sup-cards {
+  padding: 12px 16px 4px;
+}
+.sup-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.sup-list li + li {
+  border-top: 1px solid var(--hairline);
+}
+.sup-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px 0;
+  min-height: 44px;
+  color: var(--text);
+  text-decoration: none;
+}
+.sup-card__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.sup-card__head strong {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.sup-card__facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 14px;
+  font-size: 13px;
+  color: var(--text-2);
+}
+.back-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  align-self: flex-start;
+}
+
 /* ----- Settings › System: outbox e-mail preview (T15) ----- */
 .outbox-frame {
   width: 100%;

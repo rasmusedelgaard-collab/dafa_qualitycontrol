@@ -125,7 +125,7 @@ export function Home() {
           <CardTitle
             action={
               (myCapas.data?.total ?? 0) > OPEN_SHOWN ? (
-                <Link to="/capa" className="link-btn">
+                <Link to="/capa?mine=1" className="link-btn">
                   {t('home.showAll', { n: myCapas.data!.total })}
                 </Link>
               ) : null

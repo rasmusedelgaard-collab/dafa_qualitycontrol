@@ -665,7 +665,14 @@ export interface DashboardQuery {
   to?: string;
   siteId?: Id;
   inspectionTypeId?: Id;
+  /** The inspection's product type. */
+  productTypeId?: Id;
+  /** Inspections: the inspection's supplier; defects: the supplier the defect is put on; CAPAs: the CAPA's supplier. */
+  supplierId?: Id;
 }
+
+/** Tables of the quality dashboard that export to CSV on their own. */
+export type QualityExportTable = 'summary' | 'pareto' | 'severity' | 'results' | 'workload';
 
 /** Headline KPIs of completed inspections; rates in % with one decimal, null without data (docs/DECISIONS.md). */
 export interface KpiSet {
@@ -742,6 +749,102 @@ export interface QualityDashboard {
   results: { pass: number; conditionalPass: number; fail: number };
   sites: SiteKpi[];
   inspectors: InspectorWorkload[];
+  capas: CapaStats;
+}
+
+/** CAPA counts now (open = not closed) and closures in the period. */
+export interface CapaStats {
+  open: number;
+  overdue: number;
+  verification: number;
+  closedInPeriod: number;
+  avgDaysToClose: number | null;
+}
+
+// ----- Cost of poor quality and supplier scorecard (T18) -----
+
+/** Cost of poor quality of a set of defects, in the dashboard currency. */
+export interface CopqSet {
+  defects: number;
+  quantity: number;
+  hours: number;
+  labour: number;
+  material: number;
+  total: number;
+}
+
+export interface CopqRow {
+  /** Site, category, defect type, supplier or product type; null for "none" and "other". */
+  id: Id | null;
+  /** Site code, defect type code, supplier number, product type code or disposition. */
+  code: string | null;
+  name: Text | null;
+  isOther: boolean;
+  copq: CopqSet;
+  percent: number;
+  cumulativePercent: number;
+}
+
+export interface CopqDashboard {
+  from: string;
+  to: string;
+  previousFrom: string;
+  previousTo: string;
+  /** The site's currency when one site is chosen, else DKK. */
+  currency: string;
+  current: CopqSet;
+  previous: CopqSet;
+  inspections: number;
+  costPerInspection: number | null;
+  previousCostPerInspection: number | null;
+  trend: { month: string; copq: CopqSet }[];
+  sites: CopqRow[];
+  categories: CopqRow[];
+  typesByCost: CopqRow[];
+  typesByQuantity: CopqRow[];
+  dispositions: CopqRow[];
+  suppliers: CopqRow[];
+  productTypes: CopqRow[];
+}
+
+export type SupplierRating = 'A' | 'B' | 'C' | 'D';
+
+export interface SupplierScore {
+  supplierId: Id;
+  number: string;
+  name: string;
+  kpis: KpiSet;
+  /** Defect records put on the supplier, by severity. */
+  critical: number;
+  major: number;
+  minor: number;
+  defectQuantity: number;
+  copq: number;
+  openCapas: number;
+  overdueCapas: number;
+  /** 0–100; null without completed inspections. */
+  score: number | null;
+  rating: SupplierRating | null;
+}
+
+export interface SupplierScorecard {
+  from: string;
+  to: string;
+  currency: string;
+  suppliers: SupplierScore[];
+}
+
+export interface SupplierDetail {
+  from: string;
+  to: string;
+  previousFrom: string;
+  previousTo: string;
+  currency: string;
+  current: SupplierScore;
+  previous: KpiSet;
+  previousCopq: number;
+  trend: { month: string; kpis: KpiSet; defectQuantity: number; copq: number }[];
+  topDefects: ParetoRow[];
 }
 
 // ----- CAPA (T16) -----

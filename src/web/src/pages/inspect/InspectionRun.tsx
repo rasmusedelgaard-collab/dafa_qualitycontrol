@@ -13,6 +13,7 @@ import { ApiError } from '../../api/api';
 import { missingLines, RESULT_TONE, STATUS_TONE, useDefectLabel, type DefectTarget } from './labels';
 import { DefectDialog, DefectsCard, type DefectCapas } from './Defects';
 import { NewCapaDialog } from '../capa/CapaDialogs';
+import { CapaCards } from '../capa/CapaCards';
 import { PhotoStrip, SignatureBlock } from './Media';
 
 /** One inspection: answer the checklist, submit, and approve or return (QC managers). */
@@ -29,6 +30,7 @@ export function InspectionRun() {
   const [dialog, setDialog] = useState<'approve' | 'return' | 'delete' | null>(null);
   const [defect, setDefect] = useState<DefectTarget | null>(null);
   const [raise, setRaise] = useState<Defect | null>(null);
+  const [raiseFromInspection, setRaiseFromInspection] = useState(false);
   const perms = permissions(useMe());
   const defectLabel = useDefectLabel();
   // CAPAs raised from this inspection, to show each defect's CAPA instead of offering a second one.
@@ -151,6 +153,23 @@ export function InspectionRun() {
 
       <DefectsCard inspection={i} canChange={canChangeDefects} onOpen={setDefect} capas={capas} />
 
+      {perms.canSeeCapa && capaList.isSuccess && (capaList.data.items.length > 0 || perms.canRaiseCapa) ? (
+        <Card pad>
+          <CardTitle
+            action={
+              perms.canRaiseCapa ? (
+                <Button size="sm" variant="secondary" icon="wrench" onClick={() => setRaiseFromInspection(true)}>
+                  {t('capa.new')}
+                </Button>
+              ) : null
+            }
+          >
+            {t('capa.inspectionTitle')}
+          </CardTitle>
+          {capaList.data.items.length === 0 ? <p className="secondary">{t('capa.inspectionNone')}</p> : <CapaCards caption={t('capa.inspectionTitle')} rows={capaList.data.items} />}
+        </Card>
+      ) : null}
+
       {editable || i.photos.some((p) => !p.itemId && !p.defectId) ? (
         <Card pad>
           <CardTitle>{t('inspect.otherPhotos')}</CardTitle>
@@ -229,6 +248,7 @@ export function InspectionRun() {
       </div>
 
       {defect ? <DefectDialog inspection={i} target={defect} canChange={canChangeDefects} onDone={put} onClose={() => setDefect(null)} capas={capas} /> : null}
+      {raiseFromInspection ? <NewCapaDialog inspection={{ id: i.id, siteId: i.siteId, number: i.number }} onClose={() => setRaiseFromInspection(false)} /> : null}
       {raise ? <NewCapaDialog defect={{ id: raise.id, siteId: i.siteId, severity: raise.severity, label: defectLabel(raise), inspectionNumber: i.number }} onClose={() => setRaise(null)} /> : null}
       {dialog === 'approve' ? <ApproveDialog inspection={i} onDone={(x) => (acted(x), setDialog(null))} onError={onError} onClose={() => setDialog(null)} /> : null}
       {dialog === 'return' ? <ReturnDialog inspection={i} onDone={(x) => (acted(x), setDialog(null))} onError={onError} onClose={() => setDialog(null)} /> : null}

@@ -56,12 +56,19 @@ export interface CapaDefectSource {
   inspectionNumber: string;
 }
 
+/** An inspection a CAPA is raised from without a defect (site and supplier come from it). */
+export interface CapaInspectionSource {
+  id: Id;
+  siteId: Id;
+  number: string;
+}
+
 /**
  * Raise a CAPA: standalone (choose the site) or from a defect (site, inspection, supplier and
  * severity come from the defect; an empty problem is filled in by the API). Opens the new CAPA.
  * A defect that already has a CAPA links to it instead of offering a second one.
  */
-export function NewCapaDialog({ defect, onClose }: { defect?: CapaDefectSource; onClose: () => void }) {
+export function NewCapaDialog({ defect, inspection, onClose }: { defect?: CapaDefectSource; inspection?: CapaInspectionSource; onClose: () => void }) {
   const api = useApi();
   const me = useMe();
   const t = useT();
@@ -70,7 +77,7 @@ export function NewCapaDialog({ defect, onClose }: { defect?: CapaDefectSource; 
   const navigate = useNavigate();
   const sites = useSites();
   const { suppliers } = useLookups();
-  const [siteId, setSiteId] = useState<Id>(defect?.siteId ?? (sites.length === 1 ? sites[0]!.id : (sites.find((s) => me.siteIds.includes(s.id))?.id ?? '')));
+  const [siteId, setSiteId] = useState<Id>(defect?.siteId ?? inspection?.siteId ?? (sites.length === 1 ? sites[0]!.id : (sites.find((s) => me.siteIds.includes(s.id))?.id ?? '')));
   const [title, setTitle] = useState(defect?.label.slice(0, 200) ?? '');
   const [problem, setProblem] = useState('');
   const [severity, setSeverity] = useState<Severity>(defect?.severity ?? 'Major');
@@ -78,21 +85,23 @@ export function NewCapaDialog({ defect, onClose }: { defect?: CapaDefectSource; 
   const [ownerId, setOwnerId] = useState<Id>(me.id);
   const [dueDate, setDueDate] = useState(utcInDays(30));
   const [supplierId, setSupplierId] = useState<Id>('');
-  const { errors, onError } = useFormErrors();
   const existing = useQuery({ queryKey: qk.capas('defect', defect?.id), queryFn: () => api.getCapas({ defectId: defect!.id, pageSize: 1 }), enabled: !!defect });
+  // 409: someone raised a CAPA for this defect meanwhile; reload it so the dialog links to it.
+  const { errors, onError } = useFormErrors(defect ? () => void existing.refetch() : undefined);
   const linked = existing.data?.items[0];
 
   const create = useMutation({
     mutationFn: () => {
       const input: CreateCapaInput = {
         defectId: defect?.id ?? null,
-        siteId: defect ? null : siteId || null,
+        inspectionId: !defect && inspection ? inspection.id : null,
+        siteId: defect || inspection ? null : siteId || null,
         title: title.trim() || null,
         problem: problem.trim() || null,
         severity,
         ownerId: ownerId || null,
         dueDate: dueDate || null,
-        supplierId: defect ? null : supplierId || null,
+        supplierId: defect || inspection ? null : supplierId || null,
       };
       return api.createCapa(input);
     },
@@ -132,8 +141,8 @@ export function NewCapaDialog({ defect, onClose }: { defect?: CapaDefectSource; 
   return (
     <Modal
       wide
-      title={defect ? t('capa.raise') : t('capa.new')}
-      subtitle={defect ? `${defect.inspectionNumber} · ${defect.label}` : undefined}
+      title={defect || inspection ? t('capa.raise') : t('capa.new')}
+      subtitle={defect ? `${defect.inspectionNumber} · ${defect.label}` : inspection ? `${inspection.number} · ${t('capa.fromInspection')}` : undefined}
       onClose={onClose}
       onSubmit={() => create.mutate()}
       footer={
@@ -148,7 +157,7 @@ export function NewCapaDialog({ defect, onClose }: { defect?: CapaDefectSource; 
       }
     >
       <div className="capa-form">
-        {!defect && sites.length > 1 ? (
+        {!defect && !inspection && sites.length > 1 ? (
           <Field label={t('common.site')} error={errors.siteId}>
             {(p) => (
               <Select
@@ -167,7 +176,7 @@ export function NewCapaDialog({ defect, onClose }: { defect?: CapaDefectSource; 
         <Field label={t('capa.titleField')} error={errors.title}>
           {(p) => <TextInput {...p} maxLength={200} value={title} onChange={(e) => setTitle(e.target.value)} />}
         </Field>
-        <Field label={t('capa.problem')} optional={!!defect} hint={defect ? t('capa.problemFromDefect') : t('capa.problemHelp')} error={errors.problem}>
+        <Field label={t('capa.problem')} optional={!!defect || !!inspection} hint={defect ? t('capa.problemFromDefect') : t('capa.problemHelp')} error={errors.problem}>
           {(p) => <Textarea {...p} rows={4} value={problem} onChange={(e) => setProblem(e.target.value)} />}
         </Field>
         <SeverityField value={severity} onChange={setSeverity} />
@@ -177,7 +186,7 @@ export function NewCapaDialog({ defect, onClose }: { defect?: CapaDefectSource; 
           </Field>
           <DateField label={t('capa.dueDate')} value={dueDate} onChange={setDueDate} error={errors.dueDate} />
         </div>
-        {!defect ? (
+        {!defect && !inspection ? (
           <Field label={t('defect.supplier')} optional error={errors.supplierId}>
             {(p) => <Select {...p} placeholder={t('capa.noSupplierOption')} options={suppliers.filter((s) => s.isActive).map((s) => ({ value: s.id, label: s.name }))} value={supplierId} onChange={(e) => setSupplierId(e.target.value)} />}
           </Field>

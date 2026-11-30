@@ -1,6 +1,6 @@
 import { useDeferredValue, useState } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import type { CapaListItem, CapaQuery, Severity } from '../../api/types';
 import { CAPA_STATUSES, SEVERITIES } from '../../api/types';
 import { permissions, qk, useApi, useLookups, useMe, useSites } from '../../app/context';
@@ -24,9 +24,17 @@ export function CapaList() {
   const toast = useToast();
   const navigate = useNavigate();
   const sites = useSites();
-  const { users } = useLookups();
+  const { users, suppliers } = useLookups();
   const perms = permissions(me);
-  const [filters, setFilters] = useState<CapaQuery>({ status: NOT_CLOSED });
+  // Links from My work and the dashboards open the register with filters (?mine=1, ?overdue=1, ?status=, ?site=, ?supplier=).
+  const [params] = useSearchParams();
+  const [filters, setFilters] = useState<CapaQuery>(() => ({
+    status: params.get('status') || NOT_CLOSED,
+    siteId: params.get('site') || undefined,
+    supplierId: params.get('supplier') || undefined,
+    mine: params.get('mine') === '1' || undefined,
+    overdue: params.get('overdue') === '1' || undefined,
+  }));
   const [q, setQ] = useState('');
   const [creating, setCreating] = useState(false);
   const search = useDeferredValue(q.trim());
@@ -126,6 +134,7 @@ export function CapaList() {
             onChange={(v) => set(v === MINE ? { mine: true, ownerId: undefined } : { mine: undefined, ownerId: v || undefined })}
           />
           <ChipSelect allLabel={all} label={t('capa.dueDate')} options={[{ value: 'overdue', label: t('capa.overdue') }]} value={filters.overdue ? 'overdue' : undefined} onChange={(v) => set({ overdue: v === 'overdue' || undefined })} />
+          <ChipSelect allLabel={all} label={t('defect.supplier')} options={suppliers.map((s) => ({ value: s.id, label: s.name }))} value={filters.supplierId} onChange={(v) => set({ supplierId: v || undefined })} />
         </div>
         {list.isLoading ? (
           <SkeletonRows rows={5} label={t('common.loading')} />

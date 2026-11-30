@@ -9,7 +9,11 @@ import type {
   SupplierEscalationText,
   Text,
   UpdateCapaInput,
+  CopqDashboard,
   DashboardQuery,
+  QualityExportTable,
+  SupplierDetail,
+  SupplierScorecard,
   QualityDashboard,
   DefectCategory,
   DefectCategoryInput,
@@ -161,8 +165,13 @@ export interface Api {
 
   // Dashboards (QC managers: their sites; Management and Admin: all sites)
   getQualityDashboard(query?: DashboardQuery): Promise<QualityDashboard>;
-  /** Monthly trend and per-site table as CSV. */
-  exportQualityDashboard(query?: DashboardQuery): Promise<FileDownload>;
+  /** One table as CSV: the summary (monthly trend, sites, totals; default), Pareto, severity, results or workload. */
+  exportQualityDashboard(query?: DashboardQuery, table?: QualityExportTable): Promise<FileDownload>;
+  getCopqDashboard(query?: DashboardQuery): Promise<CopqDashboard>;
+  exportCopqDashboard(query?: DashboardQuery): Promise<FileDownload>;
+  getSupplierScorecard(query?: DashboardQuery): Promise<SupplierScorecard>;
+  exportSupplierScorecard(query?: DashboardQuery): Promise<FileDownload>;
+  getSupplierDetail(supplierId: Id, query?: DashboardQuery): Promise<SupplierDetail>;
 
   // CAPA (internal users see the CAPAs of their sites; QC managers and admins raise them)
   getCapas(query?: CapaQuery): Promise<Paged<CapaListItem>>;

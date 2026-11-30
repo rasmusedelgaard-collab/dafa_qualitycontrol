@@ -97,6 +97,20 @@ jobs:
           dotnet restore "$SOLUTION" \
             "-flp:LogFile=artifacts/logs/restore-errors.log;ErrorsOnly"
 
+      # Report only (does not fail the build): NuGet packages, direct and transitive, with known
+      # vulnerabilities. The list appears in the run summary; docs/SECURITY_REVIEW.md says what to do.
+      - name: Vulnerable packages (report)
+        continue-on-error: true
+        run: |
+          dotnet list "$SOLUTION" package --vulnerable --include-transitive 2>&1 | tee artifacts/logs/vulnerable-packages.txt
+          {
+            echo "## NuGet vulnerability check"
+            echo
+            echo '```text'
+            grep -E "has the following vulnerable packages|has no vulnerable packages|>|Critical|High|Moderate|Low" artifacts/logs/vulnerable-packages.txt | head -n 60 || true
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
       - name: Build
         id: build
         run: |

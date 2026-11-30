@@ -88,6 +88,40 @@ public sealed class AuthSettings
     }
 
     /// <summary>
+    /// Startup guard: Dev sign-in (demo users behind a shared code) never runs on a production set-up.
+    /// The production settings of the Azure template (EF Core migrations, Blob Storage for files or
+    /// for the cookie keys) cannot be combined with Auth:Mode=Dev, so a wrong or leftover setting
+    /// stops the app instead of opening a production database to the demo-user picker. The demo seed
+    /// needs Dev mode as well, so it cannot run there either. Throws when the rule is broken.
+    /// </summary>
+    public void EnsureDevIsNotProduction(IConfiguration configuration)
+    {
+        if (!IsDev)
+        {
+            return;
+        }
+        var markers = new List<string>();
+        if (string.Equals((configuration["Database:Schema"] ?? "").Trim(), "Migrate", StringComparison.OrdinalIgnoreCase))
+        {
+            markers.Add("Database:Schema=Migrate");
+        }
+        if (string.Equals((configuration["Files:Provider"] ?? "").Trim(), "AzureBlob", StringComparison.OrdinalIgnoreCase))
+        {
+            markers.Add("Files:Provider=AzureBlob");
+        }
+        if (!string.IsNullOrWhiteSpace(configuration["DataProtection:BlobUri"]))
+        {
+            markers.Add("DataProtection:BlobUri");
+        }
+        if (markers.Count > 0)
+        {
+            throw new InvalidOperationException(
+                "Auth:Mode=Dev (demo users) is not allowed with production settings (" + string.Join(", ", markers)
+                + "). Use Auth:Mode=Entra in production; Dev mode is for the test site only.");
+        }
+    }
+
+    /// <summary>
     /// A short fingerprint of the configured access code, stored in the dev session cookie. A session
     /// issued under another code (or before a code was set) stops working when the code changes.
     /// </summary>

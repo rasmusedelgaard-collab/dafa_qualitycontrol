@@ -26,6 +26,7 @@ var authSettings = new AuthSettings(AuthModes.Parse(configuration["Auth:Mode"]),
     SupplierSignInEnabled = AuthModes.Parse(configuration["Auth:Mode"]) == AuthModes.Dev || SupplierAuthExtensions.IsConfigured(configuration)
 };
 authSettings.EnsureSafeFor(environment.IsDevelopment());
+authSettings.EnsureDevIsNotProduction(configuration);
 builder.Services.AddSingleton(authSettings);
 builder.Services.AddSingleton(new AccessCodeThrottle());
 
@@ -104,6 +105,8 @@ using (var scope = app.Services.CreateScope())
     await initializer.InitializeAsync();
 }
 
+// Security headers first, so every answer carries them (also errors and static files).
+app.UseMiddleware<SecurityHeadersMiddleware>(authSettings.HttpsRequired);
 app.UseMiddleware<ApiExceptionMiddleware>();
 app.UseStatusCodePages();
 app.Use(async (context, next) =>

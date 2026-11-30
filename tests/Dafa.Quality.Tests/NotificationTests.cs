@@ -71,7 +71,7 @@ public sealed class NotificationTests : IClassFixture<ApiFactory>
         Assert.Equal("InspectionSubmitted", submitted.Kind);
         Assert.Equal($"{i.Number} afventer din godkendelse", submitted.Title);
         Assert.Contains("Jonas Berg har indsendt en inspektion til godkendelse.", submitted.Text);
-        Assert.Contains("Resultat: Godkendt", submitted.Text);
+        Assert.Contains("Resultat: Bestået", submitted.Text);
         Assert.False(submitted.Read);
         Assert.Empty(await NotificationsAsync(jonas, i.Id));
 
@@ -91,7 +91,7 @@ public sealed class NotificationTests : IClassFixture<ApiFactory>
         var jonasList = await NotificationsAsync(jonas, i.Id);
         var approved = Assert.Single(jonasList, n => n.Kind == "InspectionApproved");
         Assert.Equal($"{i.Number} er godkendt", approved.Title);
-        Assert.Contains("Mette Holm har godkendt inspektionen med resultatet Afvist.", approved.Text);
+        Assert.Contains("Mette Holm har godkendt inspektionen med resultatet Ikke bestået.", approved.Text);
         // The inspector learns the failed result from the approval; Mette is the only QC manager in DK
         // and approved it herself, so nobody gets a separate "failed" notification.
         Assert.DoesNotContain(jonasList, n => n.Kind == "InspectionFailed");
@@ -113,7 +113,7 @@ public sealed class NotificationTests : IClassFixture<ApiFactory>
         Assert.Contains("href=\"/inspections/" + i.Id + "\"", toMette.HtmlBody);
         var approvedMail = Assert.Single(mails, m => m.Subject == $"DAFA Quality: {i.Number} er godkendt");
         Assert.Equal("jonas.berg@example.com", approvedMail.To);
-        Assert.Contains("Resultat: Afvist", approvedMail.Body);
+        Assert.Contains("Resultat: Ikke bestået", approvedMail.Body);
         Assert.Contains("Kommentar: Hårdheden er målt forkert.", approvedMail.Body);
     }
 

@@ -114,9 +114,17 @@ function EndLabels({ low, high }: { low?: string; high?: string }) {
 export function ColourSlider({ label, value, min, max, step, passMark, lowLabel, highLabel, onChange, disabled }: BaseProps & { value: number | null; min: number; max: number; step: number; passMark?: number | null; lowLabel?: string; highLabel?: string; onChange: (v: number) => void }) {
   const track = useRef<HTMLDivElement>(null);
   const [drag, setDrag] = useState<number | null>(null);
+  // The last value sent, so quick key presses build on each other before the save comes back.
+  const [pending, setPending] = useState<{ from: number | null; to: number } | null>(null);
+  const live = pending && pending.from === value ? pending.to : value;
+  const send = (v: number) => {
+    if (v === live) return;
+    setPending({ from: value, to: v });
+    onChange(v);
+  };
   const count = Math.max(1, Math.round((max - min) / step));
   const snap = (v: number) => Math.min(max, Math.max(min, Number((min + Math.round((v - min) / step) * step).toFixed(6))));
-  const shown = drag ?? value;
+  const shown = drag ?? live;
   const at = (clientX: number) => {
     const r = track.current?.getBoundingClientRect();
     if (!r || r.width === 0) return min;
@@ -134,15 +142,15 @@ export function ColourSlider({ label, value, min, max, step, passMark, lowLabel,
     if (drag === null) return;
     const v = at(e.clientX);
     setDrag(null);
-    if (v !== value) onChange(v);
+    send(v);
   };
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
     if (disabled) return;
-    const current = value ?? min;
+    const current = live ?? min;
     const big = step * Math.max(1, Math.round(count / 10));
     const next =
       e.key === 'ArrowRight' || e.key === 'ArrowUp'
-        ? current + (value === null ? 0 : step)
+        ? current + (live === null ? 0 : step)
         : e.key === 'ArrowLeft' || e.key === 'ArrowDown'
           ? current - step
           : e.key === 'PageUp'
@@ -156,8 +164,7 @@ export function ColourSlider({ label, value, min, max, step, passMark, lowLabel,
                   : null;
     if (next === null) return;
     e.preventDefault();
-    const v = snap(next);
-    if (v !== value) onChange(v);
+    send(snap(next));
   };
   const pos = shown === null ? null : share(shown, min, max) * 100;
   const marks = count <= 20 ? Array.from({ length: count + 1 }, (_, n) => snap(min + n * step)) : [];
@@ -177,8 +184,8 @@ export function ColourSlider({ label, value, min, max, step, passMark, lowLabel,
         aria-label={label}
         aria-valuemin={min}
         aria-valuemax={max}
-        aria-valuenow={value ?? undefined}
-        aria-valuetext={value === null ? undefined : `${formatNumber(value, 3)}${lowLabel || highLabel ? ` (${[lowLabel, highLabel].filter(Boolean).join(' – ')})` : ''}`}
+        aria-valuenow={live ?? undefined}
+        aria-valuetext={live === null ? undefined : `${formatNumber(live, 3)}${lowLabel || highLabel ? ` (${[lowLabel, highLabel].filter(Boolean).join(' – ')})` : ''}`}
         aria-disabled={disabled || undefined}
         onKeyDown={onKeyDown}
         onPointerDown={onPointerDown}
@@ -192,7 +199,7 @@ export function ColourSlider({ label, value, min, max, step, passMark, lowLabel,
       {marks.length ? (
         <div className="ans-slider__marks" aria-hidden="true">
           {marks.map((m) => (
-            <button key={m} type="button" tabIndex={-1} className={`ans-slider__mark${m === value ? ' ans-slider__mark--on' : ''}`} style={{ left: `${share(m, min, max) * 100}%` }} disabled={disabled} onClick={() => m !== value && onChange(m)}>
+            <button key={m} type="button" tabIndex={-1} className={`ans-slider__mark${m === live ? ' ans-slider__mark--on' : ''}`} style={{ left: `${share(m, min, max) * 100}%` }} disabled={disabled} onClick={() => send(m)}>
               {count <= 10 || m === min || m === max || (m - min) % (step * 5) === 0 ? formatNumber(m, 3) : ''}
             </button>
           ))}

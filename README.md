@@ -48,6 +48,13 @@ Never-used product types, defects and checklists can be deleted. The audit scree
 days (the export any range), the e-mail outbox has its own page, and every user chooses in-app and
 e-mail per notification type under My settings.
 
+Release 4 batch C reworks the checklist: every question and the checklist itself take photos (Photo
+is no longer an answer type), new answer types made for a phone (star rating, number scale,
+red-to-green slider, counter, date, time, yes/no/N.A.), specifications per product type that bound
+measurements copy at the start of an inspection, conditional rules (follow-up questions, required
+photo or comment, notifications, skipped sections) and a weighted score with a pass mark, next to or
+instead of AQL.
+
 The final review (T22) added browser security headers and a guard against demo sign-in with
 production settings, updated vulnerable packages, made numbers and dates follow the user's language
 (decimal comma in Danish, Polish and Italian), and translated the remaining sign-in and start-up
@@ -213,6 +220,25 @@ his open inspections (in progress or returned) and the tiles to start one.
    and the response), then **Add action** and **Mark done** on it. DAFA's actions are read-only for
    her, and she cannot verify or close the CAPA. The answer shows on the CAPA for DAFA, and the CAPA's
    responsible (her contact on the page) gets a notification.
+
+**7. The new checklist engine (5 min).**
+1. As **Jonas Berg** (switch to English in My settings if you like), open the in-progress
+   *Outgoing delivery* audit on **My work**. The top says **Limits from the PROFILE specification,
+   revision 1**; the **Score** card shows the weighted score against the pass mark of 80 %.
+2. **Is the delivery complete…?** › **No**: a follow-up question appears (marked *Follow-up*), the
+   item asks for a photo, and Mette (the site's QC manager) gets a *checklist alert* in Danish.
+3. Overall appearance has 2 of 5 stars, below the pass mark, so *What did you see?* is shown and a
+   comment is required. Try the counter (− / +), **Today** for the date, the red-to-green
+   **slider** (drag, tap a number or use the arrow keys) and the 1–10 **scale**.
+4. **Wall thickness** is bound to the specification: limits 1.85–2.15 mm, *Critical to quality*.
+   Enter `1.82` and the result turns to Fail with a critical nonconformity. Answer **Does the
+   customer collect…?** with **Yes** and the *Transport* section is skipped.
+5. As **Sara Dahl**: **Checklists** › the outgoing audit › **New version** shows the editor: answer
+   types, *Photo required*, points and section weights, **Result and score** (defects, score or
+   both) and **Conditional logic** per item. **Settings › Product types › Specifications** keeps the
+   characteristics per product type; saving makes a new revision, and inspections already started
+   keep the limits they copied. The register shows the score under the result, and the quality
+   dashboard has an **Average score** tile.
 
 Henrik Vang (management) sees the dashboards and the register for all sites but cannot inspect or
 approve. Freja Lund (production) can run in-line checks.

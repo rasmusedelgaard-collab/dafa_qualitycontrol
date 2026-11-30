@@ -249,7 +249,7 @@ function showcase(db: MockDb, now: number): MockInspection[] {
     const orders = db.orders.filter((o) => o.siteId === who.site && o.kind === 'Production' && o.productTypeCode === 'PROFILE');
     if (orders.length === 0) continue;
     const order = orders[Math.floor(rnd() * orders.length)]!;
-    const open = n === 8;
+    const open = n === 6;
     const created = open ? now - 3 * HOUR : now - (8 + Math.floor(rnd() * 150)) * 24 * HOUR;
     const at = (ms: number) => new Date(ms).toISOString();
     const productTypeId = db.productTypes.find((p) => p.code === order.productTypeCode)?.id ?? null;

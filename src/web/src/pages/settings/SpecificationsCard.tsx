@@ -98,7 +98,7 @@ function SpecEditor({ productTypeId }: { productTypeId: Id }) {
               ) : null}
             </div>
             <div className="spec-row__grid">
-              <Field label="Key" error={err(n, 'key')} hint="Checklists bind to it">
+              <Field label="Key" error={err(n, 'key')}>
                 {(p) => <TextInput {...p} value={r.key} disabled={!isAdmin} maxLength={32} onChange={(e) => edit(n, { key: e.target.value.toUpperCase() })} />}
               </Field>
               <Field label="Name" error={err(n, 'name')}>

@@ -31,15 +31,15 @@ Status is ticked in this file by the builder of each batch.
 
 ## Batch C: checklist answer types and photos
 
-- [ ] C1 Photos can be attached to each question/answer or to the checklist as documentation, but "Photo" is no longer an answer type.
-- [ ] C2 New answer types: star rating, number scale, and a colour-coded slider from worst to best; plus a few more useful types (see QarmaInspect). Must look good and be quick to use on a phone.
+- [x] C1 Photos can be attached to each question/answer or to the checklist as documentation, but "Photo" is no longer an answer type.
+- [x] C2 New answer types: star rating, number scale, and a colour-coded slider from worst to best; plus a few more useful types (see QarmaInspect). Must look good and be quick to use on a phone.
 
 
 ## Batch C additions (approved 2026-11-30)
 
-- [ ] P05 Specifications per product type (not per item): limits, nominal, tolerances and critical-to-quality flags on the product type; a product-type checklist measurement item takes the limits from the inspected item's product type.
-- [ ] P10 Conditional logic in checklists: rules on an answer (fail, a choice, a value outside a range) show follow-up questions, require a photo or note, notify someone, or skip a section.
-- [ ] P13 Weighted scoring: points per item and section with weights, a score (%) per inspection with a pass threshold, next to or instead of AQL.
+- [x] P05 Specifications per product type (not per item): limits, nominal, tolerances and critical-to-quality flags on the product type; a product-type checklist measurement item takes the limits from the inspected item's product type.
+- [x] P10 Conditional logic in checklists: rules on an answer (fail, a choice, a value outside a range) show follow-up questions, require a photo or note, notify someone, or skip a section.
+- [x] P13 Weighted scoring: points per item and section with weights, a score (%) per inspection with a pass threshold, next to or instead of AQL.
 
 ## Approved additions: full list, defaults and build order
 

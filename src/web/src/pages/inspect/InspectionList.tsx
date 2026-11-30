@@ -27,7 +27,17 @@ export function InspectionTable({ rows, caption, filters }: { rows: InspectionSu
   const base: Column<InspectionSummary>[] = [
     { key: 'number', header: t('inspect.number'), className: 'nowrap', render: (x) => <strong>{x.number}</strong> },
     { key: 'status', header: t('inspect.status'), render: (x) => <Pill small tone={STATUS_TONE[x.status]}>{t(`status.${x.status}` as MessageKey)}</Pill> },
-    { key: 'result', header: t('inspect.result'), render: (x) => (x.result === 'None' ? '–' : <Pill small tone={RESULT_TONE[x.result]}>{t(`result.${x.result}` as MessageKey)}</Pill>) },
+    {
+      key: 'result',
+      header: t('inspect.result'),
+      render: (x) => (
+        <>
+          {x.result === 'None' ? '–' : <Pill small tone={RESULT_TONE[x.result]}>{t(`result.${x.result}` as MessageKey)}</Pill>}
+          {/* Release 4 (P13): the score of a checklist that scores. */}
+          {x.score !== null && x.score !== undefined ? <span className="caption cell-score">{t('list.score')} {formatNumber(x.score, 1)} %</span> : null}
+        </>
+      ),
+    },
     { key: 'type', header: t('inspect.type'), render: (x) => text(inspectionTypes.find((y) => y.id === x.inspectionTypeId)?.name) || '–' },
     {
       key: 'item',
@@ -43,8 +53,6 @@ export function InspectionTable({ rows, caption, filters }: { rows: InspectionSu
     { key: 'party', header: `${t('inspect.supplier')} / ${t('inspect.customer')}`, render: (x) => x.supplierName ?? x.customerName ?? '–' },
     { key: 'site', header: t('common.site'), render: (x) => x.siteCode },
     { key: 'defects', header: t('inspect.defects'), className: 'num col-optional', render: (x) => x.defectCount || '–' },
-    // Release 4 (P13): shown when a checklist on the page scores.
-    ...(rows.some((x) => x.score !== null && x.score !== undefined) ? [{ key: 'score', header: t('list.score'), className: 'num nowrap', render: (x: InspectionSummary) => (x.score === null || x.score === undefined ? '–' : `${formatNumber(x.score, 1)} %`) }] : []),
     { key: 'inspector', header: t('inspect.inspector'), className: 'col-optional', render: (x) => x.inspectorName },
     { key: 'date', header: t('inspect.date'), className: 'nowrap', render: (x) => formatDate(x.submittedAt ?? x.createdAt) },
   ];

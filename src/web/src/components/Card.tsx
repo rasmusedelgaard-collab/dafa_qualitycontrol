@@ -1,4 +1,4 @@
-import type { HTMLAttributes, ReactNode } from 'react';
+import { createContext, useContext, type HTMLAttributes, type ReactNode } from 'react';
 
 export interface CardProps extends HTMLAttributes<HTMLElement> {
   as?: 'section' | 'div' | 'aside' | 'article';
@@ -18,12 +18,21 @@ export function Card({ as: Tag = 'section', pad, clip, tone = 'surface', classNa
   );
 }
 
+/** The heading level of card titles below; 3 under a page section that has its own h2. */
+const TitleLevel = createContext<2 | 3>(2);
+
+/** Round 3, batch A: card titles inside become h3 (e.g. a Settings section under its h2 heading). */
+export function SubHeadings({ children }: { children: ReactNode }) {
+  return <TitleLevel.Provider value={3}>{children}</TitleLevel.Provider>;
+}
+
 export function CardTitle({ children, action, id }: { children: ReactNode; action?: ReactNode; id?: string }) {
+  const Heading = useContext(TitleLevel) === 3 ? 'h3' : 'h2';
   return (
     <div className="card__head">
-      <h2 className="card-title" id={id}>
+      <Heading className="card-title" id={id}>
         {children}
-      </h2>
+      </Heading>
       {action}
     </div>
   );

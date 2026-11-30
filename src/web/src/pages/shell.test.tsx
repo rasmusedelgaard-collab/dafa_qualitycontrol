@@ -56,9 +56,14 @@ describe('sign-in and shell', () => {
     await user.click(within(nav).getByRole('link', { name: /Settings/ }));
     expect(await screen.findByRole('heading', { name: 'Logo' })).toBeInTheDocument();
     const sections = screen.getByRole('navigation', { name: 'Settings sections' });
-    expect(within(sections).getByRole('link', { name: 'General' })).toHaveAttribute('aria-current', 'page');
+    expect(within(sections).getByRole('link', { name: 'Logo and uploads' })).toHaveAttribute('aria-current', 'page');
+    // Round 3, batch A: the open section has a heading, its group and a line on what it controls.
+    expect(screen.getByRole('heading', { level: 2, name: 'Logo and uploads' })).toBeInTheDocument();
+    expect(screen.getByText(/The company logo on screens and reports/)).toBeInTheDocument();
+    expect(within(sections).getByRole('group', { name: 'Records and maintenance' })).toBeInTheDocument();
     await user.click(within(sections).getByRole('link', { name: 'Audit log' }));
-    expect(await screen.findByRole('heading', { name: 'Audit log' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 2, name: 'Audit log' })).toBeInTheDocument();
+    expect(screen.getByText('Who changed what and when. The screen shows the last 30 days.')).toBeInTheDocument();
   });
 
   it('lets an administrator add a product type', async () => {

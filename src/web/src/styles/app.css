@@ -56,7 +56,7 @@
 /* ----- Settings (T03; grouped navigation since Release 4) ----- */
 .settings-layout {
   display: grid;
-  grid-template-columns: 200px minmax(0, 1fr);
+  grid-template-columns: 228px minmax(0, 1fr);
   gap: 20px;
   align-items: start;
 }
@@ -71,24 +71,38 @@
   top: 16px;
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 6px;
 }
+/* Round 3, batch A: a group is a heading (icon, bold, full contrast) over its sections, which hang
+   from a guide line, so groups and sections cannot be confused. */
 .settings-menu__group {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 1px;
+  padding-top: 10px;
+  border-top: 1px solid var(--hairline);
+}
+.settings-menu__group:first-child {
+  padding-top: 0;
+  border-top: 0;
 }
 .settings-menu__heading {
-  padding: 0 12px 4px;
-  font-size: 12px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 2px 12px 6px 8px;
+  font-size: 14px;
   font-weight: 700;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--text-2);
+  color: var(--text);
+}
+.settings-menu__heading > svg {
+  color: var(--primary);
 }
 .settings-menu__link {
-  padding: 7px 12px;
-  border-radius: 10px;
+  margin-left: 15px;
+  padding: 6px 12px 6px 14px;
+  border-left: 2px solid var(--border-soft);
+  border-radius: 0 10px 10px 0;
   font-size: 14px;
   color: var(--text-3);
   text-decoration: none;
@@ -100,6 +114,37 @@
   color: var(--primary);
   font-weight: 600;
   background: var(--tint);
+  border-left-color: var(--primary);
+}
+/* Round 3, batch A: the open section: group, title and what it controls. */
+.settings-head {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 2px 2px 0;
+}
+.settings-head__group {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-2);
+}
+.settings-head__title {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 700;
+  line-height: 1.25;
+  color: var(--text);
+}
+.settings-head__text {
+  margin: 0;
+  max-width: 72ch;
+  font-size: 14px;
+  color: var(--text-2);
 }
 @media (max-width: 720px) {
   .settings-layout {
@@ -1622,6 +1667,71 @@ td.cell-wide {
 }
 .user-checks:disabled {
   opacity: 0.6;
+}
+/* Round 3, batch A: role descriptions (Settings › Users). */
+.user-checks__item {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.user-checks__item > .role-hint,
+.user-checks__item > .user-lock {
+  padding-left: 26px;
+}
+.role-hint {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  font-size: 13px;
+  color: var(--text-2);
+}
+.role-guide {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 10px;
+}
+.role-guide__role {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px 14px;
+  border: 1px solid var(--border-soft);
+  border-radius: var(--r-control);
+  background: var(--surface);
+}
+.role-guide__name {
+  font-size: 15px;
+  color: var(--text);
+}
+.role-guide__summary {
+  font-size: 13px;
+  color: var(--text-2);
+}
+.role-guide__facts {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 4px 10px;
+  margin: 4px 0 0;
+  font-size: 13px;
+}
+.role-guide__facts dt {
+  font-weight: 700;
+  color: var(--text-3);
+}
+.role-guide__facts dd {
+  margin: 0;
+  color: var(--text);
+}
+.role-guide__facts ul {
+  margin: 0;
+  padding-left: 16px;
+  list-style: disc;
+}
+.role-guide__facts li::first-letter {
+  text-transform: uppercase;
 }
 
 /* ----- Audit log and data retention (T20) ----- */

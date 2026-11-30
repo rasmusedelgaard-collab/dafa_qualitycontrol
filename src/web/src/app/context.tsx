@@ -103,8 +103,11 @@ export function useLookupsQuery(enabled: boolean) {
   return useQuery({ queryKey: qk.lookups, queryFn: () => api.getLookups(), enabled, staleTime: 5 * 60_000 });
 }
 
-/** What the signed-in user may do, derived from `me`. The API enforces the same rules. */
-export function permissions(me: Me) {
+/**
+ * What the signed-in user may do, derived from `me`. The API enforces the same rules. Settings ›
+ * Users describes each role from this function (pages/settings/roleGuide.ts), so keep them together.
+ */
+export function permissions(me: Pick<Me, 'isExternal' | 'roles'>) {
   const has = (role: Role) => !me.isExternal && me.roles.includes(role);
   const isAdmin = has('Admin');
   return {

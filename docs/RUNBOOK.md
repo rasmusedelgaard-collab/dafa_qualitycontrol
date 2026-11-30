@@ -124,7 +124,9 @@ SQL Server Management Studio 20+, `sqlcmd` (Go) or the Azure portal's Query edit
 
 The test site creates its tables with `EnsureCreated` and, when the data model changes, **drops and
 recreates them** (`Database:RecreateOnModelChange=true`). That is acceptable for demo data and
-never for production. The app now protects production in three ways:
+never for production. Since round 3, batch B a change that only **adds** tables, columns or indexes
+is applied in place on the test site and its data is kept (`SchemaUpgrader`); any other change
+still recreates. The app now protects production in three ways:
 
 1. `Database:RecreateOnModelChange=true` is **refused at start-up** unless `Auth:Mode=Dev` (the test
    site). Production runs `Auth:Mode=Entra`, so the app stops instead of dropping anything. The drop
@@ -441,7 +443,7 @@ See [`ORDER_SOURCE.md`](ORDER_SOURCE.md) for the views and columns. Per site:
   Sites without a configured source are skipped; inspections can be started with a manual order entry
   meanwhile.
 
-### Step 8a. Items, product types and suppliers from the ERP or Power BI (optional)
+### Step 8a. Items, product types, suppliers and customers from the ERP or Power BI (optional)
 
 Release 4. Items, product types and suppliers can be kept by hand in the app, or synced from the ERP
 (SQL) or from a Power BI dataset. The admin chooses the source per list under **Settings › Data
@@ -458,6 +460,16 @@ results named `Table[Column]` count as `Column`. Missing optional columns leave 
 | Items (item number) | `ItemNo` (or `ItemNumber`, `Number`) | `ItemName`/`Name`/`Description`, `ProductTypeCode`/`ProductType`, `Unit`/`UnitOfMeasure` (default `pcs`), `IsActive`/`Active` |
 | Product types (code) | `ProductTypeCode` (or `Code`) | `Name`/`NameEn`/`ProductTypeName`/`Description`, `NameDa`, `NamePl`, `NameIt`, `IsActive`/`Active` |
 | Suppliers (supplier number) | `SupplierNumber` (or `SupplierNo`, `Number`) | `SupplierName`/`Name`, `Email`, `Country`, `RegistrationNumber`/`VatNumber`/`CompanyRegistrationNumber`, `IsActive`/`Active` |
+| Customers (site and customer number) | `CustomerNo` (or `CustomerNumber`, `CustomerId`, `Number`) and `SiteCode` (or `Site`, `Company`: the site code or its order source key) | `CustomerName`/`Name` (default the number), `Country`, `IsActive`/`Active` |
+
+**Customers** (round 3, batch B) belong to a site: the same number at two sites is two customers.
+Complaints pick their customer from their site's list (Settings › Customers shows it, read only).
+A run sets inactive only the customers of the sites it returned rows for, so a site whose query
+returns nothing keeps its list. After each customer run, and at start-up, complaints logged with a
+typed customer name are linked to the customer of their site with the same name (case, full stops,
+commas and extra spaces ignored), when exactly one active customer matches; the rest keep their
+text and show "Not in customer list" until someone chooses the customer. The run's audit entry
+says how many were linked.
 
 `IsActive` may be a bit, a boolean or text; `0`, `false`, `no`, `inactive`, `blocked` and `closed`
 mean inactive, anything else (or no column) active. Rows without a key are skipped and counted. A
@@ -466,9 +478,15 @@ result with no rows changes nothing and is reported as an error; more than 200,0
 **ERP SQL** (same pattern as the order source):
 
 - Queries (not secret) in `extraAppSettings`: `MasterData__Sql__ItemsQuery`,
-  `MasterData__Sql__ProductTypesQuery`, `MasterData__Sql__SuppliersQuery` (only the lists that will
-  be synced), optionally `MasterData__Sql__CommandTimeoutSeconds` (default 120). Best a `SELECT` from
-  a view per list, e.g. `SELECT ItemNo, ItemName, ProductTypeCode, Unit, IsActive FROM qc.v_items`.
+  `MasterData__Sql__ProductTypesQuery`, `MasterData__Sql__SuppliersQuery`,
+  `MasterData__Sql__CustomersQuery` (only the lists that will be synced), optionally
+  `MasterData__Sql__CommandTimeoutSeconds` (default 120). Best a `SELECT` from a view per list, e.g.
+  `SELECT ItemNo, ItemName, ProductTypeCode, Unit, IsActive FROM qc.v_items`.
+- Customers are in each site's ERP. Either one `CustomersQuery` that returns a `SiteCode` column,
+  or one query per site: `MasterData__Sql__Sites__DK__CustomersQuery` (and `PL`, `IT`, `CN`), whose
+  rows get that site code. A site whose customers are in another database also gets
+  `MasterData--Sql--Sites--DK--ConnectionString` in Key Vault (default: the master data connection).
+  Example: `SELECT CustomerNo, CustomerName, Country, CASE WHEN Blocked = 1 THEN 0 ELSE 1 END AS IsActive FROM qc.v_customers`.
 - Connection string (secret) in Key Vault as `MasterData--Sql--ConnectionString`, referenced in
   `keyVaultReferences` as `MasterData__Sql__ConnectionString`. A login with `SELECT` on the views
   only, `ApplicationIntent=ReadOnly;Encrypt=True`. `MasterData__Sql__Provider` stays `SqlServer`
@@ -649,7 +667,9 @@ from the parameter named; "KV" = Key Vault reference; "default" = `appsettings.j
 | `Orders:SyncMinutes` | Order sync interval | `15` (default) | default |
 | `Orders:Sources:<site>:ProductionQuery`, `PurchaseQuery`, `CommandTimeoutSeconds` | ERP views per site | per site | `extraAppSettings` |
 | `Orders:Sources:<site>:ConnectionString` | ERP database per site | per site | KV |
-| `MasterData:Sql:ItemsQuery`, `ProductTypesQuery`, `SuppliersQuery`, `CommandTimeoutSeconds` | ERP queries for the master data sync (step 8a) | per list, only if used | `extraAppSettings` |
+| `MasterData:Sql:ItemsQuery`, `ProductTypesQuery`, `SuppliersQuery`, `CustomersQuery`, `CommandTimeoutSeconds` | ERP queries for the master data sync (step 8a) | per list, only if used | `extraAppSettings` |
+| `MasterData:Sql:Sites:<site>:CustomersQuery` | Customer query of one site's ERP (instead of one `CustomersQuery` with a `SiteCode` column) | per site, only if used | `extraAppSettings` |
+| `MasterData:Sql:Sites:<site>:ConnectionString` | That site's ERP database, when not the master data one | read-only login | KV |
 | `MasterData:Sql:ConnectionString` | ERP database for the master data sync | read-only login | KV |
 | `MasterData:Sql:Provider` | `SqlServer` (default) or `Sqlite` (tests) | `SqlServer` | default |
 | `MasterData:PowerBi:ClientSecret` | Secret of the Power BI app registration (never stored in the database or shown) | secret `MasterData--PowerBi--ClientSecret` | KV |

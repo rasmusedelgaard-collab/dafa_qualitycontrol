@@ -1,10 +1,11 @@
 // Global search in the mock (SearchService.cs): each group is read through the feature that owns
 // the register, so the scoping (sites, own supplier, shared only) is the register's own. Round 3,
 // batch A: items and customers (from the orders the user can see), NCRs, orders open their order
-// page, and the full results view pages through one kind.
+// page, and the full results view pages through one kind. Round 3, batch B: customers come from
+// the customer list (number and name, per site), with their orders and complaints.
 import type { Api } from '../api';
 import type { Order, Paged, SearchGroup, SearchHit, SearchKind, SearchResult, SelfInspectionListItem } from '../types';
-import { MAX_PAGE_SIZE } from './db';
+import { canSeeSite, MAX_PAGE_SIZE } from './db';
 import type { MockContext } from './mockApi';
 
 export const SEARCH_MIN = 2;
@@ -253,24 +254,49 @@ export function searchApi(ctx: MockContext, f: Features): Pick<Api, 'search'> {
             })),
           ),
         );
-        // Customers, as named on the orders the user can see; they open their orders.
-        const customers = grouped(
-          visibleOrders.items.filter((o) => (o.customerName ?? '').toLowerCase().includes(lower)),
-          (o) => o.customerName,
-        );
-        groups.push(
-          group(
-            w,
-            'customers',
-            customers.length,
-            pageOf(w, 'customers', customers).map((g) => ({
-              id: `customer:${g.key}`,
-              title: g.key,
-              orders: g.orders,
-              link: `/orders?customer=${encodeURIComponent(g.key)}`,
-            })),
-          ),
-        );
+        // Customers from the customer list of the visible sites; each opens its orders at its site
+        // and links to its complaints. Before the first customer sync: the names on the orders.
+        const master = db.customers.filter((c) => canSeeSite(u, c.siteId));
+        if (master.length > 0) {
+          const customers = master
+            .filter((c) => c.number.toLowerCase().includes(lower) || c.name.toLowerCase().includes(lower))
+            .sort((a, b) => Number(b.isActive) - Number(a.isActive) || a.name.localeCompare(b.name) || a.number.localeCompare(b.number));
+          groups.push(
+            group(
+              w,
+              'customers',
+              customers.length,
+              pageOf(w, 'customers', customers).map((c) => ({
+                id: c.id,
+                title: c.name,
+                subtitle: c.number,
+                siteCode: c.siteCode,
+                orders: db.orders.filter((o) => o.siteId === c.siteId && o.customerName === c.name).length,
+                complaints: db.complaints.filter((x) => x.customerId === c.id).length,
+                complaintsLink: `/complaints?site=${c.siteId}&customer=${c.id}&status=all`,
+                link: `/orders?customer=${encodeURIComponent(c.name)}&site=${c.siteId}`,
+              })),
+            ),
+          );
+        } else {
+          const customers = grouped(
+            visibleOrders.items.filter((o) => (o.customerName ?? '').toLowerCase().includes(lower)),
+            (o) => o.customerName,
+          );
+          groups.push(
+            group(
+              w,
+              'customers',
+              customers.length,
+              pageOf(w, 'customers', customers).map((g) => ({
+                id: `customer:${g.key}`,
+                title: g.key,
+                orders: g.orders,
+                link: `/orders?customer=${encodeURIComponent(g.key)}`,
+              })),
+            ),
+          );
+        }
         if (u.roles.includes('Admin')) {
           const templates = (await f.getTemplates()).filter((t) => t.name.toLowerCase().includes(lower) || (t.description ?? '').toLowerCase().includes(lower));
           groups.push(

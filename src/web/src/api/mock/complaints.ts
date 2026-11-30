@@ -1,17 +1,16 @@
 // Release 4 (P18): customer complaints in the mock, with the same rules as ComplaintService.
 import type { Api } from '../api';
-import type { Complaint, ComplaintListItem, ComplaintPermissions, ComplaintQuery, ComplaintStats, ComplaintStatus, Id, LanguageCode, LinkedRecord, Severity } from '../types';
+import type { AttachmentKind, Complaint, ComplaintAttachment, ComplaintListItem, ComplaintPermissions, ComplaintQuery, ComplaintStatus, Id, LanguageCode, LinkedRecord, Severity } from '../types';
 import { SEVERITIES } from '../types';
-import { canSeeSite, MAX_PAGE_SIZE, newId, nowIso, seesAllSites, type MockDb, type MockUser } from './db';
+import { canSeeSite, MAX_PAGE_SIZE, newId, nowIso, type MockDb, type MockUser } from './db';
 import { fail, invalid, type MockContext } from './mockApi';
 import { addDays, capasApi, todayIso } from './capas';
 import { flowApi, linkedInspection, notifyFlow } from './flow';
-import { isImage, MAX_PHOTO_BYTES, toDataUrl } from './media';
+import { toDataUrl } from './media';
+import { matchCustomer } from './customers';
 
-export interface MockComplaintPhoto {
-  id: Id;
-  caption: string | null;
-  uploadedAt: string;
+/** Round 3, batch B: an attached file with its content as a data URL. */
+export interface MockComplaintAttachment extends Omit<ComplaintAttachment, 'uploadedByName'> {
   uploadedById: Id;
   dataUrl: string;
 }
@@ -20,6 +19,9 @@ export interface MockComplaint {
   id: Id;
   number: string;
   siteId: Id;
+  /** Round 3, batch B: the customer of the customer list; null when not linked. */
+  customerId: Id | null;
+  customerNo: string | null;
   customerName: string;
   customerReference: string | null;
   receivedOn: string;
@@ -45,14 +47,44 @@ export interface MockComplaint {
   ncrId: Id | null;
   capaId: Id | null;
   inspectionIds: Id[];
-  photos: MockComplaintPhoto[];
+  attachments: MockComplaintAttachment[];
   createdAt: string;
   createdById: Id;
   updatedAt: string;
   version: Id;
 }
 
-export const MAX_COMPLAINT_PHOTOS = 30;
+export const MAX_COMPLAINT_ATTACHMENTS = 50;
+
+/** What a complaint accepts (AttachmentFileTypes): by extension, with a content check for text. */
+const FILE_TYPES: Record<string, { kind: AttachmentKind; contentType: string; inline: boolean }> = {
+  pdf: { kind: 'pdf', contentType: 'application/pdf', inline: true },
+  jpg: { kind: 'image', contentType: 'image/jpeg', inline: true },
+  jpeg: { kind: 'image', contentType: 'image/jpeg', inline: true },
+  png: { kind: 'image', contentType: 'image/png', inline: true },
+  webp: { kind: 'image', contentType: 'image/webp', inline: true },
+  gif: { kind: 'image', contentType: 'image/gif', inline: true },
+  heic: { kind: 'image', contentType: 'image/heic', inline: false },
+  docx: { kind: 'word', contentType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', inline: false },
+  doc: { kind: 'word', contentType: 'application/msword', inline: false },
+  xlsx: { kind: 'excel', contentType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', inline: false },
+  xls: { kind: 'excel', contentType: 'application/vnd.ms-excel', inline: false },
+  pptx: { kind: 'powerpoint', contentType: 'application/vnd.openxmlformats-officedocument.presentationml.presentation', inline: false },
+  ppt: { kind: 'powerpoint', contentType: 'application/vnd.ms-powerpoint', inline: false },
+  msg: { kind: 'email', contentType: 'application/vnd.ms-outlook', inline: false },
+  eml: { kind: 'email', contentType: 'message/rfc822', inline: false },
+  txt: { kind: 'text', contentType: 'text/plain', inline: false },
+  csv: { kind: 'text', contentType: 'text/csv', inline: false },
+};
+export const ACCEPTED_FILES = 'Attach a PDF, an image (JPEG, PNG, WebP, GIF, HEIC), an Office document (Word, Excel, PowerPoint), an e-mail (.eml, .msg) or a text file (.txt, .csv).';
+
+/** The file name to keep: no folders or control characters, at most 200 characters. */
+const cleanName = (fileName: string) => {
+  const base = fileName.replace(/\\/g, '/').split('/').pop() ?? '';
+  // eslint-disable-next-line no-control-regex
+  const clean = base.replace(/[\u0000-\u001f:*?"<>|]/g, '_').trim().replace(/^\.+|\.+$/g, '');
+  return clean.slice(0, 200) || 'file';
+};
 export const DEFAULT_RESPONSE_DAYS = 14;
 
 // ----- Rules (ComplaintService) -----
@@ -72,6 +104,7 @@ export function complaintPermissions(c: MockComplaint, u: MockUser): ComplaintPe
     canClose: c.status === 'Responded' && isManager(c, u),
     canReopen: (c.status === 'Responded' || c.status === 'Closed') && isManager(c, u),
     canLink,
+    canDeleteAttachments: open(c) && canSeeSite(u, c.siteId) && (isManager(c, u) || isOwner(c, u) || c.createdById === u.id),
     canRaiseCapa: isManager(c, u) && !c.capaId && c.status !== 'Closed',
   };
 }
@@ -90,7 +123,7 @@ const linkedOf = (db: MockDb, kind: 'ncr' | 'capa', id: Id | null): LinkedRecord
 
 export function toComplaintDto(db: MockDb, c: MockComplaint, u: MockUser, today: string = todayIso()): Complaint {
   const name = (id: Id | null) => db.users.find((x) => x.id === id)?.name ?? '';
-  const { inspectionIds, photos, createdById, closedById, ncrId, capaId, updatedAt: _u, ...rest } = c;
+  const { inspectionIds, attachments, createdById, closedById, ncrId, capaId, updatedAt: _u, ...rest } = c;
   void _u;
   return {
     ...rest,
@@ -105,7 +138,17 @@ export function toComplaintDto(db: MockDb, c: MockComplaint, u: MockUser, today:
       const i = db.inspections.find((x) => x.id === id);
       return i ? [linkedInspection(i)] : [];
     }),
-    photos: photos.map((p) => ({ id: p.id, caption: p.caption, uploadedAt: p.uploadedAt, uploadedByName: name(p.uploadedById) })),
+    attachments: attachments.map((a) => ({
+      id: a.id,
+      fileName: a.fileName,
+      contentType: a.contentType,
+      kind: a.kind,
+      size: a.size,
+      previewable: a.previewable,
+      caption: a.caption,
+      uploadedAt: a.uploadedAt,
+      uploadedByName: name(a.uploadedById),
+    })),
     createdByName: name(createdById),
     history: db.audit.filter((a) => a.entityType === 'Complaint' && a.entityId === c.id).map((a) => ({ at: a.at, userName: a.userName, action: a.action, text: a.text })),
     can: complaintPermissions(c, u),
@@ -118,6 +161,8 @@ function toListItem(db: MockDb, c: MockComplaint, today: string): ComplaintListI
     number: c.number,
     siteId: c.siteId,
     siteCode: db.sites.find((s) => s.id === c.siteId)?.code ?? '',
+    customerId: c.customerId,
+    customerNo: c.customerNo,
     customerName: c.customerName,
     customerReference: c.customerReference,
     receivedOn: c.receivedOn,
@@ -134,7 +179,7 @@ function toListItem(db: MockDb, c: MockComplaint, today: string): ComplaintListI
     responseDue: c.responseDue,
     overdue: complaintOverdue(c, today),
     justified: c.justified,
-    photos: c.photos.length,
+    attachments: c.attachments.length,
     description: c.description,
     createdAt: c.createdAt,
   };
@@ -144,22 +189,6 @@ function toListItem(db: MockDb, c: MockComplaint, today: string): ComplaintListI
 export function complaintsOfInspection(db: MockDb, inspectionId: Id, u: MockUser): LinkedRecord[] {
   if (u.isExternal) return [];
   return db.complaints.filter((c) => c.inspectionIds.includes(inspectionId)).map((c) => ({ id: c.id, number: c.number, status: c.status, defectId: null }));
-}
-
-/** The dashboard tile (ComplaintService.StatsAsync). */
-export function complaintStats(db: MockDb, u: MockUser, siteId: Id | undefined, supplierId: Id | undefined, from: string, to: string, previousFrom: string, previousTo: string): ComplaintStats {
-  const today = todayIso();
-  const rows = db.complaints.filter((c) => (seesAllSites(u) || u.siteIds.includes(c.siteId)) && (!siteId || c.siteId === siteId) && (!supplierId || c.supplierId === supplierId));
-  const answered = rows.filter((c) => !!c.respondedAt && c.respondedAt.slice(0, 10) >= from && c.respondedAt.slice(0, 10) <= to);
-  const days = (c: MockComplaint) => (Date.parse(`${c.respondedAt!.slice(0, 10)}T00:00:00Z`) - Date.parse(`${c.receivedOn}T00:00:00Z`)) / 86_400_000;
-  return {
-    received: rows.filter((c) => c.receivedOn >= from && c.receivedOn <= to).length,
-    previousReceived: rows.filter((c) => c.receivedOn >= previousFrom && c.receivedOn <= previousTo).length,
-    open: rows.filter((c) => c.status !== 'Closed').length,
-    overdue: rows.filter((c) => complaintOverdue(c, today)).length,
-    justifiedRate: answered.length === 0 ? null : Math.round((1000 * answered.filter((c) => c.justified === true).length) / answered.length) / 10,
-    avgDaysToRespond: answered.length === 0 ? null : Math.round((10 * answered.reduce((s, c) => s + days(c), 0)) / answered.length) / 10,
-  };
 }
 
 // ----- Notifications (RecordNotifier) -----
@@ -209,8 +238,8 @@ type ComplaintsApi = Pick<
   | 'unlinkComplaint'
   | 'raiseComplaintCapa'
   | 'raiseComplaintNcr'
-  | 'addComplaintPhoto'
-  | 'deleteComplaintPhoto'
+  | 'addComplaintAttachment'
+  | 'deleteComplaintAttachment'
 >;
 
 const csvCell = (v: string | number | boolean | null | undefined) => {
@@ -253,7 +282,7 @@ export function complaintsApi(ctx: MockContext): ComplaintsApi {
     const today = todayIso();
     const statuses = (query.status ?? '').split(',').map((s) => s.trim()).filter(Boolean);
     const q = query.q?.trim().toLowerCase() ?? '';
-    const customer = query.customer?.trim().toLowerCase() ?? '';
+    const categoryTypes = query.defectCategoryId ? (db.defectCategories.find((x) => x.id === query.defectCategoryId)?.types.map((t) => t.id) ?? []) : null;
     return db.complaints
       .filter((c) => canSeeSite(u, c.siteId))
       .filter((c) => (!query.siteId || c.siteId === query.siteId) && (statuses.length === 0 || statuses.includes(c.status)))
@@ -261,17 +290,41 @@ export function complaintsApi(ctx: MockContext): ComplaintsApi {
       .filter((c) => (!query.supplierId || c.supplierId === query.supplierId) && (!query.defectTypeId || c.defectTypeId === query.defectTypeId))
       .filter((c) => (!query.inspectionId || c.inspectionIds.includes(query.inspectionId)) && (!query.overdue || complaintOverdue(c, today)))
       .filter((c) => (!query.from || c.receivedOn >= query.from) && (!query.to || c.receivedOn <= query.to))
-      .filter((c) => !customer || c.customerName.toLowerCase().includes(customer))
-      .filter((c) => !q || [c.number, c.customerName, c.customerReference ?? '', c.orderNo, c.itemNo, c.itemName, c.lotNo, c.description].some((v) => v.toLowerCase().includes(q)))
+      .filter((c) => (!query.customerId || c.customerId === query.customerId) && (query.linked === undefined || !!c.customerId === query.linked))
+      .filter((c) => (!categoryTypes || (!!c.defectTypeId && categoryTypes.includes(c.defectTypeId))) && (!query.itemNo || c.itemNo === query.itemNo.trim()))
+      .filter((c) => !q || [c.number, c.customerNo ?? '', c.customerName, c.customerReference ?? '', c.orderNo, c.itemNo, c.itemName, c.lotNo, c.description].some((v) => v.toLowerCase().includes(q)))
       .sort((a, b) => Number(a.status === 'Closed') - Number(b.status === 'Closed') || b.receivedOn.localeCompare(a.receivedOn) || b.createdAt.localeCompare(a.createdAt));
+  };
+
+  /**
+   * Round 3, batch B: the customer (ComplaintService.ApplyCustomerAsync): one of the site's list, or
+   * the typed name matched to it; free text only for a site without customers, or the unchanged text
+   * of a complaint that is not linked.
+   */
+  const applyCustomer = (c: MockComplaint, input: Parameters<Api['createComplaint']>[0], isNew: boolean) => {
+    if (input.customerId) {
+      const chosen = db.customers.find((x) => x.id === input.customerId);
+      if (!chosen || chosen.siteId !== c.siteId || (!chosen.isActive && c.customerId !== chosen.id)) return invalid('customerId', "Choose a customer of the complaint's site.");
+      Object.assign(c, { customerId: chosen.id, customerNo: chosen.number, customerName: chosen.name });
+      return;
+    }
+    const typed = input.customerName?.trim() ?? '';
+    const match = matchCustomer(db, c.siteId, typed);
+    if (match) {
+      Object.assign(c, { customerId: match.id, customerNo: match.number, customerName: match.name });
+      return;
+    }
+    const keepsLegacy = !isNew && !c.customerId && typed === c.customerName;
+    if (!keepsLegacy && db.customers.some((x) => x.siteId === c.siteId && x.isActive)) invalid('customerId', 'Choose the customer from the customer list.');
+    if (!typed) invalid('customerName', 'Customer is required.');
+    if (typed.length > 200) invalid('customerName', 'Customer can be at most 200 characters.');
+    Object.assign(c, { customerId: null, customerNo: null, customerName: typed });
   };
 
   /** Fields of create and update (ComplaintService.ApplyAsync). */
   const apply = (c: MockComplaint, input: Parameters<Api['createComplaint']>[0], isNew: boolean) => {
-    const customerName = input.customerName?.trim() ?? '';
+    applyCustomer(c, input, isNew);
     const description = input.description?.trim() ?? '';
-    if (!customerName) invalid('customerName', 'Customer is required.');
-    if (customerName.length > 200) invalid('customerName', 'Customer can be at most 200 characters.');
     if (!description) invalid('description', 'Description is required.');
     if (description.length > 4000) invalid('description', 'Description can be at most 4000 characters.');
     if ((input.customerReference ?? '').trim().length > 100) invalid('customerReference', "The customer's reference can be at most 100 characters.");
@@ -283,7 +336,6 @@ export function complaintsApi(ctx: MockContext): ComplaintsApi {
     if (input.defectTypeId && !defectType) invalid('defectTypeId', 'The defect type was not found.');
     if (input.supplierId && !db.suppliers.some((s) => s.id === input.supplierId)) invalid('supplierId', 'The supplier was not found.');
     Object.assign(c, {
-      customerName,
       customerReference: input.customerReference?.trim() || null,
       orderNo: input.orderNo?.trim() ?? '',
       itemNo: input.itemNo?.trim() ?? '',
@@ -312,10 +364,10 @@ export function complaintsApi(ctx: MockContext): ComplaintsApi {
     exportComplaints: async (query = {}) => {
       const u = internal();
       const today = todayIso();
-      const head = ['Number', 'Site', 'Customer', 'Customer reference', 'Received', 'Order', 'Item', 'Item name', 'Lot', 'Severity', 'Status', 'Owner', 'Response due', 'Overdue', 'Justified', 'Supplier', 'Description', 'Closed (UTC)'];
+      const head = ['Number', 'Site', 'Customer no', 'Customer', 'Customer linked', 'Customer reference', 'Received', 'Order', 'Item', 'Item name', 'Lot', 'Severity', 'Status', 'Owner', 'Response due', 'Overdue', 'Justified', 'Supplier', 'Attachments', 'Description', 'Closed (UTC)'];
       const lines = filtered(query, u).map((c) => {
         const i = toListItem(db, c, today);
-        return [i.number, i.siteCode, i.customerName, i.customerReference, i.receivedOn, i.orderNo, i.itemNo, i.itemName, i.lotNo, i.severity, i.status, i.ownerName, i.responseDue, i.overdue ? 'Yes' : 'No', c.justified === null ? '' : c.justified ? 'Yes' : 'No', i.supplierName, c.description, c.closedAt?.slice(0, 16).replace('T', ' ')]
+        return [i.number, i.siteCode, i.customerNo, i.customerName, i.customerId ? 'Yes' : 'No', i.customerReference, i.receivedOn, i.orderNo, i.itemNo, i.itemName, i.lotNo, i.severity, i.status, i.ownerName, i.responseDue, i.overdue ? 'Yes' : 'No', c.justified === null ? '' : c.justified ? 'Yes' : 'No', i.supplierName, i.attachments, c.description, c.closedAt?.slice(0, 16).replace('T', ' ')]
           .map(csvCell)
           .join(';');
       });
@@ -338,12 +390,12 @@ export function complaintsApi(ctx: MockContext): ComplaintsApi {
       forbid(canSeeSite(u, siteId), 'You do not have access to this site.');
       if (!db.sites.some((s) => s.id === siteId && s.isActive)) invalid('siteId', 'Choose the site.');
       const filled = inspection
-        ? { ...input, orderNo: input.orderNo ?? inspection.orderNo, itemNo: input.itemNo ?? inspection.itemNo, itemName: input.itemName ?? inspection.itemName, customerName: input.customerName ?? inspection.customerName, supplierId: input.supplierId ?? inspection.supplierId }
+        ? { ...input, orderNo: input.orderNo ?? inspection.orderNo, itemNo: input.itemNo ?? inspection.itemNo, itemName: input.itemName ?? inspection.itemName, customerName: input.customerId ? input.customerName : (input.customerName ?? inspection.customerName), supplierId: input.supplierId ?? inspection.supplierId }
         : input;
       const now = nowIso();
       const c: MockComplaint = {
-        id: newId(), number: '', siteId, customerName: '', customerReference: null, receivedOn: todayIso(), orderNo: '', itemNo: '', itemName: '', lotNo: '', quantity: null, unit: 'pcs', defectTypeId: null, supplierId: null, description: '', severity: 'Major',
-        status: 'Open', ownerId: u.id, responseDue: '', justified: null, response: null, respondedAt: null, closureComment: null, closedAt: null, closedById: null, ncrId: null, capaId: null, inspectionIds: inspection ? [inspection.id] : [], photos: [],
+        id: newId(), number: '', siteId, customerId: null, customerNo: null, customerName: '', customerReference: null, receivedOn: todayIso(), orderNo: '', itemNo: '', itemName: '', lotNo: '', quantity: null, unit: 'pcs', defectTypeId: null, supplierId: null, description: '', severity: 'Major',
+        status: 'Open', ownerId: u.id, responseDue: '', justified: null, response: null, respondedAt: null, closureComment: null, closedAt: null, closedById: null, ncrId: null, capaId: null, inspectionIds: inspection ? [inspection.id] : [], attachments: [],
         createdAt: now, createdById: u.id, updatedAt: now, version: newId(),
       };
       apply(c, filled, true);
@@ -530,37 +582,56 @@ export function complaintsApi(ctx: MockContext): ComplaintsApi {
       return toComplaintDto(db, c, u);
     },
 
-    addComplaintPhoto: async (id, file, caption) => {
+    addComplaintAttachment: async (id, file, fileName, caption) => {
       const u = internal();
       const c = find(id, u);
-      forbid(complaintPermissions(c, u).canLink, 'Photos can be added while the complaint is not closed.');
-      if (!isImage(file)) invalid('file', 'Upload a JPEG, PNG or WebP photo.');
+      forbid(complaintPermissions(c, u).canLink, 'Files can be attached while the complaint is not closed.');
       const maxMb = db.general.maxUploadMb;
-      if (file.size > Math.min(MAX_PHOTO_BYTES, maxMb * 1024 * 1024)) invalid('file', `The photo is too large (at most ${maxMb} MB).`);
+      if (file.size === 0) invalid('file', 'The file is empty.');
+      if (file.size > maxMb * 1024 * 1024) invalid('file', `The file is too large (at most ${maxMb} MB).`);
       if ((caption ?? '').length > 500) invalid('caption', 'Caption can be at most 500 characters.');
-      if (c.photos.length >= MAX_COMPLAINT_PHOTOS) invalid('file', `A complaint can have at most ${MAX_COMPLAINT_PHOTOS} photos.`);
-      c.photos.push({ id: newId(), caption: caption?.trim() || null, uploadedAt: nowIso(), uploadedById: u.id, dataUrl: await toDataUrl(file) });
+      if (c.attachments.length >= MAX_COMPLAINT_ATTACHMENTS) invalid('file', `A complaint can have at most ${MAX_COMPLAINT_ATTACHMENTS} files.`);
+      const name = cleanName(fileName);
+      const type = FILE_TYPES[name.split('.').pop()?.toLowerCase() ?? ''];
+      if (!type) return invalid('file', ACCEPTED_FILES);
+      if (type.kind === 'text' || type.contentType === 'message/rfc822') {
+        const head = (await file.slice(0, 512).text()).trimStart().toLowerCase();
+        if (/^(<!doctype html|<html|<script|<svg)/.test(head)) invalid('file', ACCEPTED_FILES);
+      }
+      c.attachments.push({
+        id: newId(),
+        fileName: name,
+        contentType: type.contentType,
+        kind: type.kind,
+        size: file.size,
+        previewable: type.inline,
+        caption: caption?.trim() || null,
+        uploadedAt: nowIso(),
+        uploadedById: u.id,
+        dataUrl: await toDataUrl(new Blob([file], { type: type.contentType })),
+      });
       c.updatedAt = nowIso();
-      audit(c, 'Photo added', `Photo added to complaint ${c.number}.`);
+      audit(c, 'File attached', `${name} attached to complaint ${c.number}.`);
       return toComplaintDto(db, c, u);
     },
 
-    deleteComplaintPhoto: async (id, photoId) => {
+    deleteComplaintAttachment: async (id, attachmentId) => {
       const u = internal();
       const c = find(id, u);
-      forbid(complaintPermissions(c, u).canLink, 'Photos can be removed while the complaint is not closed.');
-      if (!c.photos.some((p) => p.id === photoId)) fail(404, 'Not found', 'The photo was not found.');
-      c.photos = c.photos.filter((p) => p.id !== photoId);
-      audit(c, 'Photo removed', `Photo removed from complaint ${c.number}.`);
+      forbid(complaintPermissions(c, u).canDeleteAttachments, 'Files can be removed by those who may change the complaint, while it is open or under investigation.');
+      const file = c.attachments.find((p) => p.id === attachmentId) ?? fail(404, 'Not found', 'The file was not found.');
+      c.attachments = c.attachments.filter((p) => p.id !== attachmentId);
+      c.updatedAt = nowIso();
+      audit(c, 'File removed', `${file.fileName} removed from complaint ${c.number}.`);
       return toComplaintDto(db, c, u);
     },
   };
 }
 
-/** Address of a complaint photo for an <img> (the data URL; empty when not visible). */
-export function complaintPhotoUrl(db: MockDb, u: MockUser | undefined, id: Id, photoId: Id): string {
+/** Address of an attached file (the data URL; empty when not visible). */
+export function complaintAttachmentUrl(db: MockDb, u: MockUser | undefined, id: Id, attachmentId: Id): string {
   if (!u || u.isExternal) return '';
   const c = db.complaints.find((x) => x.id === id);
   if (!c || !canSeeSite(u, c.siteId)) return '';
-  return c.photos.find((p) => p.id === photoId)?.dataUrl ?? '';
+  return c.attachments.find((p) => p.id === attachmentId)?.dataUrl ?? '';
 }

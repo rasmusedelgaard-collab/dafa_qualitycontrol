@@ -114,6 +114,9 @@ export function Suppliers() {
       className: 'num nowrap',
       render: (s) => (s.overdueCapas > 0 ? <span className="capa-overdue">{t('sup.capasOverdue', { open: s.openCapas, overdue: s.overdueCapas })}</span> : formatNumber(s.openCapas)),
     },
+    // Round 3, batch B: NCRs raised and complaints received in the period, apart from the score.
+    { key: 'ncrs', sortKey: 'ncrs', header: t('nav.ncr'), className: 'num', render: (s) => formatNumber(s.ncrs) },
+    { key: 'complaints', sortKey: 'complaints', header: t('dash.recComplaintsShort'), className: 'num', render: (s) => formatNumber(s.complaints) },
     // Release 4 (P15): supplier self-inspections, apart from the score.
     { key: 'self', header: <span title={t('self.scoreHint')}>{t('self.scoreColumn')}</span>, label: t('self.scoreColumn'), className: 'num nowrap', render: (s) => <SelfScore score={s} /> },
   ];
@@ -123,6 +126,8 @@ export function Suppliers() {
     { value: 'name', label: t('sup.sortName') },
     { value: '-copq', label: t('sup.sortCopq') },
     { value: '-inspections', label: t('sup.sortInspections') },
+    { value: '-ncrs', label: t('sup.sortNcrs') },
+    { value: '-complaints', label: t('sup.sortComplaints') },
   ];
 
   return (
@@ -179,6 +184,12 @@ export function Suppliers() {
                       </span>
                       <span className={s.overdueCapas > 0 ? 'capa-overdue' : undefined}>
                         {t('sup.capas')}: {s.overdueCapas > 0 ? t('sup.capasOverdue', { open: s.openCapas, overdue: s.overdueCapas }) : formatNumber(s.openCapas)}
+                      </span>
+                      <span>
+                        {t('nav.ncr')}: {formatNumber(s.ncrs)}
+                      </span>
+                      <span>
+                        {t('dash.recComplaintsShort')}: {formatNumber(s.complaints)}
                       </span>
                       {s.selfInspections ? (
                         <span>

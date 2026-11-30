@@ -9,14 +9,15 @@ import type { Item, MasterDataEntity, MasterDataStatus, MasterDataSync, PowerBiS
 import { qk, useApi, useLookups } from '../../app/context';
 import { Button, Card, CardTitle, ChipSelect, EmptyState, ErrorState, Field, Modal, Pager, Pill, Select, SkeletonRows, Table, Textarea, TextInput, usePaging, useToast, type Column } from '../../components';
 import { formatDateTime } from '../../lib/dates';
+import { ORIGIN_LABEL } from '../../lib/format';
 import { fieldErrors } from '../../lib/errors';
 import { useText } from '../../i18n';
 import { LinkedDocuments } from './LinkedDocuments';
 import { useDebouncedValue } from '../../lib/useDebouncedValue';
 
 const SOURCE_LABEL: Record<SyncSource, string> = { None: 'Kept here', Sql: 'ERP SQL', PowerBi: 'Power BI' };
-const ENTITY_LABEL: Record<MasterDataEntity, string> = { Items: 'Items', ProductTypes: 'Product types', Suppliers: 'Suppliers' };
-const ENTITIES: MasterDataEntity[] = ['Items', 'ProductTypes', 'Suppliers'];
+const ENTITY_LABEL: Record<MasterDataEntity, string> = { Items: 'Items', ProductTypes: 'Product types', Suppliers: 'Suppliers', Customers: 'Customers' };
+const ENTITIES: MasterDataEntity[] = ['Items', 'ProductTypes', 'Suppliers', 'Customers'];
 
 function scheduleLabel(hours: number): string {
   if (hours === 0) return 'Only when I press Sync now';
@@ -41,8 +42,13 @@ function useMasterDataMutation<T>(fn: (value: T) => Promise<MasterDataSync>, mes
     onSuccess: async (saved) => {
       setErrors({});
       client.setQueryData(qk.admin('master-data'), saved);
-      // A sync changes items, product types and suppliers.
-      await Promise.all([client.invalidateQueries({ queryKey: qk.lookups }), client.invalidateQueries({ queryKey: qk.admin('items') })]);
+      // A sync changes items, product types, suppliers and customers (and links complaints).
+      await Promise.all([
+        client.invalidateQueries({ queryKey: qk.lookups }),
+        client.invalidateQueries({ queryKey: qk.admin('items') }),
+        client.invalidateQueries({ queryKey: qk.customers() }),
+        client.invalidateQueries({ queryKey: qk.complaints() }),
+      ]);
       toast.show(typeof message === 'string' ? message : message(saved));
     },
     onError: (e) => {
@@ -108,7 +114,7 @@ export function ItemsSection() {
     { key: 'type', header: 'Product type', render: (i) => typeName(i.productTypeCode) },
     { key: 'unit', header: 'Unit', render: (i) => i.unit },
     { key: 'active', header: 'Status', render: (i) => <Pill tone={i.isActive ? 'green' : 'gray'}>{i.isActive ? 'Active' : 'Inactive'}</Pill> },
-    { key: 'source', header: 'Source', render: (i) => (i.source === 'Manual' ? 'Manual' : SOURCE_LABEL[i.source]) },
+    { key: 'source', header: 'Source', render: (i) => ORIGIN_LABEL[i.source] },
   ];
   const data = list.data;
   const filtered = !!(search || productTypeCode || activeFilter);
@@ -163,7 +169,7 @@ export function ItemsSection() {
                       </Pill>
                     </span>
                     <span className="audit-card__text">{i.name}</span>
-                    <span className="caption">{[typeName(i.productTypeCode), i.unit, i.source === 'Manual' ? 'Manual' : SOURCE_LABEL[i.source]].join(' · ')}</span>
+                    <span className="caption">{[typeName(i.productTypeCode), i.unit, ORIGIN_LABEL[i.source]].join(' · ')}</span>
                   </button>
                 </li>
               ))}
@@ -269,7 +275,7 @@ export function DataSyncSection() {
   }
   return (
     <>
-      <SourcesCard key={JSON.stringify([md.data.items, md.data.productTypes, md.data.suppliers, md.data.scheduleHours])} data={md.data} />
+      <SourcesCard key={JSON.stringify([md.data.items, md.data.productTypes, md.data.suppliers, md.data.customers, md.data.scheduleHours])} data={md.data} />
       <StatusCard data={md.data} />
       <SqlCard data={md.data} />
     </>
@@ -281,8 +287,9 @@ function SourcesCard({ data }: { data: MasterDataSync }) {
   const [items, setItems] = useState<SyncSource>(data.items);
   const [productTypes, setProductTypes] = useState<SyncSource>(data.productTypes);
   const [suppliers, setSuppliers] = useState<SyncSource>(data.suppliers);
+  const [customers, setCustomers] = useState<SyncSource>(data.customers);
   const [scheduleHours, setSchedule] = useState(data.scheduleHours);
-  const { mutation, errors } = useMasterDataMutation(() => api.saveMasterDataSync({ items, productTypes, suppliers, scheduleHours }), 'Data sync saved.');
+  const { mutation, errors } = useMasterDataMutation(() => api.saveMasterDataSync({ items, productTypes, suppliers, customers, scheduleHours }), 'Data sync saved.');
   const sourceOptions = (['None', 'Sql', 'PowerBi'] as SyncSource[]).map((s) => ({ value: s, label: s === 'None' ? 'None (by hand)' : SOURCE_LABEL[s] }));
   const pick = (label: string, value: SyncSource, set: (v: SyncSource) => void, field: string) => (
     <Field label={label} error={errors[field]}>
@@ -293,7 +300,7 @@ function SourcesCard({ data }: { data: MasterDataSync }) {
     <Card pad>
       <CardTitle>Sync sources</CardTitle>
       <p className="muted settings-intro">
-        Where items, product types and suppliers come from. A sync adds new rows and updates existing ones by their number or code. It never deletes: a row the source no longer has is set inactive. While a list is synced, it can only be
+        Where items, product types, suppliers and customers come from. Customers are only ever synced (from each site's ERP): they cannot be kept by hand. A sync adds new rows and updates existing ones by their number or code. It never deletes: a row the source no longer has is set inactive. While a list is synced, it can only be
         changed in the source (product types and suppliers can still be set inactive here). Every run is in the audit log with its counts.
       </p>
       <form
@@ -307,6 +314,7 @@ function SourcesCard({ data }: { data: MasterDataSync }) {
           {pick('Items', items, setItems, 'items')}
           {pick('Product types', productTypes, setProductTypes, 'productTypes')}
           {pick('Suppliers', suppliers, setSuppliers, 'suppliers')}
+          {pick('Customers', customers, setCustomers, 'customers')}
           <Field label="Schedule" error={errors.scheduleHours} hint="The check runs every 15 minutes.">
             {(p) => <Select {...p} options={data.scheduleChoices.map((h) => ({ value: String(h), label: scheduleLabel(h) }))} value={String(scheduleHours)} onChange={(e) => setSchedule(Number(e.target.value))} />}
           </Field>
@@ -431,6 +439,8 @@ function SqlCard({ data }: { data: MasterDataSync }) {
         <dd>{yes(data.sql.productTypesQuery)}</dd>
         <dt>Suppliers query</dt>
         <dd>{yes(data.sql.suppliersQuery)}</dd>
+        <dt>Customers query (group-wide, or per site)</dt>
+        <dd>{data.sql.customerSites.length > 0 ? `${yes(data.sql.customersQuery)}: ${data.sql.customerSites.join(', ')}` : yes(data.sql.customersQuery)}</dd>
       </dl>
       <TestButton source="sql" />
     </Card>
@@ -469,16 +479,17 @@ function PowerBiForm({ data }: { data: MasterDataSync }) {
     itemsQuery: pb.itemsQuery,
     productTypesQuery: pb.productTypesQuery,
     suppliersQuery: pb.suppliersQuery,
+    customersQuery: pb.customersQuery,
   });
   const { mutation, errors } = useMasterDataMutation((v: PowerBiSettingsInput) => api.savePowerBi(v), 'Power BI settings saved.');
   const set = (patch: Partial<PowerBiSettingsInput>) => setForm((f) => ({ ...f, ...patch }));
-  const used = ENTITIES.filter((e) => (e === 'Items' ? data.items : e === 'ProductTypes' ? data.productTypes : data.suppliers) === 'PowerBi');
+  const used = ENTITIES.filter((e) => ({ Items: data.items, ProductTypes: data.productTypes, Suppliers: data.suppliers, Customers: data.customers })[e] === 'PowerBi');
   const id = (label: string, field: 'tenantId' | 'clientId' | 'workspaceId' | 'datasetId', hint: string) => (
     <Field label={label} error={errors[field]} hint={hint}>
       {(p) => <TextInput {...p} spellCheck={false} autoComplete="off" value={form[field]} onChange={(e) => set({ [field]: e.target.value })} />}
     </Field>
   );
-  const query = (label: string, field: 'itemsQuery' | 'productTypesQuery' | 'suppliersQuery', columns: string) => (
+  const query = (label: string, field: 'itemsQuery' | 'productTypesQuery' | 'suppliersQuery' | 'customersQuery', columns: string) => (
     <Field label={label} optional error={errors[field]} hint={`A table name or a DAX query. Columns: ${columns}.`}>
       {(p) => <Textarea {...p} rows={3} spellCheck={false} className="code-input" value={form[field]} onChange={(e) => set({ [field]: e.target.value })} />}
     </Field>
@@ -523,6 +534,7 @@ function PowerBiForm({ data }: { data: MasterDataSync }) {
           {query('Items', 'itemsQuery', 'ItemNo, ItemName, ProductTypeCode, Unit, IsActive')}
           {query('Product types', 'productTypesQuery', 'ProductTypeCode, Name (NameDa, NamePl, NameIt), IsActive')}
           {query('Suppliers', 'suppliersQuery', 'SupplierNumber, SupplierName, Email, Country, RegistrationNumber, IsActive')}
+          {query('Customers', 'customersQuery', 'SiteCode, CustomerNo, CustomerName, Country, IsActive')}
           <div className="settings-actions">
             <Button type="submit" loading={mutation.isPending}>
               Save

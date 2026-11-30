@@ -22,7 +22,8 @@ import { searchApi } from './search';
 import { mockLogoUrl, settingsApi } from './settings';
 import { flowApi, seedFlowDemo } from './flow';
 import { eightDApi } from './eightD';
-import { complaintPhotoUrl, complaintsApi } from './complaints';
+import { complaintAttachmentUrl, complaintsApi } from './complaints';
+import { customersApi } from './customers';
 import { selfInspectionPhotoUrl, selfInspectionsApi } from './selfInspections';
 import { seedRecordsDemo } from './seedRecords';
 import { aiApi, emailApi, outboxDto, reportingApi, seedIntegrationDemo } from './integrations';
@@ -190,7 +191,9 @@ export function createMockApi(options: MockOptions = {}): Api & { ctx: MockConte
     ...wrap(capas, {}),
     ...wrap(eightDApi(ctx), {}),
     ...wrap(complaints, {}),
-    complaintPhotoUrl: (id, photoId) => complaintPhotoUrl(db, db.users.find((x) => x.id === currentId && x.active), id, photoId),
+    // The data URL is the address; the browser shows or downloads it by its type.
+    complaintAttachmentUrl: (id, attachmentId) => complaintAttachmentUrl(db, db.users.find((x) => x.id === currentId && x.active), id, attachmentId),
+    ...wrap(customersApi(ctx), {}),
     ...wrap(selfInspections, { allow: ['getSupplierSelfInspections', 'getSupplierSelfInspection', 'answerSelfInspection', 'addSelfInspectionPhoto', 'deleteSelfInspectionPhoto', 'submitSelfInspection'] }),
     selfInspectionPhotoUrl: (id, photoId) => {
       const u = db.users.find((x) => x.id === currentId && x.active);
@@ -330,7 +333,7 @@ export function createMockApi(options: MockOptions = {}): Api & { ctx: MockConte
       delay(() => {
         ctx.requireRole('Admin');
         const u = ctx.user();
-        const synced = (['Items', 'ProductTypes', 'Suppliers'] as const).filter((e) => db.masterData.sources[e] !== 'None');
+        const synced = (['Items', 'ProductTypes', 'Suppliers', 'Customers'] as const).filter((e) => db.masterData.sources[e] !== 'None');
         const results = [
           { name: 'Send e-mails', result: 'Test mode: e-mails stay in the outbox.' },
           { name: 'Sync master data', result: synced.length === 0 ? 'No sync source is chosen.' : 'The demo has no ERP or Power BI to reach.' },

@@ -11,6 +11,10 @@ public sealed class ComplaintListItemDto
     public string Number { get; set; } = "";
     public Guid SiteId { get; set; }
     public string SiteCode { get; set; } = "";
+    /// <summary>Round 3, batch B: the customer of the customer list; null when not linked.</summary>
+    public Guid? CustomerId { get; set; }
+    /// <summary>The ERP customer number (customer id) when linked.</summary>
+    public string? CustomerNo { get; set; }
     public string CustomerName { get; set; } = "";
     public string? CustomerReference { get; set; }
     public DateOnly ReceivedOn { get; set; }
@@ -30,14 +34,23 @@ public sealed class ComplaintListItemDto
     /// <summary>Not answered yet and the response date has passed.</summary>
     public bool Overdue { get; set; }
     public bool? Justified { get; set; }
-    public int Photos { get; set; }
+    /// <summary>Number of attached files.</summary>
+    public int Attachments { get; set; }
     public string Description { get; set; } = "";
     public DateTime CreatedAt { get; set; }
 }
 
-public sealed class ComplaintPhotoDto
+/// <summary>A file attached to a complaint (round 3, batch B).</summary>
+public sealed class ComplaintAttachmentDto
 {
     public Guid Id { get; set; }
+    public string FileName { get; set; } = "";
+    public string ContentType { get; set; } = "";
+    /// <summary>image, pdf, word, excel, powerpoint, email or text.</summary>
+    public string Kind { get; set; } = "";
+    public long Size { get; set; }
+    /// <summary>The browser can show it (JPEG, PNG, WebP, GIF images and PDF).</summary>
+    public bool Previewable { get; set; }
     public string? Caption { get; set; }
     public DateTime UploadedAt { get; set; }
     public string UploadedByName { get; set; } = "";
@@ -53,8 +66,10 @@ public sealed class ComplaintPermissionsDto
     public bool CanClose { get; set; }
     /// <summary>Back to investigating from responded or closed (QC manager of the site or admin).</summary>
     public bool CanReopen { get; set; }
-    /// <summary>Link inspections, raise or link an NCR and a CAPA, add photos.</summary>
+    /// <summary>Link inspections, raise or link an NCR and a CAPA, attach files.</summary>
     public bool CanLink { get; set; }
+    /// <summary>Remove attached files (the rule of editing the complaint).</summary>
+    public bool CanDeleteAttachments { get; set; }
     public bool CanRaiseCapa { get; set; }
 }
 
@@ -64,6 +79,10 @@ public sealed class ComplaintDto
     public string Number { get; set; } = "";
     public Guid SiteId { get; set; }
     public string SiteCode { get; set; } = "";
+    /// <summary>Round 3, batch B: the customer of the customer list; null when not linked.</summary>
+    public Guid? CustomerId { get; set; }
+    /// <summary>The ERP customer number (customer id) when linked.</summary>
+    public string? CustomerNo { get; set; }
     public string CustomerName { get; set; } = "";
     public string? CustomerReference { get; set; }
     public DateOnly ReceivedOn { get; set; }
@@ -92,7 +111,7 @@ public sealed class ComplaintDto
     public LinkedRecordDto? Ncr { get; set; }
     public LinkedRecordDto? Capa { get; set; }
     public List<LinkedInspectionDto> Inspections { get; set; } = new();
-    public List<ComplaintPhotoDto> Photos { get; set; } = new();
+    public List<ComplaintAttachmentDto> Attachments { get; set; } = new();
     public string CreatedByName { get; set; } = "";
     public DateTime CreatedAt { get; set; }
     public List<CapaHistoryDto> History { get; set; } = new();
@@ -107,9 +126,16 @@ public sealed class ComplaintQuery
     /// <summary>One status or several separated by commas.</summary>
     public string? Status { get; set; }
     public string? Severity { get; set; }
-    public string? Customer { get; set; }
+    /// <summary>Round 3, batch B: the customer (customer list id).</summary>
+    public Guid? CustomerId { get; set; }
+    /// <summary>Only complaints whose customer is (true) or is not (false) linked to the customer list.</summary>
+    public bool? Linked { get; set; }
     public Guid? SupplierId { get; set; }
     public Guid? DefectTypeId { get; set; }
+    /// <summary>Round 3, batch B: complaints whose defect type is in this category (dashboard drill-down).</summary>
+    public Guid? DefectCategoryId { get; set; }
+    /// <summary>Exact item number (dashboard drill-down).</summary>
+    public string? ItemNo { get; set; }
     public Guid? OwnerId { get; set; }
     /// <summary>Complaints the user owns.</summary>
     public bool Mine { get; set; }
@@ -129,6 +155,12 @@ public sealed class ComplaintInput
     public Guid? SiteId { get; set; }
     /// <summary>Update only.</summary>
     public Guid Version { get; set; }
+    /// <summary>
+    /// Round 3, batch B: the customer from the site's customer list. Without it, the name is matched
+    /// to the list; free text is only accepted for a site that has no customers yet, or when a
+    /// complaint that is not linked keeps its old text.
+    /// </summary>
+    public Guid? CustomerId { get; set; }
     public string? CustomerName { get; set; }
     public string? CustomerReference { get; set; }
     public DateOnly? ReceivedOn { get; set; }
@@ -168,22 +200,6 @@ public sealed class ComplaintNcrInput
 {
     public decimal? Quantity { get; set; }
     public string? Location { get; set; }
-}
-
-/// <summary>Release 4 (P18): the complaints tile of the quality dashboard.</summary>
-public sealed class ComplaintStatsDto
-{
-    /// <summary>Received in the period.</summary>
-    public int Received { get; set; }
-    public int PreviousReceived { get; set; }
-    /// <summary>Not closed now.</summary>
-    public int Open { get; set; }
-    /// <summary>Not answered and past the response date.</summary>
-    public int Overdue { get; set; }
-    /// <summary>Of the complaints answered in the period: the share that was justified (percent).</summary>
-    public double? JustifiedRate { get; set; }
-    /// <summary>Mean days from receipt to the answer, for those answered in the period.</summary>
-    public double? AvgDaysToRespond { get; set; }
 }
 
 // ----- Supplier self-inspection -----

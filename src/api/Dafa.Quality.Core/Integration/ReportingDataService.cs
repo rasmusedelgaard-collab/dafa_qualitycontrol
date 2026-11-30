@@ -103,6 +103,7 @@ public sealed class ReportingDataService
             "self-inspections" => await SelfInspectionsAsync(sites, from, toExclusive, page, size, ct),
             "supplier-scores" => await SupplierScoresAsync(sites, query.From, query.To, page, size, ct),
             "sites" => await SitesDatasetAsync(sites, page, size, ct),
+            "customers" => await CustomersDatasetAsync(sites, page, size, ct),
             _ => await SuppliersDatasetAsync(page, size, ct)
         };
         return new ReportingPageDto
@@ -255,7 +256,7 @@ public sealed class ReportingDataService
             var type = c.DefectTypeId is Guid t ? l.DefectTypes.GetValueOrDefault(t) : null;
             double? days = c.RespondedAt is DateTime r ? Math.Round(Math.Max(0, (r - c.ReceivedOn.ToDateTime(TimeOnly.MinValue)).TotalDays), 1) : null;
             return Row(ReportingDatasets.Complaints,
-                c.Id, c.Number, SiteCode(l, c.SiteId), c.CustomerName, c.CustomerReference, c.ReceivedOn, c.OrderNo, c.ItemNo, c.ItemName,
+                c.Id, c.Number, SiteCode(l, c.SiteId), c.CustomerId, c.CustomerNo, c.CustomerName, c.CustomerReference, c.ReceivedOn, c.OrderNo, c.ItemNo, c.ItemName,
                 c.LotNo, c.Quantity, c.Unit, type?.Code, type?.Name, c.Severity.ToString(), supplier?.Number, supplier?.Name,
                 c.Status.ToString(), c.Justified, l.Users.GetValueOrDefault(c.OwnerId),
                 c.ResponseDue, Complaints.ComplaintService.IsOverdue(c, today), days, c.NcrId, c.CapaId, c.RespondedAt, c.ClosedAt, c.CreatedAt);
@@ -366,6 +367,15 @@ public sealed class ReportingDataService
         var total = await q.CountAsync(ct);
         var rows = await q.OrderBy(s => s.Number).Skip(Skip(page, size)).Take(size).ToListAsync(ct);
         return (total, rows.Select(s => Row(ReportingDatasets.Suppliers, s.Id, s.Number, s.Name, s.Country, s.RegistrationNumber, s.IsActive)).ToList());
+    }
+
+    private async Task<(int, List<Dictionary<string, object?>>)> CustomersDatasetAsync(List<Guid> sites, int page, int size, CancellationToken ct)
+    {
+        var q = _db.Customers.AsNoTracking().Where(c => sites.Contains(c.SiteId));
+        var total = await q.CountAsync(ct);
+        var rows = await q.OrderBy(c => c.SiteId).ThenBy(c => c.Number).Skip(Skip(page, size)).Take(size).ToListAsync(ct);
+        var codes = await _db.Sites.AsNoTracking().ToDictionaryAsync(s => s.Id, s => s.Code, ct);
+        return (total, rows.Select(c => Row(ReportingDatasets.Customers, c.Id, codes.GetValueOrDefault(c.SiteId), c.Number, c.Name, c.Country, c.IsActive, c.SyncedAt)).ToList());
     }
 
     private static string? SiteCode(Lookups l, Guid id) => l.Sites.GetValueOrDefault(id)?.Code;

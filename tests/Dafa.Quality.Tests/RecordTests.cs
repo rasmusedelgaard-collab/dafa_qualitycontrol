@@ -172,6 +172,7 @@ public sealed class ComplaintTests : IClassFixture<ApiFactory>
     private static ComplaintInput Edit(ComplaintDto c) => new()
     {
         Version = c.Version,
+        CustomerId = c.CustomerId,
         CustomerName = c.CustomerName,
         CustomerReference = c.CustomerReference,
         ReceivedOn = c.ReceivedOn,
@@ -187,7 +188,7 @@ public sealed class ComplaintTests : IClassFixture<ApiFactory>
     };
 
     [Fact]
-    public async Task Complaint_goes_from_open_to_closed_with_links_and_photos()
+    public async Task Complaint_goes_from_open_to_closed_with_links_and_files()
     {
         var jonas = await _factory.SignInAsync("Jonas Berg");
         var mette = await _factory.SignInAsync("Mette Holm");
@@ -195,6 +196,9 @@ public sealed class ComplaintTests : IClassFixture<ApiFactory>
         Assert.StartsWith($"CC-{DateTime.UtcNow.Year}-", c.Number);
         Assert.Equal("Open", c.Status);
         Assert.Equal("Jonas Berg", c.OwnerName);
+        // The typed name matches the site's customer list, so the complaint is linked.
+        Assert.NotNull(c.CustomerId);
+        Assert.Equal("10001", c.CustomerNo);
         Assert.Equal(c.ReceivedOn.AddDays(14), c.ResponseDue);
         Assert.False(c.Overdue);
         Assert.True(c.Can.CanStart);
@@ -221,7 +225,7 @@ public sealed class ComplaintTests : IClassFixture<ApiFactory>
         c = await FlowSteps.OkAsync<ComplaintDto>(jonas.PutAsJsonAsync($"/api/complaints/{c.Id}", edit));
         Assert.Equal(HttpStatusCode.Conflict, await FlowSteps.StatusAsync(jonas.PutAsJsonAsync($"/api/complaints/{c.Id}", edit)));
 
-        // Link an inspection by its number; photos.
+        // Link an inspection by its number; files.
         var inspection = await FlowSteps.IncomingAsync(jonas);
         c = await FlowSteps.OkAsync<ComplaintDto>(jonas.PostAsJsonAsync($"/api/complaints/{c.Id}/links", new ComplaintLinkInput { Kind = "Inspection", Number = inspection.Number }));
         Assert.Equal(inspection.Id, Assert.Single(c.Inspections).Id);
@@ -233,11 +237,12 @@ public sealed class ComplaintTests : IClassFixture<ApiFactory>
         file.Headers.ContentType = new MediaTypeHeaderValue("image/png");
         form.Add(file, "file", "p.png");
         form.Add(new StringContent("Returned goods"), "caption");
-        c = await FlowSteps.OkAsync<ComplaintDto>(jonas.PostAsync($"/api/complaints/{c.Id}/photos", form));
-        var photo = Assert.Single(c.Photos);
+        c = await FlowSteps.OkAsync<ComplaintDto>(jonas.PostAsync($"/api/complaints/{c.Id}/attachments", form));
+        var photo = Assert.Single(c.Attachments);
         Assert.Equal("Returned goods", photo.Caption);
-        Assert.Equal(HttpStatusCode.OK, (await mette.GetAsync($"/api/complaints/{c.Id}/photos/{photo.Id}")).StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, (await anna.GetAsync($"/api/complaints/{c.Id}/photos/{photo.Id}")).StatusCode);
+        Assert.Equal(("p.png", "image", true), (photo.FileName, photo.Kind, photo.Previewable));
+        Assert.Equal(HttpStatusCode.OK, (await mette.GetAsync($"/api/complaints/{c.Id}/attachments/{photo.Id}")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await anna.GetAsync($"/api/complaints/{c.Id}/attachments/{photo.Id}")).StatusCode);
 
         // Investigation, a CAPA raised by the manager, the answer and closing.
         c = await FlowSteps.OkAsync<ComplaintDto>(jonas.PostAsJsonAsync($"/api/complaints/{c.Id}/start", new CapaTransitionInput { Version = c.Version }));
@@ -267,10 +272,120 @@ public sealed class ComplaintTests : IClassFixture<ApiFactory>
         var csv = await jonas.GetStringAsync("/api/complaints/export");
         Assert.Contains(c.Number, csv);
 
-        // The dashboard tile counts it.
-        var dash = (await mette.GetFromJsonAsync<QualityDashboardDto>("/api/dashboards/quality"))!;
-        Assert.True(dash.Complaints.Received >= 1);
-        Assert.True(dash.Complaints.Open >= 1);
+        // The dashboards count it, also filtered by its customer.
+        var dash = (await mette.GetFromJsonAsync<RecordsDashboardDto>("/api/dashboards/records"))!;
+        Assert.True(dash.Complaints.Kpis.Opened >= 1);
+        Assert.True(dash.Complaints.Kpis.Open >= 1);
+        var byCustomer = (await mette.GetFromJsonAsync<RecordsDashboardDto>($"/api/dashboards/records?customerId={c.CustomerId}"))!;
+        var row = Assert.Single(byCustomer.Complaints.ByCustomer);
+        Assert.Equal(("10001", c.CustomerId), (row.Code, row.Id));
+    }
+
+    private static MultipartFormDataContent FileForm(byte[] bytes, string fileName, string contentType = "application/octet-stream")
+    {
+        var form = new MultipartFormDataContent();
+        var file = new ByteArrayContent(bytes);
+        file.Headers.ContentType = new MediaTypeHeaderValue(contentType);
+        form.Add(file, "file", fileName);
+        return form;
+    }
+
+    [Fact]
+    public async Task Complaint_customer_comes_from_the_site_list()
+    {
+        var jonas = await _factory.SignInAsync("Jonas Berg");
+        var dk = (await jonas.GetFromJsonAsync<List<CustomerRefDto>>("/api/customers/lookup"))!;
+        Assert.NotEmpty(dk);
+        Assert.All(dk, x => Assert.Equal(FlowSteps.SiteDk, x.SiteId));
+
+        // A name that is not on the list is refused; the chosen customer is stored with its number.
+        var unknown = Input();
+        unknown.CustomerName = "Somebody Else A/S";
+        var refused = await jonas.PostAsJsonAsync("/api/complaints", unknown);
+        Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
+        Assert.Contains("customer list", await refused.Content.ReadAsStringAsync());
+        var chosen = dk.First(x => x.Name == "Scandi Appliances AB");
+        var input = Input();
+        input.CustomerId = chosen.Id;
+        input.CustomerName = null;
+        var c = await FlowSteps.OkAsync<ComplaintDto>(jonas.PostAsJsonAsync("/api/complaints", input));
+        Assert.Equal((chosen.Id, chosen.Number, chosen.Name), (c.CustomerId, c.CustomerNo, c.CustomerName));
+
+        // A customer of another site cannot be chosen.
+        var mette = await _factory.SignInAsync("Mette Holm");
+        var sara = await _factory.SignInAsync("Sara Dahl");
+        var polish = (await sara.GetFromJsonAsync<List<CustomerRefDto>>($"/api/customers/lookup?siteId={FlowSteps.SitePl}"))!.First();
+        var edit = Edit(c);
+        edit.CustomerId = polish.Id;
+        Assert.Equal(HttpStatusCode.BadRequest, await FlowSteps.StatusAsync(mette.PutAsJsonAsync($"/api/complaints/{c.Id}", edit)));
+
+        // A complaint typed before the list existed stays "not linked" and keeps its text when edited.
+        var legacyId = await LegacyComplaints.AddAsync(_factory, FlowSteps.SiteDk, "Harbour Marine Service ApS");
+        var legacy = (await mette.GetFromJsonAsync<Paged<ComplaintListItemDto>>("/api/complaints?linked=false&pageSize=500"))!.Items
+            .Single(x => x.CustomerName == "Harbour Marine Service ApS");
+        Assert.Equal(legacyId, legacy.Id);
+        Assert.Null(legacy.CustomerNo);
+        var full = (await mette.GetFromJsonAsync<ComplaintDto>($"/api/complaints/{legacy.Id}"))!;
+        if (full.Can.CanEdit)
+        {
+            var keep = Edit(full);
+            keep.Description = full.Description + " Checked.";
+            full = await FlowSteps.OkAsync<ComplaintDto>(mette.PutAsJsonAsync($"/api/complaints/{full.Id}", keep));
+            Assert.Null(full.CustomerId);
+        }
+        var csv = await mette.GetStringAsync("/api/complaints/export");
+        Assert.Contains("Customer no", csv);
+    }
+
+    [Fact]
+    public async Task Complaint_files_accept_documents_refuse_scripts_and_follow_the_edit_rule()
+    {
+        var jonas = await _factory.SignInAsync("Jonas Berg");
+        var freja = await _factory.SignInAsync("Freja Lund");
+        var anna = await _factory.SignInAsync("Anna Kowalska");
+        var c = await FlowSteps.OkAsync<ComplaintDto>(jonas.PostAsJsonAsync("/api/complaints", Input()));
+
+        var pdf = System.Text.Encoding.ASCII.GetBytes("%PDF-1.4\n1 0 obj << >> endobj\ntrailer << >>\n%%EOF");
+        c = await FlowSteps.OkAsync<ComplaintDto>(jonas.PostAsync($"/api/complaints/{c.Id}/attachments", FileForm(pdf, "8D report.pdf", "application/pdf")));
+        var eml = System.Text.Encoding.UTF8.GetBytes("From: buyer@example.com\r\nSubject: Short gaskets\r\n\r\nPlease see the photos.");
+        c = await FlowSteps.OkAsync<ComplaintDto>(jonas.PostAsync($"/api/complaints/{c.Id}/attachments", FileForm(eml, "customer mail.eml")));
+        var txt = System.Text.Encoding.UTF8.GetBytes("Lot L1: 40 pcs measured, 3-4 mm short.");
+        c = await FlowSteps.OkAsync<ComplaintDto>(jonas.PostAsync($"/api/complaints/{c.Id}/attachments", FileForm(txt, "../../measurements.txt", "text/plain")));
+        Assert.Equal(new[] { "8D report.pdf", "customer mail.eml", "measurements.txt" }, c.Attachments.Select(a => a.FileName).OrderBy(n => n, StringComparer.Ordinal));
+        Assert.Equal(new[] { "email", "pdf", "text" }, c.Attachments.Select(a => a.Kind).OrderBy(n => n, StringComparer.Ordinal));
+        Assert.All(c.Attachments, a => Assert.Equal("Jonas Berg", a.UploadedByName));
+        Assert.Equal(pdf.Length, c.Attachments.Single(a => a.Kind == "pdf").Size);
+
+        // Scripts, HTML and executables are refused, whatever they are called.
+        var html = System.Text.Encoding.UTF8.GetBytes("<!DOCTYPE html><script>alert(1)</script>");
+        Assert.Equal(HttpStatusCode.BadRequest, await FlowSteps.StatusAsync(jonas.PostAsync($"/api/complaints/{c.Id}/attachments", FileForm(html, "notes.txt", "text/plain"))));
+        Assert.Equal(HttpStatusCode.BadRequest, await FlowSteps.StatusAsync(jonas.PostAsync($"/api/complaints/{c.Id}/attachments", FileForm(html, "page.html", "text/html"))));
+        var exe = new byte[] { 0x4D, 0x5A, 0x90, 0x00, 0x03, 0x00, 0x00, 0x00 };
+        Assert.Equal(HttpStatusCode.BadRequest, await FlowSteps.StatusAsync(jonas.PostAsync($"/api/complaints/{c.Id}/attachments", FileForm(exe, "setup.pdf", "application/pdf"))));
+
+        // A PDF opens inline (with ?download=true as a download); an e-mail always downloads under its name.
+        var pdfId = c.Attachments.Single(a => a.Kind == "pdf").Id;
+        var inline = await jonas.GetAsync($"/api/complaints/{c.Id}/attachments/{pdfId}");
+        Assert.Equal("application/pdf", inline.Content.Headers.ContentType?.MediaType);
+        Assert.Equal("inline", inline.Content.Headers.ContentDisposition?.DispositionType);
+        Assert.Equal(pdf, await inline.Content.ReadAsByteArrayAsync());
+        var download = await jonas.GetAsync($"/api/complaints/{c.Id}/attachments/{pdfId}?download=true");
+        Assert.Equal("attachment", download.Content.Headers.ContentDisposition?.DispositionType);
+        var mail = await jonas.GetAsync($"/api/complaints/{c.Id}/attachments/{c.Attachments.Single(a => a.Kind == "email").Id}");
+        Assert.Equal("attachment", mail.Content.Headers.ContentDisposition?.DispositionType);
+        Assert.Contains("customer mail.eml", mail.Content.Headers.ContentDisposition?.ToString());
+        Assert.Equal(HttpStatusCode.NotFound, (await anna.GetAsync($"/api/complaints/{c.Id}/attachments/{pdfId}")).StatusCode);
+
+        // Removing a file follows the rule of editing the complaint, and is audited.
+        Assert.True(c.Can.CanDeleteAttachments);
+        Assert.Equal(HttpStatusCode.Forbidden, await FlowSteps.StatusAsync(freja.DeleteAsync($"/api/complaints/{c.Id}/attachments/{pdfId}")));
+        c = await FlowSteps.OkAsync<ComplaintDto>(jonas.DeleteAsync($"/api/complaints/{c.Id}/attachments/{pdfId}"));
+        Assert.Equal(2, c.Attachments.Count);
+        Assert.Contains(c.History, h => h.Action == "File attached");
+        Assert.Contains(c.History, h => h.Action == "File removed");
+        Assert.Equal(HttpStatusCode.NotFound, (await jonas.GetAsync($"/api/complaints/{c.Id}/attachments/{pdfId}")).StatusCode);
+        var list = (await jonas.GetFromJsonAsync<Paged<ComplaintListItemDto>>("/api/complaints?q=" + c.Number))!;
+        Assert.Equal(2, list.Items.Single(x => x.Id == c.Id).Attachments);
     }
 
     [Fact]

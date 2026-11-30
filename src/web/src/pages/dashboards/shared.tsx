@@ -3,11 +3,11 @@
 // section tabs, KPI tiles and the CSS charts. Release 4: every chart can be drilled into: a bar,
 // segment or month opens the matching records in a register, or narrows the dashboard.
 import { useState, type ReactNode } from 'react';
-import { useMutation } from '@tanstack/react-query';
+import { useMutation, useQuery } from '@tanstack/react-query';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import type { FileDownload } from '../../api/types';
-import { useLookups, useSites } from '../../app/context';
-import { Button, Card, CardTitle, ChipSelect, EmptyState, Icon, Segmented, Table, useToast, type Column } from '../../components';
+import { qk, useApi, useLookups, useSites } from '../../app/context';
+import { Button, Card, CardTitle, ChipSelect, ClearFilters, EmptyState, Icon, Segmented, Table, useToast, type Column } from '../../components';
 import { useI18n, useText } from '../../i18n';
 import { formatNumber } from '../../lib/displayFormat';
 import { formatMoney, saveBlob } from '../../lib/format';
@@ -69,13 +69,19 @@ export function DashboardHead({
   back?: ReactNode;
 }) {
   const { t } = useI18n();
+  const api = useApi();
   const text = useText();
   const navigate = useNavigate();
   const location = useLocation();
   const sites = useSites();
   const { inspectionTypes, productTypes, suppliers } = useLookups();
-  const { preset, filters, filtered, setPreset, setFilter, clearFilters, range, setRange } = useDashboardFilters();
+  const { preset, filters, filtered, periodChanged, setPreset, setFilter, clearAll, range, setRange } = useDashboardFilters();
   const [customOpen, setCustomOpen] = useState(false);
+  // Round 3, batch B: customers of the chosen site (or all sites) and the item master, both searchable.
+  const customers = useQuery({ queryKey: qk.customers('lookup', filters.siteId), queryFn: () => api.lookupCustomers(filters.siteId), staleTime: 5 * 60_000 });
+  const items = useQuery({ queryKey: ['dashboards', 'items'], queryFn: () => api.getDashboardItems(), staleTime: 5 * 60_000 });
+  const customerOpts = (customers.data ?? []).map((c) => ({ value: c.id, label: c.name, hint: [c.number, sites.length > 1 ? sites.find((s) => s.id === c.siteId)?.code : null].filter(Boolean).join(' · ') }));
+  const itemOpts = (items.data ?? []).map((x) => ({ value: x.number, label: x.number, hint: x.name }));
   const custom = preset === 'custom' || customOpen;
   const all = t('inspect.all');
   const sectionLabel: Record<DashboardSection, string> = { quality: t('dash.title'), copq: t('copq.title') };
@@ -118,17 +124,34 @@ export function DashboardHead({
           {custom ? <CustomRange key={`${range.from}-${range.to}`} /> : null}
         </div>
         <div className="toolbar dash-toolbar">
-          {sites.length > 1 ? <ChipSelect allLabel={all} label={t('common.site')} options={sites.map((s) => ({ value: s.id, label: `${s.code} · ${s.name}` }))} value={filters.siteId} onChange={(v) => setFilter('siteId', v || undefined)} /> : null}
+          {sites.length > 1 ? (
+            <ChipSelect
+              allLabel={all}
+              label={t('common.site')}
+              options={sites.map((s) => ({ value: s.id, label: `${s.code} · ${s.name}` }))}
+              value={filters.siteId}
+              onChange={(v) => {
+                setFilter('siteId', v || undefined);
+                // A customer belongs to one site.
+                if (v && filters.customerId && customers.data?.find((c) => c.id === filters.customerId)?.siteId !== v) setFilter('customerId', undefined);
+              }}
+            />
+          ) : null}
           <ChipSelect allLabel={all} label={t('inspect.type')} options={inspectionTypes.filter((x) => x.isActive || x.id === filters.inspectionTypeId).map((x) => ({ value: x.id, label: text(x.name) }))} value={filters.inspectionTypeId} onChange={(v) => setFilter('inspectionTypeId', v || undefined)} />
           <ChipSelect allLabel={all} label={t('dash.productType')} options={productTypes.filter((x) => x.isActive || x.id === filters.productTypeId).map((x) => ({ value: x.id, label: text(x.name), hint: x.code }))} value={filters.productTypeId} onChange={(v) => setFilter('productTypeId', v || undefined)} />
           {hideSupplier ? null : (
             <ChipSelect allLabel={all} label={t('defect.supplier')} options={suppliers.map((x) => ({ value: x.id, label: x.name, hint: x.number }))} value={filters.supplierId} onChange={(v) => setFilter('supplierId', v || undefined)} />
           )}
-          {filtered ? (
-            <button type="button" className="link-btn" onClick={clearFilters}>
-              {t('filter.clearAll')}
-            </button>
-          ) : null}
+          <ChipSelect allLabel={all} label={t('complaint.customer')} searchFrom={0} options={customerOpts} value={filters.customerId} onChange={(v) => setFilter('customerId', v || undefined)} />
+          <ChipSelect allLabel={all} label={t('inspect.item')} searchFrom={0} options={itemOpts} value={filters.itemNo} onChange={(v) => setFilter('itemNo', v || undefined)} />
+          {/* Round 3, batch A: one "Clear filters" everywhere; it also puts the period back (e.g. a month on the supplier page). */}
+          <ClearFilters
+            active={filtered || periodChanged || customOpen}
+            onClear={() => {
+              setCustomOpen(false);
+              clearAll();
+            }}
+          />
           {exportFile ? <ExportButton className="dash-export" file={exportFile} label={exportLabel ?? t('dash.export')} variant="secondary" /> : null}
         </div>
       </div>

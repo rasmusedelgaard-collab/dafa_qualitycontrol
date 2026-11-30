@@ -44,7 +44,7 @@ describe('mock API: reporting API keys (P11)', () => {
     await as(api, USERS.admin);
     const overview = await api.getReporting();
     expect(overview.basePath).toBe('/api/reporting/v1');
-    expect(overview.datasets.map((d) => d.name)).toEqual(['inspections', 'defects', 'capas', 'ncrs', 'complaints', 'self-inspections', 'supplier-scores', 'sites', 'suppliers']);
+    expect(overview.datasets.map((d) => d.name)).toEqual(['inspections', 'defects', 'capas', 'ncrs', 'complaints', 'self-inspections', 'supplier-scores', 'sites', 'suppliers', 'customers']);
     expect(overview.datasets.find((d) => d.name === 'complaints')?.dateColumn).toBe('receivedOn');
     expect(overview.keys).toEqual([]);
 
@@ -185,7 +185,7 @@ describe('mock API: complaints and self-inspections in search and retention (bat
     c = await api.startComplaint(c.id, c.version);
     c = await api.respondComplaint(c.id, { version: c.version, justified: false, response: 'Within tolerance.' });
     c = await api.closeComplaint(c.id, { version: c.version, comment: 'Accepted.' });
-    const open = await api.createComplaint({ siteId: DK, customerName: 'Other', itemNo: 'G-100', description: 'Still open', severity: 'Minor' });
+    const open = await api.createComplaint({ siteId: DK, customerName: 'Fyn Industri A/S', itemNo: 'G-100', description: 'Still open', severity: 'Minor' });
     const order = (await api.searchOrders({ kind: 'Purchase', pageSize: 500 })).items.find((o) => o.supplierNumber === 'S-1004')!;
     const template = (await api.matchTemplates(incoming, null))[0]!;
     const self = await api.createSelfInspection({ orderId: order.id, templateId: template.id });

@@ -37,6 +37,7 @@ function SearchForm({ initial, onSearch }: { initial: string; onSearch: (q: stri
 
 /** One group's hits as linked rows (phone and desktop). */
 function Hits({ group, label }: { group: SearchGroup; label: string }) {
+  const t = useT();
   const meta = useHitMeta();
   return (
     <ul className="inspection-cards search-hits" aria-label={label}>
@@ -52,6 +53,12 @@ function Hits({ group, label }: { group: SearchGroup; label: string }) {
               </span>
               {hit.subtitle ? <span className="caption">{hit.subtitle}</span> : null}
             </Link>
+            {hit.complaintsLink && (hit.complaints ?? 0) > 0 ? (
+              // Round 3, batch B: a customer opens its orders; its complaints are one more link.
+              <Link to={hit.complaintsLink} className="search-hits__extra">
+                {t('search.showComplaints', { n: formatNumber(hit.complaints ?? 0) })}
+              </Link>
+            ) : null}
           </li>
         );
       })}

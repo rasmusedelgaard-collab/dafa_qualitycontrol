@@ -8,7 +8,9 @@ public enum MasterDataEntity
 {
     Items,
     ProductTypes,
-    Suppliers
+    Suppliers,
+    /// <summary>Round 3, batch B: customers per site (complaints refer to them).</summary>
+    Customers
 }
 
 /// <summary>Where an entity is synced from: nowhere (kept by hand), the ERP SQL database or a Power BI dataset.</summary>
@@ -34,11 +36,14 @@ public sealed class PowerBiSettings
     public string ItemsQuery { get; set; } = "";
     public string ProductTypesQuery { get; set; } = "";
     public string SuppliersQuery { get; set; } = "";
+    /// <summary>Customers of every site; the rows name their site in a SiteCode column.</summary>
+    public string CustomersQuery { get; set; } = "";
 
     public string QueryFor(MasterDataEntity entity) => entity switch
     {
         MasterDataEntity.Items => ItemsQuery,
         MasterDataEntity.ProductTypes => ProductTypesQuery,
+        MasterDataEntity.Customers => CustomersQuery,
         _ => SuppliersQuery
     };
 }
@@ -49,6 +54,7 @@ public sealed class MasterDataSettings
     public SyncSourceKind Items { get; set; } = SyncSourceKind.None;
     public SyncSourceKind ProductTypes { get; set; } = SyncSourceKind.None;
     public SyncSourceKind Suppliers { get; set; } = SyncSourceKind.None;
+    public SyncSourceKind Customers { get; set; } = SyncSourceKind.None;
     /// <summary>Hours between automatic syncs; 0 = only when an admin presses "Sync now".</summary>
     public int ScheduleHours { get; set; } = 24;
     public PowerBiSettings PowerBi { get; set; } = new();
@@ -57,6 +63,7 @@ public sealed class MasterDataSettings
     {
         MasterDataEntity.Items => Items,
         MasterDataEntity.ProductTypes => ProductTypes,
+        MasterDataEntity.Customers => Customers,
         _ => Suppliers
     };
 
@@ -74,6 +81,8 @@ public sealed class MasterDataRunStatus
     public int Updated { get; set; }
     public int Deactivated { get; set; }
     public int Skipped { get; set; }
+    /// <summary>Customers: complaints without a customer that this run could link by name.</summary>
+    public int Linked { get; set; }
     public string? Error { get; set; }
     public string? TriggeredBy { get; set; }
 }

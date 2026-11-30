@@ -106,6 +106,26 @@ public sealed class NcrService
         {
             q = q.Where(n => n.DefectId == defectId);
         }
+        // Round 3, batch B: drill-down from the dashboards.
+        if (query.DefectTypeId is Guid defectTypeId)
+        {
+            q = q.Where(n => _db.Defects.Any(d => d.Id == n.DefectId && d.DefectTypeId == defectTypeId));
+        }
+        if (!string.IsNullOrWhiteSpace(query.ItemNo))
+        {
+            var itemNo = query.ItemNo.Trim();
+            q = q.Where(n => n.ItemNo == itemNo);
+        }
+        if (query.From is DateOnly from)
+        {
+            var start = from.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc);
+            q = q.Where(n => n.CreatedAt >= start);
+        }
+        if (query.To is DateOnly to)
+        {
+            var end = to.AddDays(1).ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc);
+            q = q.Where(n => n.CreatedAt < end);
+        }
         var statuses = (query.Status ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
             .Select(s => Enum.TryParse<NcrStatus>(s, true, out var st) ? (NcrStatus?)st : null).Where(s => s.HasValue).Select(s => s!.Value).ToList();
         if (statuses.Count > 0)

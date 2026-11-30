@@ -6,7 +6,8 @@ import { newId, type MockDb } from './db';
 import { TYPE_IDS } from './seedReference';
 import { PURCHASES } from './orders';
 import { normalizeContent } from '../../lib/checklist';
-import type { MockComplaint } from './complaints';
+import type { MockComplaint, MockComplaintAttachment } from './complaints';
+import { linkComplaints } from './customers';
 import type { MockSelfAnswer, MockSelfInspection } from './selfInspections';
 import type { MockDiscipline } from './eightD';
 
@@ -117,6 +118,8 @@ export function seedRecordsDemo(db: MockDb): void {
       id: newId(),
       number: `CC-${year}-${String(seq).padStart(5, '0')}`,
       siteId,
+      customerId: null,
+      customerNo: null,
       customerName: source?.customerName ?? customer,
       customerReference: reference,
       receivedOn: received,
@@ -142,7 +145,7 @@ export function seedRecordsDemo(db: MockDb): void {
       ncrId: null,
       capaId: null,
       inspectionIds: source ? [source.id] : [],
-      photos: [],
+      attachments: [],
       createdAt,
       createdById: owner,
       updatedAt: now,
@@ -153,11 +156,28 @@ export function seedRecordsDemo(db: MockDb): void {
     audit('Complaint', c.id, siteId, owner, createdAt, 'Created', `Complaint ${c.number} from ${c.customerName} logged`);
     return c;
   };
+  const demoFile = (c: MockComplaint, fileName: string, contentType: string, kind: MockComplaintAttachment['kind'], text: string): MockComplaintAttachment => ({
+    id: newId(),
+    fileName,
+    contentType,
+    kind,
+    size: new TextEncoder().encode(text).length,
+    previewable: false,
+    caption: null,
+    uploadedAt: plusDays(c.createdAt, 30 / 1440),
+    uploadedById: c.ownerId,
+    dataUrl: `data:${contentType};charset=utf-8,${encodeURIComponent(text)}`,
+  });
+  const supplierOf = (c: MockComplaint, number: string) => {
+    c.supplierId = db.suppliers.find((s) => s.number === number)?.id ?? null;
+  };
   const c1 = complaint(site('DK'), 'Nordic Ventilation A/S', 'NV-RMA-2291', 2, 'Gaskets in the last delivery are too short: the customer measured 3–4 mm under the drawing length on 40 pcs.', 'Major', 'Open', jonas, 0);
   const c2 = complaint(site('DK'), 'Scandi Appliances AB', 'SA-QN-0457', 18, "Sealing lip damaged on rotary seals; leaking at the customer's end-of-line test.", 'Critical', 'Investigating', mette, 1);
   c2.capaId = lip?.id ?? null;
   audit('Complaint', c2.id, c2.siteId, mette, plusDays(c2.createdAt, 5 / 24), 'Investigation started', `Investigation of ${c2.number} started`);
   const c3 = complaint(site('DK'), 'Harbour Marine Ltd.', null, 25, 'Labels on two cartons show the wrong item number.', 'Minor', 'Responded', jonas, 2);
+  // Round 3, batch B: a name typed before the customer list existed that matches no customer ("not linked").
+  c3.customerName = 'Harbour Marine Service ApS';
   Object.assign(c3, { justified: true, response: 'Confirmed: the label printer used an old template on one shift. Correct labels sent; the template has been locked.', respondedAt: plusDays(now, -15) });
   const c4 = complaint(site('PL'), 'Euro Window Systems GmbH', 'EWS-2025-118', 40, 'Foam strips sticking poorly on PVC profiles.', 'Major', 'Closed', anna, 3);
   Object.assign(c4, {
@@ -170,8 +190,26 @@ export function seedRecordsDemo(db: MockDb): void {
   });
   complaint(site('IT'), 'Alpine Doors S.p.A.', 'AD-RC-77', 5, 'Visible colour difference between two batches of door seals.', 'Minor', 'Open', giulia, 4);
   [c1, c1, c2].forEach((c, n) => {
-    c.photos.push({ id: newId(), caption: n === 0 ? 'Returned goods' : "Customer's photo", uploadedAt: plusDays(c.createdAt, 10 / 1440), uploadedById: c.ownerId, dataUrl: demoPicture('#787882', c.number, n + 1) });
+    const dataUrl = demoPicture('#787882', c.number, n + 1);
+    c.attachments.push({
+      id: newId(),
+      fileName: `photo-${n + 1}.svg`,
+      contentType: 'image/svg+xml',
+      kind: 'image',
+      size: dataUrl.length,
+      previewable: true,
+      caption: n === 0 ? 'Returned goods' : "Customer's photo",
+      uploadedAt: plusDays(c.createdAt, 10 / 1440),
+      uploadedById: c.ownerId,
+      dataUrl,
+    });
   });
+  // The customer's e-mail and the 8D report as files on the open DK complaints.
+  c1.attachments.push(demoFile(c1, 'Customer e-mail NV-RMA-2291.eml', 'message/rfc822', 'email', `From: quality@nordic-ventilation.example.com\r\nSubject: ${c1.number} short gaskets\r\n\r\n${c1.description}`));
+  c2.attachments.push(demoFile(c2, 'Measurement report.txt', 'text/plain', 'text', `Measured 20 rotary seals of lot ${c2.lotNo}: 6 with a damaged sealing lip.`));
+  supplierOf(c2, 'S-1002');
+  supplierOf(c4, 'S-1004');
+  linkComplaints(db);
 
   // ----- P15: supplier self-inspections for the two demo supplier users -----
   const template = db.templates.filter((t) => t.status === 'Published' && t.inspectionTypeIds.includes(TYPE_IDS.Incoming)).sort((a, b) => a.name.localeCompare(b.name))[0];

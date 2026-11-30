@@ -114,13 +114,73 @@ public sealed partial class DashboardService
         var d = await GetSuppliersAsync(query, ct);
         var sb = new StringBuilder();
         CsvRow(sb, "Supplier number", "Supplier", "Inspections completed", "Pass rate (%)", "First-pass yield (%)", "Defects per 100 units", "Critical defects", "Major defects",
-            "Minor defects", "Defect quantity", "Cost of poor quality", "Currency", "Open CAPAs", "Overdue CAPAs", "Score", "Rating");
+            "Minor defects", "Defect quantity", "Cost of poor quality", "Currency", "Open CAPAs", "Overdue CAPAs", "NCRs", "Complaints", "Score", "Rating");
         foreach (var s in d.Suppliers)
         {
             CsvRow(sb, Cell(s.Number), Cell(s.Name), Int(s.Kpis.Completed), Num(s.Kpis.PassRate), Num(s.Kpis.FirstPassYield), Num(s.Kpis.DefectsPer100), Int(s.Critical), Int(s.Major),
-                Int(s.Minor), Num(s.DefectQuantity), Num(s.Copq), d.Currency, Int(s.OpenCapas), Int(s.OverdueCapas), Num(s.Score), s.Rating ?? "");
+                Int(s.Minor), Num(s.DefectQuantity), Num(s.Copq), d.Currency, Int(s.OpenCapas), Int(s.OverdueCapas), Int(s.Ncrs), Int(s.Complaints), Num(s.Score), s.Rating ?? "");
         }
         return (Bytes(sb), $"supplier-scorecard-{d.From:yyyy-MM-dd}-{d.To:yyyy-MM-dd}.csv");
+    }
+
+    /// <summary>
+    /// Round 3, batch B: complaints and NCRs as one table with Register and Table columns (KPIs,
+    /// open by status and age, by customer, supplier, category or defect type, and month).
+    /// </summary>
+    public async Task<(byte[] Content, string FileName)> ExportRecordsCsvAsync(DashboardQuery query, CancellationToken ct)
+    {
+        var d = await GetRecordsAsync(query, ct);
+        var sb = new StringBuilder();
+        CsvRow(sb, "Register", "Table", "Code", "Name", "Count", "Open now", "0-30 days", "31-90 days", "Over 90 days");
+        void Kpis(string register, RecordKpisDto k)
+        {
+            CsvRow(sb, register, "KPI", "", "Opened in period", Int(k.Opened), "", "", "", "");
+            CsvRow(sb, register, "KPI", "", "Opened in previous period", Int(k.PreviousOpened), "", "", "", "");
+            CsvRow(sb, register, "KPI", "", "Closed in period", Int(k.Closed), "", "", "", "");
+            CsvRow(sb, register, "KPI", "", "Closed in previous period", Int(k.PreviousClosed), "", "", "", "");
+            CsvRow(sb, register, "KPI", "", "Open now", Int(k.Open), "", "", "", "");
+            CsvRow(sb, register, "KPI", "", "Overdue now", Int(k.Overdue), "", "", "", "");
+            CsvRow(sb, register, "KPI", "", "Average days to close", Num(k.AvgDaysToClose), "", "", "", "");
+            if (k.JustifiedRate is not null)
+            {
+                CsvRow(sb, register, "KPI", "", "Justified (%)", Num(k.JustifiedRate), "", "", "", "");
+            }
+        }
+        void Ages(string register, IEnumerable<RecordAgeRowDto> rows)
+        {
+            foreach (var a in rows)
+            {
+                CsvRow(sb, register, "Open by status", "", a.Status, Int(a.Total), Int(a.Total), Int(a.Days0To30), Int(a.Days31To90), Int(a.Over90));
+            }
+        }
+        void Groups(string register, string table, IEnumerable<RecordGroupDto> rows, string none)
+        {
+            foreach (var g in rows)
+            {
+                var name = g.IsOther ? "Other" : g.Name ?? g.Text?.En ?? none;
+                CsvRow(sb, register, table, Cell(g.Code), Cell(name), Int(g.Count), Int(g.Open), "", "", "");
+            }
+        }
+        void Trend(string register, IEnumerable<RecordMonthDto> rows)
+        {
+            foreach (var m in rows)
+            {
+                CsvRow(sb, register, "Month opened", m.Month, "", Int(m.Opened), "", "", "", "");
+                CsvRow(sb, register, "Month closed", m.Month, "", Int(m.Closed), "", "", "", "");
+            }
+        }
+        Kpis("Complaints", d.Complaints.Kpis);
+        Ages("Complaints", d.Complaints.OpenByStatus);
+        Groups("Complaints", "Customer", d.Complaints.ByCustomer, "");
+        Groups("Complaints", "Supplier", d.Complaints.BySupplier, "No supplier");
+        Groups("Complaints", "Defect category", d.Complaints.ByCategory, "No defect type");
+        Trend("Complaints", d.Complaints.Trend);
+        Kpis("NCRs", d.Ncrs.Kpis);
+        Ages("NCRs", d.Ncrs.OpenByStatus);
+        Groups("NCRs", "Supplier", d.Ncrs.BySupplier, "No supplier");
+        Groups("NCRs", "Defect type", d.Ncrs.ByDefectType, "No defect type");
+        Trend("NCRs", d.Ncrs.Trend);
+        return (Bytes(sb), $"complaints-ncrs-{d.From:yyyy-MM-dd}-{d.To:yyyy-MM-dd}.csv");
     }
 
     private static void CsvRow(StringBuilder sb, params string[] cells) => sb.AppendLine(string.Join(';', cells));

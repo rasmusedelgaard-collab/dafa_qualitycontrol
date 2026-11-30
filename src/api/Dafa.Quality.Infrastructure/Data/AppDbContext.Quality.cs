@@ -9,6 +9,7 @@ public sealed partial class AppDbContext
     public DbSet<Item> Items => Set<Item>();
     public DbSet<InspectionType> InspectionTypes => Set<InspectionType>();
     public DbSet<Supplier> Suppliers => Set<Supplier>();
+    public DbSet<Customer> Customers => Set<Customer>();
     public DbSet<DefectCategory> DefectCategories => Set<DefectCategory>();
     public DbSet<DefectType> DefectTypes => Set<DefectType>();
     public DbSet<Order> Orders => Set<Order>();
@@ -37,7 +38,7 @@ public sealed partial class AppDbContext
     public DbSet<CapaDiscipline> CapaDisciplines => Set<CapaDiscipline>();
     public DbSet<Complaint> Complaints => Set<Complaint>();
     public DbSet<ComplaintInspection> ComplaintInspections => Set<ComplaintInspection>();
-    public DbSet<ComplaintPhoto> ComplaintPhotos => Set<ComplaintPhoto>();
+    public DbSet<ComplaintAttachment> ComplaintAttachments => Set<ComplaintAttachment>();
     public DbSet<SupplierInspection> SupplierInspections => Set<SupplierInspection>();
     public DbSet<SupplierInspectionAnswer> SupplierInspectionAnswers => Set<SupplierInspectionAnswer>();
     public DbSet<SupplierInspectionPhoto> SupplierInspectionPhotos => Set<SupplierInspectionPhoto>();
@@ -115,6 +116,15 @@ public sealed partial class AppDbContext
             e.Property(x => x.Country).HasMaxLength(64);
             e.Property(x => x.RegistrationNumber).HasMaxLength(64);
             e.HasIndex(x => x.Number).IsUnique();
+        });
+        modelBuilder.Entity<Customer>(e =>
+        {
+            e.ToTable("Customers");
+            e.Property(x => x.Number).HasMaxLength(32);
+            e.Property(x => x.Name).HasMaxLength(200);
+            e.Property(x => x.Country).HasMaxLength(64);
+            e.HasIndex(x => new { x.SiteId, x.Number }).IsUnique();
+            e.HasIndex(x => x.Name);
         });
         modelBuilder.Entity<DefectCategory>(e =>
         {
@@ -388,6 +398,7 @@ public sealed partial class AppDbContext
             e.ToTable("Complaints");
             e.Property(x => x.Number).HasMaxLength(20);
             e.Property(x => x.CustomerName).HasMaxLength(200);
+            e.Property(x => x.CustomerNo).HasMaxLength(32);
             e.Property(x => x.CustomerReference).HasMaxLength(100);
             e.Property(x => x.OrderNo).HasMaxLength(64);
             e.Property(x => x.ItemNo).HasMaxLength(64);
@@ -402,6 +413,8 @@ public sealed partial class AppDbContext
             e.HasIndex(x => new { x.SiteId, x.Status });
             e.HasIndex(x => x.OwnerId);
             e.HasIndex(x => x.CustomerName);
+            e.HasIndex(x => x.CustomerId);
+            e.HasIndex(x => x.SupplierId);
         });
         modelBuilder.Entity<ComplaintInspection>(e =>
         {
@@ -409,10 +422,12 @@ public sealed partial class AppDbContext
             e.HasIndex(x => new { x.ComplaintId, x.InspectionId }).IsUnique();
             e.HasIndex(x => x.InspectionId);
         });
-        modelBuilder.Entity<ComplaintPhoto>(e =>
+        modelBuilder.Entity<ComplaintAttachment>(e =>
         {
+            // The table kept its first name (photos only) so existing rows stay where they are.
             e.ToTable("ComplaintPhotos");
             e.Property(x => x.FileKey).HasMaxLength(300);
+            e.Property(x => x.FileName).HasMaxLength(260);
             e.Property(x => x.ContentType).HasMaxLength(100);
             e.Property(x => x.Caption).HasMaxLength(500);
             e.HasIndex(x => x.ComplaintId);

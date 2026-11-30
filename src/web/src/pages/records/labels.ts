@@ -28,6 +28,8 @@ const HISTORY: Record<string, MessageKey> = {
   'CAPA raised': 'flow.h.capa',
   'Photo added': 'complaint.h.photo',
   'Photo removed': 'complaint.h.photoRemoved',
+  'File attached': 'complaint.h.fileAttached',
+  'File removed': 'complaint.h.fileRemoved',
   Assigned: 'self.h.assigned',
   Submitted: 'self.h.submitted',
   Accepted: 'self.h.accepted',

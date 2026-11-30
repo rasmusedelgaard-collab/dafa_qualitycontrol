@@ -55,6 +55,11 @@ import type {
   SupplierDetail,
   SupplierScorecard,
   QualityDashboard,
+  RecordsDashboard,
+  DashboardItem,
+  Customer,
+  CustomerQuery,
+  CustomerRef,
   DefectCategory,
   DefectCategoryInput,
   DefectInput,
@@ -247,6 +252,10 @@ export interface Api {
   testMasterDataSource(source: 'sql' | 'power-bi'): Promise<ConnectionTest>;
   /** One entity, or every entity that has a source. */
   syncMasterData(entity?: MasterDataEntity): Promise<MasterDataSync>;
+  /** Round 3, batch B: the customer list (read only; Settings › Customers). */
+  getCustomers(query?: CustomerQuery): Promise<Paged<Customer>>;
+  /** Active customers of a site (or of every site the user sees) for a picker. */
+  lookupCustomers(siteId?: Id | null): Promise<CustomerRef[]>;
 
   // Orders
   searchOrders(query?: OrderQuery): Promise<Paged<Order>>;
@@ -320,6 +329,11 @@ export interface Api {
   getSupplierScorecard(query?: DashboardQuery): Promise<SupplierScorecard>;
   exportSupplierScorecard(query?: DashboardQuery): Promise<FileDownload>;
   getSupplierDetail(supplierId: Id, query?: DashboardQuery): Promise<SupplierDetail>;
+  /** Round 3, batch B: complaints and NCRs. */
+  getRecordsDashboard(query?: DashboardQuery): Promise<RecordsDashboard>;
+  exportRecordsDashboard(query?: DashboardQuery): Promise<FileDownload>;
+  /** Round 3, batch B: the item filter's choices. */
+  getDashboardItems(): Promise<DashboardItem[]>;
 
   // CAPA (internal users see the CAPAs of their sites; QC managers and admins raise them)
   getCapas(query?: CapaQuery): Promise<Paged<CapaListItem>>;
@@ -434,9 +448,11 @@ export interface Api {
   unlinkComplaint(id: Id, kind: ComplaintLinkKind, targetId?: Id | null): Promise<Complaint>;
   raiseComplaintCapa(id: Id): Promise<Complaint>;
   raiseComplaintNcr(id: Id, input: { quantity?: number | null; location?: string | null }): Promise<Complaint>;
-  addComplaintPhoto(id: Id, file: Blob, caption?: string | null): Promise<Complaint>;
-  deleteComplaintPhoto(id: Id, photoId: Id): Promise<Complaint>;
-  complaintPhotoUrl(id: Id, photoId: Id): string;
+  /** Round 3, batch B: a photo, PDF, Office document, e-mail or text file. */
+  addComplaintAttachment(id: Id, file: Blob, fileName: string, caption?: string | null): Promise<Complaint>;
+  deleteComplaintAttachment(id: Id, attachmentId: Id): Promise<Complaint>;
+  /** Inline for images and PDFs (the preview), a download otherwise or with download=true. */
+  complaintAttachmentUrl(id: Id, attachmentId: Id, download?: boolean): string;
 
   // Release 4, batch H (P15): supplier self-inspection (DAFA side, settings and the supplier side)
   getSelfInspections(query?: SelfInspectionQuery): Promise<Paged<SelfInspectionListItem>>;

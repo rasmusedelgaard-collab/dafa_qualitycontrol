@@ -48,6 +48,21 @@ public class DashboardsController : ApiControllerBase
         return File(csv, "text/csv; charset=utf-8", fileName);
     }
 
+    /// <summary>Round 3, batch B: complaints and NCRs (KPIs, open by status and age, breakdowns, monthly trend).</summary>
+    [HttpGet("records")]
+    public Task<RecordsDashboardDto> Records([FromQuery] DashboardQuery query, CancellationToken ct) => _service.GetRecordsAsync(query, ct);
+
+    [HttpGet("records/export")]
+    public async Task<IActionResult> ExportRecords([FromQuery] DashboardQuery query, CancellationToken ct)
+    {
+        var (csv, fileName) = await _service.ExportRecordsCsvAsync(query, ct);
+        return File(csv, "text/csv; charset=utf-8", fileName);
+    }
+
+    /// <summary>Round 3, batch B: the choices of the item filter.</summary>
+    [HttpGet("items")]
+    public Task<List<DashboardItemDto>> Items(CancellationToken ct) => _service.ItemsAsync(ct);
+
     /// <summary>One supplier: score, previous period, monthly trend and top defects.</summary>
     [HttpGet("suppliers/{id:guid}")]
     public Task<SupplierDetailDto> Supplier(Guid id, [FromQuery] DashboardQuery query, CancellationToken ct) => _service.GetSupplierAsync(id, query, ct);

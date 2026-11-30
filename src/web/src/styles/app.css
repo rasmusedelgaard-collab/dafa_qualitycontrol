@@ -596,7 +596,8 @@
 @media (max-width: 720px) {
   /* Above the fixed tab bar. */
   .sticky-actions {
-    bottom: calc(62px + env(safe-area-inset-bottom));
+    /* The tab bar's measured height (AppShell), as a label may wrap to two lines. */
+    bottom: var(--tabbar-h, calc(62px + env(safe-area-inset-bottom)));
     padding-bottom: 8px;
   }
 }
@@ -762,9 +763,36 @@
 .form-row--3 {
   grid-template-columns: repeat(3, 1fr);
 }
+/* Round 3, batch B: the inputs of a row line up even when one label wraps to two lines
+   ("Customer's reference (optional)" next to "Received" on a phone). */
+@supports (grid-template-rows: subgrid) {
+  .form-row--align {
+    grid-template-rows: repeat(4, auto);
+    row-gap: 0;
+  }
+  .form-row--align > .field {
+    display: grid;
+    grid-row: span 4;
+    grid-template-rows: subgrid;
+    gap: 0;
+  }
+  .form-row--align > .field > .field__top {
+    align-self: end;
+  }
+  .form-row--align > .field > * {
+    min-width: 0;
+  }
+  .form-row--align > .field > :not(.field__top) {
+    margin-top: 6px;
+  }
+}
 @media (max-width: 560px) {
   .form-row--3 {
     grid-template-columns: 1fr 1fr;
+  }
+  /* Round 3, batch B: a searchable picker always takes the whole row on a phone. */
+  .form-row:has(.ssel--field) {
+    grid-template-columns: 1fr;
   }
 }
 .defect-cost {
@@ -1219,6 +1247,32 @@ td.cell-wide {
 .dash-full {
   grid-column: 1 / -1;
 }
+/* Round 3, batch B: complaint and NCR sections of the quality dashboard. */
+.dash-records-wrap,
+.dash-records {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+.dash-records-wrap {
+  gap: 20px;
+}
+.dash-records__bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+}
+.dash-records__title {
+  margin: 4px 0 0;
+}
+.dash-groups {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 12px;
+}
 .dash-stats {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -1601,6 +1655,23 @@ td.cell-wide {
   }
   .capa-actions-bar .sticky-actions__pair {
     display: flex;
+  }
+  /* Round 3, batch B: on a complaint the buttons sit under the heading, so they never cover the
+     files or their add buttons. */
+  .complaint-page > .page-head {
+    order: -2;
+  }
+  .complaint-actions {
+    order: -1;
+    position: static;
+    padding: 0;
+    background: none;
+  }
+}
+@media (max-width: 720px) {
+  /* On a phone the bar stays at the bottom; a focused control (e.g. "Attach files") scrolls to above it. */
+  html:has(.complaint-actions) {
+    scroll-padding-bottom: calc(var(--tabbar-h, 72px) + 130px);
   }
 }
 .defect-rows__item {
@@ -3742,6 +3813,84 @@ button.audit-card:focus-visible {
 .complaint-link > a {
   font-weight: 600;
 }
+/* Round 3, batch B: customer number and name; files of a complaint. */
+.customer-name {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  min-width: 0;
+}
+.customer-name__no {
+  font-variant-numeric: tabular-nums;
+  color: var(--text-2);
+}
+.order-complaint__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+}
+.complaint-files__list {
+  list-style: none;
+  margin: 0 0 12px;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+.complaint-file {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+.complaint-file .photo-strip__thumb {
+  flex: 0 0 auto;
+}
+.complaint-file__icon {
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+  width: 72px;
+  height: 72px;
+  border-radius: 8px;
+  background: var(--track);
+  color: var(--text-2);
+}
+.complaint-file__body {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-width: 0;
+  gap: 2px;
+}
+.complaint-file__name {
+  font-weight: 600;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.complaint-file__caption {
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.complaint-file__actions {
+  display: flex;
+  flex: 0 0 auto;
+  gap: 4px;
+}
+.complaint-files__add {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+@media (max-width: 480px) {
+  .complaint-file .photo-strip__thumb,
+  .complaint-file__icon {
+    width: 48px;
+    height: 48px;
+  }
+}
 .self-answer {
   margin: 4px 0 0;
   font-weight: 600;
@@ -4007,4 +4156,13 @@ button.audit-card:focus-visible {
 }
 .search-hits__title {
   overflow-wrap: anywhere;
+}
+/* Round 3, batch B: a customer's complaints, under its result. */
+.search-hits__extra {
+  display: inline-flex;
+  align-items: center;
+  min-height: 32px;
+  margin: 2px 0 0 14px;
+  font-size: 13px;
+  font-weight: 600;
 }

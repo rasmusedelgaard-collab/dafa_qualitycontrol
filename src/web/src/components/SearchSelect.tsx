@@ -21,8 +21,14 @@ export interface SearchSelectProps {
   /**
    * `chip` (default): a pill-shaped filter "Label: value".
    * `icon`: a small filter button for a table heading (dot when a value is chosen).
+   * `field`: a form control like a select, full width, for a Field (pass the Field's props).
    */
-  variant?: 'chip' | 'icon';
+  variant?: 'chip' | 'icon' | 'field';
+  /** `field` only: the Field's id and aria props, and the text shown while nothing is chosen. */
+  id?: string;
+  placeholder?: string;
+  'aria-invalid'?: true;
+  'aria-describedby'?: string;
   /** The search box appears from this many options (default 7); 0 always, Infinity never. */
   searchFrom?: number;
   className?: string;
@@ -38,7 +44,7 @@ const norm = (s: string) => s.toLocaleLowerCase().normalize('NFD').replace(/[̀-
  * so long lists (suppliers, owners, product types) narrow as the user types. Keyboard: arrows,
  * Home/End, Enter to choose, Escape to close; typing in the box filters, accents ignored.
  */
-export function SearchSelect({ label, options, value, onChange, allLabel, variant = 'chip', searchFrom = 7, className, alignEnd, disabled }: SearchSelectProps) {
+export function SearchSelect({ label, options, value, onChange, allLabel, variant = 'chip', searchFrom = 7, className, alignEnd, disabled, id: fieldId, placeholder, ...aria }: SearchSelectProps) {
   const t = useT();
   const id = useId();
   const listId = `${id}-list`;
@@ -149,6 +155,29 @@ export function SearchSelect({ label, options, value, onChange, allLabel, varian
         <Icon name="filter" size={12} stroke={2.2} />
       </button>
     );
+  } else if (variant === 'field') {
+    trigger = (
+      <button
+        ref={triggerRef}
+        id={fieldId}
+        type="button"
+        className={`select ssel__field${aria['aria-invalid'] ? ' select--invalid' : ''}${on ? '' : ' ssel__field--empty'}`}
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        aria-invalid={aria['aria-invalid']}
+        aria-describedby={aria['aria-describedby']}
+        disabled={disabled}
+        onClick={() => (open ? close(false) : setOpen(true))}
+        onKeyDown={(e) => {
+          if (e.key === 'ArrowDown' && !open) {
+            e.preventDefault();
+            setOpen(true);
+          }
+        }}
+      >
+        <span className="ssel__text">{on ? shown : (placeholder ?? shown)}</span>
+      </button>
+    );
   } else {
     trigger = (
       <button
@@ -175,7 +204,7 @@ export function SearchSelect({ label, options, value, onChange, allLabel, varian
   }
 
   return (
-    <div className={`ssel${variant === 'icon' ? ' ssel--icon' : ''}${className ? ` ${className}` : ''}`} ref={boxRef}>
+    <div className={`ssel${variant === 'icon' ? ' ssel--icon' : variant === 'field' ? ' ssel--field' : ''}${className ? ` ${className}` : ''}`} ref={boxRef}>
       {trigger}
       {open ? (
         <div ref={popRef} className={`ssel__pop${alignEnd || flip ? ' ssel__pop--end' : ''}`} onKeyDown={onKey}>

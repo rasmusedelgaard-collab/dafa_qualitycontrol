@@ -42,6 +42,8 @@ export const qk = {
   /** Release 4, batch H: customer complaints and supplier self-inspections. */
   complaints: (...rest: unknown[]) => ['complaints', ...rest] as const,
   selfInspections: (...rest: unknown[]) => ['self-inspections', ...rest] as const,
+  /** Round 3, batch B: the customer list (synced master data). */
+  customers: (...rest: unknown[]) => ['customers', ...rest] as const,
   admin: (resource: string, ...rest: unknown[]) => ['admin', resource, ...rest] as const,
 };
 

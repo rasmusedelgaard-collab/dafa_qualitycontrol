@@ -77,8 +77,21 @@ describe('mock API search: items, customers, NCRs and the order page (round 3, b
     const found = await api.search(order.orderNo);
     expect(found.groups.find((g) => g.kind === 'orders')?.items.find((h) => h.id === order.id)?.link).toBe(`/orders/${order.id}`);
     expect(found.groups.find((g) => g.kind === 'ncrs')?.items.map((h) => h.id)).toContain(ncr.id);
+    // Round 3, batch B: the customer comes from the customer list of the order's site, opens its
+    // orders there and links to its complaints.
     const customers = (await api.search(order.customerName!)).groups.find((g) => g.kind === 'customers')!;
-    expect(customers.items.find((h) => h.title === order.customerName)?.link).toBe(`/orders?customer=${encodeURIComponent(order.customerName!)}`);
+    const customerHit = customers.items.find((h) => h.title === order.customerName && h.siteCode === order.siteCode)!;
+    const customer = (await api.getCustomers({ siteId: order.siteId, q: order.customerName! })).items.find((c) => c.name === order.customerName)!;
+    expect(customerHit).toMatchObject({
+      id: customer.id,
+      subtitle: customer.number,
+      link: `/orders?customer=${encodeURIComponent(order.customerName!)}&site=${order.siteId}`,
+      complaintsLink: `/complaints?site=${order.siteId}&customer=${customer.id}&status=all`,
+    });
+    expect(customerHit.orders).toBe((await api.searchOrders({ customer: order.customerName!, siteId: order.siteId, pageSize: 500 })).total);
+    expect(customerHit.complaints).toBe((await api.getComplaints({ siteId: order.siteId, customerId: customer.id, pageSize: 500 })).total);
+    // The customer number finds it too.
+    expect((await api.search(customer.number)).groups.find((g) => g.kind === 'customers')?.items.map((h) => h.id)).toContain(customer.id);
 
     const history = await api.getOrderHistory(order.id);
     expect(history.order.id).toBe(order.id);

@@ -29,6 +29,7 @@ public static class ServiceCollectionExtensions
         services.AddScoped<MasterData.MasterDataSyncService>();
         services.AddScoped<MasterData.MasterDataService>();
         services.AddScoped<MasterData.ItemService>();
+        services.AddScoped<MasterData.CustomerService>();
         services.AddScoped<MasterData.SpecificationService>();
         services.AddScoped<IJob, MasterData.MasterDataSyncJob>();
         services.AddScoped<InspectionNotifier>();

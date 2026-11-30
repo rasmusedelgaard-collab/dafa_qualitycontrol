@@ -4,6 +4,7 @@ using Dafa.Quality.Core.Dtos;
 using Dafa.Quality.Core.Inspections;
 using Dafa.Quality.Core.SelfInspections;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Net.Http.Headers;
 
 namespace Dafa.Quality.Api.Controllers;
 
@@ -65,27 +66,35 @@ public class ComplaintsController : ApiControllerBase
     [HttpPost("{id:guid}/ncr")]
     public Task<ComplaintDto> RaiseNcr(Guid id, [FromBody] ComplaintNcrInput input, CancellationToken ct) => _service.RaiseNcrAsync(id, input, ct);
 
-    [HttpPost("{id:guid}/photos")]
+    /// <summary>Round 3, batch B: attach one file (photo, PDF, Office document, e-mail or text) with an optional caption.</summary>
+    [HttpPost("{id:guid}/attachments")]
     [RequestSizeLimit(PhotoLimit)]
     [RequestFormLimits(MultipartBodyLengthLimit = PhotoLimit)]
-    public Task<ComplaintDto> AddPhoto(Guid id, IFormFile? file, [FromForm] string? caption, CancellationToken ct)
+    public Task<ComplaintDto> AddAttachment(Guid id, IFormFile? file, [FromForm] string? caption, CancellationToken ct)
     {
         if (file is null)
         {
-            throw new InputValidationException("file", "Choose a photo.");
+            throw new InputValidationException("file", "Choose a file.");
         }
-        return _service.AddPhotoAsync(id, new UploadedFile(file.OpenReadStream(), file.ContentType, file.Length), caption, ct);
+        return _service.AddAttachmentAsync(id, new UploadedFile(file.OpenReadStream(), file.ContentType, file.Length), file.FileName, caption, ct);
     }
 
-    [HttpDelete("{id:guid}/photos/{photoId:guid}")]
-    public Task<ComplaintDto> DeletePhoto(Guid id, Guid photoId, CancellationToken ct) => _service.DeletePhotoAsync(id, photoId, ct);
+    [HttpDelete("{id:guid}/attachments/{attachmentId:guid}")]
+    public Task<ComplaintDto> DeleteAttachment(Guid id, Guid attachmentId, CancellationToken ct) => _service.DeleteAttachmentAsync(id, attachmentId, ct);
 
-    [HttpGet("{id:guid}/photos/{photoId:guid}")]
-    public async Task<IActionResult> Photo(Guid id, Guid photoId, CancellationToken ct)
+    /// <summary>
+    /// An attached file with its stored type: images and PDFs inline (for the preview) unless
+    /// download=true; every other type as an attachment. Private cache only.
+    /// </summary>
+    [HttpGet("{id:guid}/attachments/{attachmentId:guid}")]
+    public async Task<IActionResult> Attachment(Guid id, Guid attachmentId, [FromQuery] bool download, CancellationToken ct)
     {
-        var (content, type) = await _service.OpenPhotoAsync(id, photoId, ct);
+        var file = await _service.OpenAttachmentAsync(id, attachmentId, ct);
+        var disposition = new ContentDispositionHeaderValue(file.Inline && !download ? "inline" : "attachment");
+        disposition.SetHttpFileName(file.FileName);
+        Response.Headers[HeaderNames.ContentDisposition] = disposition.ToString();
         Response.Headers.CacheControl = "private, max-age=86400";
-        return File(content, type);
+        return File(file.Content, file.ContentType);
     }
 }
 

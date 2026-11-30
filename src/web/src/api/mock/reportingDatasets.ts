@@ -140,6 +140,8 @@ export const REPORTING_DATASETS: ReportingDataset[] = [
       col('id', 'text'),
       col('number', 'text'),
       col('siteCode', 'text'),
+      col('customerId', 'text', 'The customer (customers dataset); empty when the complaint is not linked to the customer list'),
+      col('customerNumber', 'text', 'ERP customer number'),
       col('customerName', 'text'),
       col('customerReference', 'text'),
       col('receivedOn', 'date'),
@@ -232,5 +234,11 @@ export const REPORTING_DATASETS: ReportingDataset[] = [
     description: 'Every supplier (a dimension).',
     dateColumn: null,
     columns: [col('id', 'text'), col('number', 'text'), col('name', 'text'), col('country', 'text'), col('registrationNumber', 'text'), col('isActive', 'boolean')],
+  },
+  {
+    name: 'customers',
+    description: 'The customers of the sites the key may read, from the ERP (a dimension; round 3, batch B).',
+    dateColumn: null,
+    columns: [col('id', 'text'), col('siteCode', 'text'), col('number', 'text', 'ERP customer number'), col('name', 'text'), col('country', 'text'), col('isActive', 'boolean'), col('syncedAt', 'datetime', '(UTC)')],
   },
 ];

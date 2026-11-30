@@ -16,11 +16,12 @@ namespace Dafa.Quality.Core.Complaints;
 /// Release 4 (P18): customer complaints. Open → Investigating → Responded → Closed. Logged by any
 /// internal user who inspects or manages at the site; investigated and answered by the owner (a
 /// QC manager can take over); closed by a QC manager of the site. Linked to inspections, an NCR and
-/// a CAPA; photos are kept in the file store under <c>complaints/</c>. Internal only.
+/// a CAPA; attached files (photos, documents, e-mails) are kept in the file store under
+/// <c>complaints/</c>. Round 3, batch B: the customer comes from the site's customer list. Internal only.
 /// </summary>
 public sealed class ComplaintService
 {
-    public const int MaxPhotos = 30;
+    public const int MaxAttachments = 50;
     /// <summary>Default time to answer the customer.</summary>
     public const int DefaultResponseDays = 14;
 
@@ -122,10 +123,13 @@ public sealed class ComplaintService
         {
             q = q.Where(c => c.Severity == severity);
         }
-        if (!string.IsNullOrWhiteSpace(query.Customer))
+        if (query.CustomerId is Guid customerId)
         {
-            var customer = query.Customer.Trim();
-            q = q.Where(c => c.CustomerName == customer);
+            q = q.Where(c => c.CustomerId == customerId);
+        }
+        if (query.Linked is bool linked)
+        {
+            q = linked ? q.Where(c => c.CustomerId != null) : q.Where(c => c.CustomerId == null);
         }
         if (query.SupplierId is Guid supplierId)
         {
@@ -134,6 +138,15 @@ public sealed class ComplaintService
         if (query.DefectTypeId is Guid defectTypeId)
         {
             q = q.Where(c => c.DefectTypeId == defectTypeId);
+        }
+        if (query.DefectCategoryId is Guid categoryId)
+        {
+            q = q.Where(c => _db.DefectTypes.Any(t => t.Id == c.DefectTypeId && t.CategoryId == categoryId));
+        }
+        if (!string.IsNullOrWhiteSpace(query.ItemNo))
+        {
+            var itemNo = query.ItemNo.Trim();
+            q = q.Where(c => c.ItemNo == itemNo);
         }
         if (query.OwnerId is Guid ownerId)
         {
@@ -165,7 +178,7 @@ public sealed class ComplaintService
         if (text.Length > 0)
         {
             var like = "%" + text + "%";
-            q = q.Where(c => EF.Functions.Like(c.Number, like) || EF.Functions.Like(c.CustomerName, like) || EF.Functions.Like(c.ItemNo, like)
+            q = q.Where(c => EF.Functions.Like(c.Number, like) || EF.Functions.Like(c.CustomerName, like) || (c.CustomerNo != null && EF.Functions.Like(c.CustomerNo, like)) || EF.Functions.Like(c.ItemNo, like)
                 || EF.Functions.Like(c.ItemName, like) || EF.Functions.Like(c.OrderNo, like) || EF.Functions.Like(c.LotNo, like)
                 || EF.Functions.Like(c.Description, like) || (c.CustomerReference != null && EF.Functions.Like(c.CustomerReference, like)));
         }
@@ -180,8 +193,9 @@ public sealed class ComplaintService
         var supplierIds = rows.Where(r => r.SupplierId.HasValue).Select(r => r.SupplierId!.Value).Distinct().ToList();
         var suppliers = await _db.Suppliers.AsNoTracking().Where(s => supplierIds.Contains(s.Id)).ToDictionaryAsync(s => s.Id, s => s.Name, ct);
         var ids = rows.Select(r => r.Id).ToList();
-        var photos = (await _db.ComplaintPhotos.AsNoTracking().Where(p => ids.Contains(p.ComplaintId)).Select(p => p.ComplaintId).ToListAsync(ct))
-            .GroupBy(x => x).ToDictionary(g => g.Key, g => g.Count());
+        var files = await _db.ComplaintAttachments.AsNoTracking().Where(p => ids.Contains(p.ComplaintId))
+            .GroupBy(p => p.ComplaintId).Select(g => new { Id = g.Key, Count = g.Count() })
+            .ToDictionaryAsync(x => x.Id, x => x.Count, ct);
         var today = Today;
         return rows.Select(c => new ComplaintListItemDto
         {
@@ -189,6 +203,8 @@ public sealed class ComplaintService
             Number = c.Number,
             SiteId = c.SiteId,
             SiteCode = sites.GetValueOrDefault(c.SiteId, ""),
+            CustomerId = c.CustomerId,
+            CustomerNo = c.CustomerNo,
             CustomerName = c.CustomerName,
             CustomerReference = c.CustomerReference,
             ReceivedOn = c.ReceivedOn,
@@ -205,7 +221,7 @@ public sealed class ComplaintService
             ResponseDue = c.ResponseDue,
             Overdue = IsOverdue(c, today),
             Justified = c.Justified,
-            Photos = photos.GetValueOrDefault(c.Id),
+            Attachments = files.GetValueOrDefault(c.Id),
             Description = c.Description,
             CreatedAt = c.CreatedAt
         }).ToList();
@@ -217,12 +233,12 @@ public sealed class ComplaintService
         var rows = await Filter(query, profile).OrderByDescending(c => c.ReceivedOn).ThenByDescending(c => c.CreatedAt).Take(10_000).ToListAsync(ct);
         var items = await ToListItemsAsync(rows, ct);
         var defectTypes = await _db.DefectTypes.AsNoTracking().ToDictionaryAsync(t => t.Id, t => t.Code + " " + t.Name, ct);
-        return Csv.Build(new[] { "Number", "Site", "Status", "Customer", "Customer reference", "Received", "Order", "Item no", "Item name", "Lot", "Defect type", "Severity", "Supplier", "Owner", "Response due", "Overdue", "Justified", "Photos", "Description", "Created (UTC)" },
+        return Csv.Build(new[] { "Number", "Site", "Status", "Customer no", "Customer", "Customer linked", "Customer reference", "Received", "Order", "Item no", "Item name", "Lot", "Defect type", "Severity", "Supplier", "Owner", "Response due", "Overdue", "Justified", "Attachments", "Description", "Created (UTC)" },
             items.Select(c => new[]
             {
-                c.Number, c.SiteCode, c.Status, c.CustomerName, c.CustomerReference ?? "", Iso(c.ReceivedOn), c.OrderNo, c.ItemNo, c.ItemName, c.LotNo,
+                c.Number, c.SiteCode, c.Status, c.CustomerNo ?? "", c.CustomerName, c.CustomerId is null ? "No" : "Yes", c.CustomerReference ?? "", Iso(c.ReceivedOn), c.OrderNo, c.ItemNo, c.ItemName, c.LotNo,
                 c.DefectTypeId is Guid t ? defectTypes.GetValueOrDefault(t, "") : "", c.Severity, c.SupplierName ?? "", c.OwnerName, Iso(c.ResponseDue),
-                c.Overdue ? "Yes" : "No", c.Justified is null ? "" : c.Justified.Value ? "Yes" : "No", c.Photos.ToString(CultureInfo.InvariantCulture), c.Description, Csv.Time(c.CreatedAt)
+                c.Overdue ? "Yes" : "No", c.Justified is null ? "" : c.Justified.Value ? "Yes" : "No", c.Attachments.ToString(CultureInfo.InvariantCulture), c.Description, Csv.Time(c.CreatedAt)
             }));
     }
 
@@ -309,9 +325,54 @@ public sealed class ComplaintService
         return await ToDtoAsync(c, profile, ct);
     }
 
+    /// <summary>
+    /// Round 3, batch B: the customer. A chosen customer must be one of the complaint's site (an
+    /// inactive one only when it is already the complaint's). Without a choice the typed name is
+    /// matched to the site's list; free text is kept only for a site without customers, or when a
+    /// complaint that is not linked keeps its old text unchanged.
+    /// </summary>
+    private async Task ApplyCustomerAsync(Complaint c, ComplaintInput input, Validator v, bool isNew, CancellationToken ct)
+    {
+        Customer? chosen = null;
+        if (input.CustomerId is Guid customerId)
+        {
+            chosen = await _db.Customers.AsNoTracking().FirstOrDefaultAsync(x => x.Id == customerId, ct);
+            if (chosen is null || chosen.SiteId != c.SiteId || (!chosen.IsActive && c.CustomerId != customerId))
+            {
+                v.Add("customerId", "Choose a customer of the complaint's site.");
+                return;
+            }
+        }
+        else
+        {
+            chosen = await MasterData.CustomerLinks.MatchAsync(_db, c.SiteId, input.CustomerName, ct);
+        }
+        if (chosen is not null)
+        {
+            c.CustomerId = chosen.Id;
+            c.CustomerNo = chosen.Number;
+            c.CustomerName = chosen.Name;
+            return;
+        }
+        var typed = (input.CustomerName ?? "").Trim();
+        var keepsLegacy = !isNew && c.CustomerId is null && typed == c.CustomerName;
+        if (!keepsLegacy && await _db.Customers.AnyAsync(x => x.SiteId == c.SiteId && x.IsActive, ct))
+        {
+            v.Add("customerId", "Choose the customer from the customer list.");
+            return;
+        }
+        v.RequireText(input.CustomerName, "customerName", "Customer", 200);
+        if (typed.Length is > 0 and <= 200)
+        {
+            c.CustomerId = null;
+            c.CustomerNo = null;
+            c.CustomerName = typed;
+        }
+    }
+
     private async Task ApplyAsync(Complaint c, ComplaintInput input, Validator v, AccessProfile profile, bool isNew, CancellationToken ct)
     {
-        v.RequireText(input.CustomerName, "customerName", "Customer", 200);
+        await ApplyCustomerAsync(c, input, v, isNew, ct);
         v.RequireText(input.Description, "description", "Description", 4000);
         v.Require((input.CustomerReference ?? "").Trim().Length <= 100, "customerReference", "The customer's reference can be at most 100 characters.");
         v.Require((input.OrderNo ?? "").Trim().Length <= 64 && (input.ItemNo ?? "").Trim().Length <= 64 && (input.LotNo ?? "").Trim().Length <= 64, "itemNo", "Order, item and lot numbers are at most 64 characters.");
@@ -329,7 +390,6 @@ public sealed class ComplaintService
             v.Require(await _db.Suppliers.AnyAsync(s => s.Id == supplierId, ct), "supplierId", "The supplier was not found.");
         }
         v.ThrowIfInvalid();
-        c.CustomerName = input.CustomerName!.Trim();
         c.CustomerReference = string.IsNullOrWhiteSpace(input.CustomerReference) ? null : input.CustomerReference.Trim();
         c.OrderNo = (input.OrderNo ?? "").Trim();
         c.ItemNo = (input.ItemNo ?? "").Trim();
@@ -606,51 +666,73 @@ public sealed class ComplaintService
         return await ToDtoAsync(tracked, profile, ct);
     }
 
-    // ----- Photos -----
+    // ----- Attached files (round 3, batch B) -----
 
-    public async Task<ComplaintDto> AddPhotoAsync(Guid id, UploadedFile file, string? caption, CancellationToken ct)
+    /// <summary>A file opened for download: its content, the stored type and the name to give it.</summary>
+    public sealed record OpenedAttachment(Stream Content, string ContentType, string FileName, bool Inline);
+
+    /// <summary>
+    /// Attaches a photo, document, e-mail or text file. The type is recognised from the content (and,
+    /// for e-mails and text, the extension); the size limit is the system's upload setting. Allowed
+    /// while the complaint is not closed for those who may link records to it.
+    /// </summary>
+    public async Task<ComplaintDto> AddAttachmentAsync(Guid id, UploadedFile file, string? fileName, string? caption, CancellationToken ct)
     {
         var profile = await InternalAsync(ct);
         var c = await FindAsync(id, profile, ct, track: true);
-        Guard.Require(CanLink(c, profile), "Photos can be added while the complaint is not closed.");
+        Guard.Require(CanLink(c, profile), "Files can be attached while the complaint is not closed.");
         var v = new Validator();
-        var type = await InspectionMediaService.SniffImageAsync(file, v);
         var max = await _general.MaxUploadBytesAsync(ct);
-        v.Require(file.Length <= max, "file", Settings.GeneralSettingsService.TooLarge("photo", max));
+        v.Require(file.Length > 0, "file", "The file is empty.");
+        v.Require(file.Length <= max, "file", Settings.GeneralSettingsService.TooLarge("file", max));
         v.Require((caption ?? "").Length <= 500, "caption", "Caption can be at most 500 characters.");
-        v.Require(await _db.ComplaintPhotos.CountAsync(p => p.ComplaintId == id, ct) < MaxPhotos, "file", $"A complaint can have at most {MaxPhotos} photos.");
+        v.Require(await _db.ComplaintAttachments.CountAsync(p => p.ComplaintId == id, ct) < MaxAttachments, "file", $"A complaint can have at most {MaxAttachments} files.");
         v.ThrowIfInvalid();
-        var key = await _files.SaveAsync($"complaints/{id:N}", type == "image/png" ? "photo.png" : type == "image/webp" ? "photo.webp" : "photo.jpg", type!, file.Content, ct);
-        _db.ComplaintPhotos.Add(new ComplaintPhoto
+        var bytes = await ReadBoundedAsync(file.Content, max, ct);
+        v.Require(bytes is not null, "file", Settings.GeneralSettingsService.TooLarge("file", max));
+        v.ThrowIfInvalid();
+        var type = AttachmentFileTypes.Sniff(bytes!, fileName ?? "");
+        v.Require(type is not null, "file", AttachmentFileTypes.Accepted);
+        v.ThrowIfInvalid();
+        var name = AttachmentFileTypes.CleanName(fileName, type!);
+        string key;
+        using (var stream = new MemoryStream(bytes!, writable: false))
+        {
+            key = await _files.SaveAsync($"complaints/{id:N}", "file" + type!.Extension, type.ContentType, stream, ct);
+        }
+        var now = _clock.UtcNow;
+        _db.ComplaintAttachments.Add(new ComplaintAttachment
         {
             Id = Guid.NewGuid(),
             ComplaintId = id,
             FileKey = key,
-            ContentType = type!,
-            Size = file.Length,
+            FileName = name,
+            ContentType = type.ContentType,
+            Size = bytes!.Length,
             Caption = string.IsNullOrWhiteSpace(caption) ? null : caption.Trim(),
-            UploadedAt = _clock.UtcNow,
+            UploadedAt = now,
             UploadedById = profile.UserId
         });
-        c.UpdatedAt = _clock.UtcNow;
-        _audit.Record("Complaint", c.Id, "Photo added", $"Photo added to complaint {c.Number}.", siteId: c.SiteId);
+        c.UpdatedAt = now;
+        _audit.Record("Complaint", c.Id, "File attached", $"{name} ({SizeText(bytes.Length)}) attached to complaint {c.Number}.", siteId: c.SiteId);
         await _db.SaveChangesAsync(ct);
         return await ToDtoAsync(c, profile, ct);
     }
 
-    public async Task<ComplaintDto> DeletePhotoAsync(Guid id, Guid photoId, CancellationToken ct)
+    /// <summary>Removes an attached file: the rule of editing the complaint (open or investigating; the owner, the creator or a QC manager of the site).</summary>
+    public async Task<ComplaintDto> DeleteAttachmentAsync(Guid id, Guid attachmentId, CancellationToken ct)
     {
         var profile = await InternalAsync(ct);
         var c = await FindAsync(id, profile, ct, track: true);
-        Guard.Require(CanLink(c, profile), "Photos can be removed while the complaint is not closed.");
-        var photo = await _db.ComplaintPhotos.FirstOrDefaultAsync(p => p.Id == photoId && p.ComplaintId == id, ct) ?? throw new NotFoundException("The photo was not found.");
-        _db.ComplaintPhotos.Remove(photo);
+        Guard.Require(CanEdit(c, profile), "Files can be removed by those who may change the complaint, while it is open or under investigation.");
+        var file = await _db.ComplaintAttachments.FirstOrDefaultAsync(p => p.Id == attachmentId && p.ComplaintId == id, ct) ?? throw new NotFoundException("The file was not found.");
+        _db.ComplaintAttachments.Remove(file);
         c.UpdatedAt = _clock.UtcNow;
-        _audit.Record("Complaint", c.Id, "Photo removed", $"Photo removed from complaint {c.Number}.", siteId: c.SiteId);
+        _audit.Record("Complaint", c.Id, "File removed", $"{DisplayName(file)} removed from complaint {c.Number}.", siteId: c.SiteId);
         await _db.SaveChangesAsync(ct);
         try
         {
-            await _files.DeleteAsync(photo.FileKey, ct);
+            await _files.DeleteAsync(file.FileKey, ct);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -659,51 +741,49 @@ public sealed class ComplaintService
         return await ToDtoAsync(c, profile, ct);
     }
 
-    public async Task<(Stream Content, string ContentType)> OpenPhotoAsync(Guid id, Guid photoId, CancellationToken ct)
+    /// <summary>Opens an attached file for a user who may see the complaint (404 otherwise).</summary>
+    public async Task<OpenedAttachment> OpenAttachmentAsync(Guid id, Guid attachmentId, CancellationToken ct)
     {
         var profile = await InternalAsync(ct);
         await FindAsync(id, profile, ct);
-        var photo = await _db.ComplaintPhotos.AsNoTracking().FirstOrDefaultAsync(p => p.Id == photoId && p.ComplaintId == id, ct) ?? throw new NotFoundException("The photo was not found.");
-        return (await _files.OpenAsync(photo.FileKey, ct), photo.ContentType);
+        var file = await _db.ComplaintAttachments.AsNoTracking().FirstOrDefaultAsync(p => p.Id == attachmentId && p.ComplaintId == id, ct) ?? throw new NotFoundException("The file was not found.");
+        var type = AttachmentFileTypes.ByContentType(file.ContentType);
+        return new OpenedAttachment(await _files.OpenAsync(file.FileKey, ct), type?.ContentType ?? "application/octet-stream", DisplayName(file), type?.Inline == true);
     }
 
-    // ----- Dashboard -----
-
-    /// <summary>The complaints tile of the quality dashboard (site filter; the period by date received or answered).</summary>
-    /// <summary>The dashboard tile: complaints received in the period and the one before, open and overdue now, and the answers given in the period.</summary>
-    public static async Task<ComplaintStatsDto> StatsAsync(IAppDbContext db, DateOnly today, AccessProfile profile, Guid? siteId, Guid? supplierId,
-        DateOnly from, DateOnly to, DateOnly previousFrom, DateOnly previousTo, CancellationToken ct)
+    /// <summary>The stored name; photos added before round 3 have none.</summary>
+    private static string DisplayName(ComplaintAttachment file)
     {
-        var q = db.Complaints.AsNoTracking();
-        if (!profile.SeesAllSites)
+        if (file.FileName.Length > 0)
         {
-            var ids = profile.SiteIds.ToList();
-            q = q.Where(c => ids.Contains(c.SiteId));
+            return file.FileName;
         }
-        if (siteId is Guid s)
+        var type = AttachmentFileTypes.ByContentType(file.ContentType);
+        return "photo-" + file.UploadedAt.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture) + (type?.Extension ?? ".jpg");
+    }
+
+    private static string SizeText(long bytes) => bytes >= 1024 * 1024
+        ? (bytes / 1024d / 1024d).ToString("0.#", CultureInfo.InvariantCulture) + " MB"
+        : Math.Max(1, (int)Math.Ceiling(bytes / 1024d)).ToString(CultureInfo.InvariantCulture) + " KB";
+
+    private static async Task<byte[]?> ReadBoundedAsync(Stream content, long max, CancellationToken ct)
+    {
+        if (content.CanSeek)
         {
-            q = q.Where(c => c.SiteId == s);
+            content.Position = 0;
         }
-        if (supplierId is Guid sup)
+        using var buffer = new MemoryStream();
+        var chunk = new byte[81920];
+        int n;
+        while ((n = await content.ReadAsync(chunk, ct)) > 0)
         {
-            q = q.Where(c => c.SupplierId == sup);
+            buffer.Write(chunk, 0, n);
+            if (buffer.Length > max)
+            {
+                return null;
+            }
         }
-        var previousStart = previousFrom.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc);
-        var rows = await q.Where(c => c.Status != ComplaintStatus.Closed || c.ReceivedOn >= previousFrom || (c.RespondedAt != null && c.RespondedAt >= previousStart))
-            .Select(c => new { c.Status, c.ReceivedOn, c.ResponseDue, c.RespondedAt, c.Justified })
-            .ToListAsync(ct);
-        var start = from.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc);
-        var end = to.AddDays(1).ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc);
-        var answered = rows.Where(r => r.RespondedAt is DateTime at && at >= start && at < end).ToList();
-        return new ComplaintStatsDto
-        {
-            Received = rows.Count(r => r.ReceivedOn >= from && r.ReceivedOn <= to),
-            PreviousReceived = rows.Count(r => r.ReceivedOn >= previousFrom && r.ReceivedOn <= previousTo),
-            Open = rows.Count(r => r.Status != ComplaintStatus.Closed),
-            Overdue = rows.Count(r => r.Status is ComplaintStatus.Open or ComplaintStatus.Investigating && r.ResponseDue < today),
-            JustifiedRate = answered.Count == 0 ? null : Math.Round(100.0 * answered.Count(r => r.Justified == true) / answered.Count, 1),
-            AvgDaysToRespond = answered.Count == 0 ? null : Math.Round(answered.Average(r => DateOnly.FromDateTime(r.RespondedAt!.Value).DayNumber - r.ReceivedOn.DayNumber), 1)
-        };
+        return buffer.ToArray();
     }
 
     // ----- Shared -----
@@ -747,8 +827,8 @@ public sealed class ComplaintService
     public async Task<ComplaintDto> ToDtoAsync(Complaint c, AccessProfile profile, CancellationToken ct)
     {
         var site = await _db.Sites.AsNoTracking().FirstAsync(s => s.Id == c.SiteId, ct);
-        var photos = await _db.ComplaintPhotos.AsNoTracking().Where(p => p.ComplaintId == c.Id).OrderBy(p => p.UploadedAt).ToListAsync(ct);
-        var ids = photos.Select(p => p.UploadedById).Append(c.OwnerId).Append(c.CreatedById).Concat(new[] { c.ClosedById }.Where(x => x.HasValue).Select(x => x!.Value)).Distinct().ToList();
+        var files = await _db.ComplaintAttachments.AsNoTracking().Where(p => p.ComplaintId == c.Id).OrderBy(p => p.UploadedAt).ToListAsync(ct);
+        var ids = files.Select(p => p.UploadedById).Append(c.OwnerId).Append(c.CreatedById).Concat(new[] { c.ClosedById }.Where(x => x.HasValue).Select(x => x!.Value)).Distinct().ToList();
         var names = await _db.Users.AsNoTracking().Where(u => ids.Contains(u.Id)).ToDictionaryAsync(u => u.Id, u => u.Name, ct);
         var inspectionIds = await _db.ComplaintInspections.AsNoTracking().Where(l => l.ComplaintId == c.Id).OrderBy(l => l.LinkedAt).Select(l => l.InspectionId).ToListAsync(ct);
         var inspections = (await _db.Inspections.AsNoTracking().Where(i => inspectionIds.Contains(i.Id)).ToListAsync(ct))
@@ -764,6 +844,8 @@ public sealed class ComplaintService
             Number = c.Number,
             SiteId = c.SiteId,
             SiteCode = site.Code,
+            CustomerId = c.CustomerId,
+            CustomerNo = c.CustomerNo,
             CustomerName = c.CustomerName,
             CustomerReference = c.CustomerReference,
             ReceivedOn = c.ReceivedOn,
@@ -792,7 +874,18 @@ public sealed class ComplaintService
             Ncr = ncr,
             Capa = capa,
             Inspections = inspections,
-            Photos = photos.Select(p => new ComplaintPhotoDto { Id = p.Id, Caption = p.Caption, UploadedAt = p.UploadedAt, UploadedByName = names.GetValueOrDefault(p.UploadedById, "") }).ToList(),
+            Attachments = files.Select(p => new ComplaintAttachmentDto
+            {
+                Id = p.Id,
+                FileName = DisplayName(p),
+                ContentType = p.ContentType,
+                Kind = AttachmentFileTypes.ByContentType(p.ContentType)?.Kind ?? "file",
+                Size = p.Size,
+                Previewable = AttachmentFileTypes.Previewable(p.ContentType),
+                Caption = p.Caption,
+                UploadedAt = p.UploadedAt,
+                UploadedByName = names.GetValueOrDefault(p.UploadedById, "")
+            }).ToList(),
             CreatedByName = names.GetValueOrDefault(c.CreatedById, ""),
             CreatedAt = c.CreatedAt,
             History = history.Select(h => new CapaHistoryDto { At = h.At, UserName = h.UserName, Action = h.Action, Text = h.Text }).ToList(),
@@ -806,6 +899,7 @@ public sealed class ComplaintService
                 CanClose = CanClose(c, profile),
                 CanReopen = CanReopen(c, profile),
                 CanLink = CanLink(c, profile),
+                CanDeleteAttachments = CanEdit(c, profile),
                 CanRaiseCapa = IsManager(c, profile) && c.CapaId is null && c.Status != ComplaintStatus.Closed
             }
         };

@@ -100,7 +100,9 @@ public enum MasterDataSource
 {
     Manual,
     Sql,
-    PowerBi
+    PowerBi,
+    /// <summary>Round 3, batch B: fictional customers of the test site (Seed:DemoData).</summary>
+    Demo
 }
 
 public sealed class ProductType : ITranslated
@@ -181,6 +183,25 @@ public sealed class Supplier
     public bool IsActive { get; set; } = true;
     public MasterDataSource Source { get; set; } = MasterDataSource.Manual;
     public DateTime? SyncedAt { get; set; }
+}
+
+/// <summary>
+/// Round 3, batch B: a customer from a site's ERP, read only in the app (the ERP is the master).
+/// Customer numbers belong to one site's ERP, so a customer is keyed by site and number. Synced by
+/// the master data sync (ERP SQL or Power BI); never deleted, set inactive when the source drops it.
+/// </summary>
+public sealed class Customer
+{
+    public Guid Id { get; set; }
+    public Guid SiteId { get; set; }
+    /// <summary>The ERP's customer number (customer id).</summary>
+    public string Number { get; set; } = "";
+    public string Name { get; set; } = "";
+    public string? Country { get; set; }
+    public bool IsActive { get; set; } = true;
+    public MasterDataSource Source { get; set; } = MasterDataSource.Sql;
+    public DateTime? SyncedAt { get; set; }
+    public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
 }
 
 public sealed class DefectCategory : ITranslated

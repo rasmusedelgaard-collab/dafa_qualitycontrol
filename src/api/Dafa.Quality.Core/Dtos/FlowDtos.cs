@@ -280,6 +280,14 @@ public sealed class NcrQuery
     public Guid? SupplierId { get; set; }
     public Guid? InspectionId { get; set; }
     public Guid? DefectId { get; set; }
+    /// <summary>Round 3, batch B: NCRs whose defect has this catalogue type (dashboard drill-down).</summary>
+    public Guid? DefectTypeId { get; set; }
+    /// <summary>Exact item number (dashboard drill-down).</summary>
+    public string? ItemNo { get; set; }
+    /// <summary>Raised on or after this day (UTC).</summary>
+    public DateOnly? From { get; set; }
+    /// <summary>Raised on or before this day (UTC).</summary>
+    public DateOnly? To { get; set; }
     public string? Disposition { get; set; }
     /// <summary>Only NCRs in review waiting for the user's recommendation.</summary>
     public bool ReviewByMe { get; set; }

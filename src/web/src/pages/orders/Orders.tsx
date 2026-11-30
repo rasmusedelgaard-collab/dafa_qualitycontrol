@@ -15,6 +15,7 @@ import { NCR_STATUS_TONE } from '../flow/labels';
 import { InspectionCards } from '../inspect/InspectionCards';
 import { SEVERITY_TONE } from '../inspect/labels';
 import { NotFound } from '../NotFound';
+import { CustomerName } from '../records/CustomerName';
 import { COMPLAINT_TONE } from '../records/labels';
 
 const KINDS: OrderKindFilter[] = ['Production', 'Purchase'];
@@ -42,7 +43,14 @@ export function OrderList() {
   const customer = params.get('customer') ?? '';
   const [q, setQ] = useState('');
   const [kind, setKind] = useState<OrderKindFilter | undefined>();
-  const [siteId, setSiteId] = useState<string | undefined>();
+  // Round 3, batch B: a customer from the search opens its orders at its own site (?site=).
+  const urlSite = params.get('site') || undefined;
+  const [siteId, setSiteId] = useState<string | undefined>(urlSite);
+  const [seenSite, setSeenSite] = useState(urlSite);
+  if (seenSite !== urlSite) {
+    setSeenSite(urlSite);
+    setSiteId(urlSite);
+  }
   const search = useDebouncedValue(q.trim());
   const query: OrderQuery = { q: search || undefined, kind, siteId, itemNo: itemNo || undefined, customer: customer || undefined };
   const paging = usePaging('orders', JSON.stringify(query));
@@ -280,7 +288,11 @@ function OrderSections({ history: h }: { history: OrderHistory }) {
                   </Pill>
                 </span>
                 <span className="capa-card__title">{c.description}</span>
-                <span className="caption">{[c.customerName, formatDate(c.receivedOn)].filter(Boolean).join(' · ')}</span>
+                {/* Round 3, batch B: the customer as number and name from the customer list. */}
+                <span className="caption order-complaint__meta">
+                  <CustomerName c={c} />
+                  <span>{formatDate(c.receivedOn)}</span>
+                </span>
               </Link>
             </li>
           ))}

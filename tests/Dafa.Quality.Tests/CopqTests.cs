@@ -118,8 +118,9 @@ public sealed class CopqTests : IClassFixture<ApiFactory>
         Assert.NotEmpty(copq.Categories);
 
         // Supplier scorecard: three inspections (66.7 % pass), one critical, the open CAPA.
+        // (Round 3, batch B: a supplier with only a demo NCR or complaint in the period is listed too.)
         var card = await OkAsync<SupplierScorecardDto>(mette.GetAsync($"/api/dashboards/suppliers?{Period}"));
-        var s = Assert.Single(card.Suppliers);
+        var s = Assert.Single(card.Suppliers, x => x.Kpis.Completed > 0);
         Assert.Equal(supplierId, s.SupplierId);
         Assert.Equal(3, s.Kpis.Completed);
         Assert.Equal(66.7, s.Kpis.PassRate);
@@ -169,7 +170,8 @@ public sealed class CopqTests : IClassFixture<ApiFactory>
         Assert.Contains(copqCsv, l => l.StartsWith("Disposition;Rework;"));
         var cardCsv = await CsvAsync(mette, $"/api/dashboards/suppliers/export?{Period}");
         Assert.StartsWith("Supplier number;Supplier;Inspections completed;Pass rate (%)", cardCsv[0]);
-        Assert.EndsWith(";1900;DKK;1;0;61.7;C", cardCsv[1]);
+        Assert.Contains(cardCsv, l => l.Contains(";1900;DKK;1;0;", StringComparison.Ordinal) && l.EndsWith(";61.7;C", StringComparison.Ordinal));
+        Assert.EndsWith(";Open CAPAs;Overdue CAPAs;NCRs;Complaints;Score;Rating", cardCsv[0]);
     }
 
     [Fact]

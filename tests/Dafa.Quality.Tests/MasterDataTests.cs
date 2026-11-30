@@ -32,6 +32,12 @@ public sealed class MasterDataApiFactory : ApiFactory
             INSERT INTO erp_items VALUES ('77-0001', 'Silicone tube 6x9 mm', 'PROFILE', 'm', 0);
             INSERT INTO erp_items VALUES ('77-0002', 'Foam strip 10x5 mm', 'tape', 'roll', 0);
             INSERT INTO erp_items VALUES (NULL, 'No number', NULL, NULL, 0);
+            CREATE TABLE erp_customers (SiteCode TEXT, CustomerNo TEXT, CustomerName TEXT, Country TEXT, Blocked INTEGER);
+            INSERT INTO erp_customers VALUES ('DK', 'D-900', 'Harbour Marine Service ApS', 'Denmark', 0);
+            INSERT INTO erp_customers VALUES ('DK', '10001', 'Nordic Ventilation A/S', 'Denmark', 0);
+            INSERT INTO erp_customers VALUES ('XX', '1', 'Customer of an unknown site', NULL, 0);
+            CREATE TABLE erp_customers_pl (No TEXT, Name TEXT);
+            INSERT INTO erp_customers_pl VALUES ('P-1', 'Okna Test Sp. z o.o.');
             """);
     }
 
@@ -50,6 +56,9 @@ public sealed class MasterDataApiFactory : ApiFactory
         settings["MasterData:Sql:ConnectionString"] = "Data Source=" + ErpPath + ";Pooling=False";
         settings["MasterData:Sql:ItemsQuery"] = "SELECT ItemNo, ItemName, ProductTypeCode, Unit, CASE Blocked WHEN 1 THEN 0 ELSE 1 END AS IsActive FROM erp_items";
         settings["MasterData:Sql:ProductTypesQuery"] = "SELECT Code AS ProductTypeCode, Name, NameDa FROM erp_product_types";
+        // Round 3, batch B: a group-wide customer query with SiteCode, and one query for Poland.
+        settings["MasterData:Sql:CustomersQuery"] = "SELECT SiteCode, CustomerNo, CustomerName, Country, CASE Blocked WHEN 1 THEN 0 ELSE 1 END AS IsActive FROM erp_customers";
+        settings["MasterData:Sql:Sites:PL:CustomersQuery"] = "SELECT No AS CustomerNo, Name AS CustomerName FROM erp_customers_pl";
         settings["MasterData:PowerBi:ClientSecret"] = Secret;
         settings["MasterData:PowerBi:AuthorityUrl"] = "https://login.test";
         settings["MasterData:PowerBi:ApiUrl"] = "https://powerbi.test";
@@ -128,8 +137,69 @@ public sealed class MasterDataTests : IClassFixture<MasterDataApiFactory>
         return (await response.Content.ReadFromJsonAsync<T>())!;
     }
 
-    private static Task<MasterDataSyncDto> SourcesAsync(HttpClient admin, string items = "None", string productTypes = "None", string suppliers = "None") =>
-        OkAsync<MasterDataSyncDto>(admin.PutAsJsonAsync("/api/admin/master-data/sync", new MasterDataSyncInput { Items = items, ProductTypes = productTypes, Suppliers = suppliers, ScheduleHours = 0 }));
+    private static Task<MasterDataSyncDto> SourcesAsync(HttpClient admin, string items = "None", string productTypes = "None", string suppliers = "None", string customers = "None") =>
+        OkAsync<MasterDataSyncDto>(admin.PutAsJsonAsync("/api/admin/master-data/sync", new MasterDataSyncInput { Items = items, ProductTypes = productTypes, Suppliers = suppliers, Customers = customers, ScheduleHours = 0 }));
+
+    [Fact]
+    public async Task Customers_sync_per_site_and_link_typed_complaints_by_name()
+    {
+        var admin = await _factory.SignInAsync("Sara Dahl");
+        var overview = await OkAsync<MasterDataSyncDto>(admin.GetAsync("/api/admin/master-data"));
+        Assert.True(overview.Sql.CustomersQuery);
+        Assert.Equal(new[] { "PL" }, overview.Sql.CustomerSites);
+
+        // A complaint typed as "Harbour Marine Service ApS" before the customer list existed is not linked yet.
+        await LegacyComplaints.AddAsync(_factory, FlowSteps.SiteDk, "Harbour Marine Service ApS");
+        var before = (await admin.GetFromJsonAsync<Paged<ComplaintListItemDto>>("/api/complaints?linked=false&pageSize=500"))!;
+        var legacy = Assert.Single(before.Items, c => c.CustomerName == "Harbour Marine Service ApS");
+        Assert.Null(legacy.CustomerId);
+
+        await SourcesAsync(admin, customers: "Sql");
+        try
+        {
+            var status = (await OkAsync<MasterDataSyncDto>(admin.PostAsync("/api/admin/master-data/sync-now?entity=Customers", null))).Status.Single(s => s.Entity == "Customers");
+            Assert.True(status.Ok, status.Error);
+            Assert.Equal(4, status.Read);
+            Assert.Equal(1, status.Skipped); // unknown site
+            Assert.Equal(2, status.Added); // D-900 and P-1
+            Assert.Equal(1, status.Updated); // the demo customer 10001 is now from the ERP
+            Assert.True(status.Deactivated >= 10); // the other demo customers of DK and PL, not of IT or CN
+            Assert.True(status.Linked >= 1);
+
+            var linked = (await admin.GetFromJsonAsync<Paged<ComplaintListItemDto>>($"/api/complaints?q={Uri.EscapeDataString("Harbour Marine Service")}"))!;
+            var now = Assert.Single(linked.Items, c => c.Id == legacy.Id);
+            Assert.Equal("D-900", now.CustomerNo);
+            Assert.NotNull(now.CustomerId);
+            Assert.Contains(now.Id, (await admin.GetFromJsonAsync<Paged<ComplaintListItemDto>>($"/api/complaints?customerId={now.CustomerId}"))!.Items.Select(c => c.Id));
+
+            // Settings › Customers lists active and inactive customers: the new ERP customer, and the
+            // demo customer of the same site that the ERP did not return, now inactive.
+            var customers = await OkAsync<Paged<CustomerDto>>(admin.GetAsync("/api/customers?q=okna"));
+            Assert.Equal(2, customers.Total);
+            var okna = Assert.Single(customers.Items, c => c.IsActive);
+            Assert.Equal(("PL", "P-1", "Sql"), (okna.SiteCode, okna.Number, okna.Source));
+            var demo = Assert.Single(customers.Items, c => !c.IsActive);
+            Assert.Equal(("PL", "Okna Wrocław Sp. z o.o.", "Demo"), (demo.SiteCode, demo.Name, demo.Source));
+            Assert.Equal(okna.Id, Assert.Single((await OkAsync<Paged<CustomerDto>>(admin.GetAsync("/api/customers?q=okna&active=true"))).Items).Id);
+            var pl = await OkAsync<List<CustomerRefDto>>(admin.GetAsync($"/api/customers/lookup?siteId={FlowSteps.SitePl}"));
+            Assert.Equal(new[] { "P-1" }, pl.Select(c => c.Number));
+            var it = await OkAsync<List<CustomerRefDto>>(admin.GetAsync($"/api/customers/lookup?siteId={FlowSteps.SiteIt}"));
+            Assert.True(it.Count > 3); // untouched: no Italian rows came back
+
+            // Site scope: a Danish inspector sees Danish customers only; suppliers none.
+            var jonas = await _factory.SignInAsync("Jonas Berg");
+            Assert.Equal(HttpStatusCode.Forbidden, (await jonas.GetAsync($"/api/customers/lookup?siteId={FlowSteps.SitePl}")).StatusCode);
+            var mine = await OkAsync<List<CustomerRefDto>>(jonas.GetAsync("/api/customers/lookup"));
+            Assert.All(mine, c => Assert.Equal(FlowSteps.SiteDk, c.SiteId));
+
+            var audit = await OkAsync<Paged<AuditEventDto>>(admin.GetAsync("/api/admin/system/audit?entityType=MasterData&pageSize=20"));
+            Assert.Contains(audit.Items, a => a.Action == "Sync" && a.Text.StartsWith("Customers from ERP SQL: 4 read, 2 new", StringComparison.Ordinal) && a.Text.Contains("linked by name", StringComparison.Ordinal));
+        }
+        finally
+        {
+            await SourcesAsync(admin);
+        }
+    }
 
     [Fact]
     public async Task Items_list_with_search_and_paging_and_manual_edit_only_without_sync()

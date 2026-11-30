@@ -684,6 +684,25 @@
   font-size: 13px;
   color: var(--text-2);
 }
+/* Round 3, batch B: the searchable select as a form control (customer, supplier). */
+.ssel--field {
+  display: flex;
+  flex: 1 1 auto;
+  width: 100%;
+}
+.ssel__field {
+  display: flex;
+  align-items: center;
+  text-align: left;
+  cursor: pointer;
+}
+.ssel__field--empty {
+  color: var(--placeholder);
+}
+.ssel--field .ssel__pop {
+  width: 100%;
+  max-width: none;
+}
 .th-inner {
   display: inline-flex;
   align-items: center;
@@ -743,8 +762,13 @@
   overflow-wrap: anywhere;
 }
 .table td.num,
-.table td.nowrap {
+.table td.nowrap,
+.table td.dash-age__status {
   overflow-wrap: normal;
+}
+/* Round 3, batch B: the status column of "Open now by status and age" is at least as wide as its longest word. */
+.table td.dash-age__status {
+  hyphens: manual;
 }
 .table th:first-child,
 .table td:first-child {

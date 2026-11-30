@@ -139,6 +139,130 @@ public sealed class ProductionConfigTests : IClassFixture<ApiFactory>, IDisposab
         }
     }
 
+    /// <summary>
+    /// A database as the previous version left it, with the demo data: no customer list, no customer
+    /// id or number on complaints (nor their index), no file name on complaint attachments.
+    /// </summary>
+    private async Task OlderVersionAsync(string name, string? extraSql = null)
+    {
+        await using var db = SqliteDb(name);
+        await Initializer(db, Config(new() { ["Auth:Mode"] = "Dev", ["Seed:DemoData"] = "true" })).InitializeAsync();
+        // Data of the old version: complaints (the demo ones need Seed:DemoHistory and a file
+        // store, which this initializer has not) and a complaint photo.
+        var owner = Guid.NewGuid();
+        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        var site = await db.Sites.Select(s => s.Id).FirstAsync();
+        foreach (var (number, customer) in new[] { ("CC-2025-00001", "Harbour Marine Ltd."), ("CC-2025-00002", "Typed Customer ApS") })
+        {
+            var complaint = new Complaint
+            {
+                Id = Guid.NewGuid(),
+                Number = number,
+                SiteId = site,
+                CustomerName = customer,
+                ReceivedOn = today.AddDays(-10),
+                Description = "Kept across the upgrade.",
+                OwnerId = owner,
+                ResponseDue = today.AddDays(4),
+                CreatedById = owner
+            };
+            db.Complaints.Add(complaint);
+            db.ComplaintAttachments.Add(new ComplaintAttachment { Id = Guid.NewGuid(), ComplaintId = complaint.Id, FileKey = $"complaints/{complaint.Id}/photo.jpg", Size = 1234, UploadedById = owner });
+        }
+        await db.SaveChangesAsync();
+        await db.Database.ExecuteSqlRawAsync("DROP TABLE \"Customers\"");
+        await db.Database.ExecuteSqlRawAsync("DROP INDEX \"IX_Complaints_CustomerId\"");
+        await db.Database.ExecuteSqlRawAsync("ALTER TABLE \"Complaints\" DROP COLUMN \"CustomerId\"");
+        await db.Database.ExecuteSqlRawAsync("ALTER TABLE \"Complaints\" DROP COLUMN \"CustomerNo\"");
+        await db.Database.ExecuteSqlRawAsync("ALTER TABLE \"ComplaintPhotos\" DROP COLUMN \"FileName\"");
+        if (extraSql is not null)
+        {
+            await db.Database.ExecuteSqlRawAsync(extraSql);
+        }
+        db.Settings.Add(new AppSetting { Id = Guid.NewGuid(), Key = "test.marker", Value = "kept" });
+        (await db.Settings.SingleAsync(s => s.Key == "schema.hash")).Value = "an-older-version";
+        await db.SaveChangesAsync();
+    }
+
+    private static readonly Dictionary<string, string?> TestSite = new() { ["Auth:Mode"] = "Dev", ["Database:RecreateOnModelChange"] = "true" };
+
+    private static async Task<List<string>> ColumnsAsync(AppDbContext db, string table) =>
+        await db.Database.SqlQueryRaw<string>($"SELECT name AS \"Value\" FROM pragma_table_info('{table}')").ToListAsync();
+
+    [Fact]
+    public async Task Additive_change_on_the_test_site_is_applied_in_place_and_keeps_the_data()
+    {
+        await OlderVersionAsync("additive");
+        List<string> complaintsBefore;
+        int attachmentsBefore, ordersBefore;
+        await using (var db = SqliteDb("additive"))
+        {
+            // The old shape: no customer list, no customer id or number, no file name.
+            Assert.Empty(await db.Database.SqlQueryRaw<string>("SELECT name AS \"Value\" FROM sqlite_master WHERE type = 'table' AND name = 'Customers'").ToListAsync());
+            Assert.DoesNotContain("CustomerId", await ColumnsAsync(db, "Complaints"));
+            Assert.DoesNotContain("FileName", await ColumnsAsync(db, "ComplaintPhotos"));
+            complaintsBefore = await db.Database.SqlQueryRaw<string>("SELECT \"Number\" || '|' || \"CustomerName\" AS \"Value\" FROM \"Complaints\" ORDER BY \"Number\"").ToListAsync();
+            attachmentsBefore = await db.Database.SqlQueryRaw<int>("SELECT COUNT(*) AS \"Value\" FROM \"ComplaintPhotos\"").SingleAsync();
+            ordersBefore = await db.Orders.CountAsync();
+            Assert.NotEmpty(complaintsBefore);
+        }
+        string hash;
+        await using (var db = SqliteDb("additive"))
+        {
+            await Initializer(db, Config(TestSite)).InitializeAsync();
+            hash = (await db.Settings.SingleAsync(s => s.Key == "schema.hash")).Value;
+        }
+        await using (var db = SqliteDb("additive"))
+        {
+            // The data is still there, the new table, columns and index exist, and the fingerprint is current.
+            Assert.Equal("kept", (await db.Settings.SingleAsync(s => s.Key == "test.marker")).Value);
+            Assert.Equal(4, await db.Sites.CountAsync());
+            Assert.Equal(ordersBefore, await db.Orders.CountAsync());
+            Assert.Equal(complaintsBefore, await db.Complaints.OrderBy(c => c.Number).Select(c => c.Number + "|" + c.CustomerName).ToListAsync());
+            Assert.All(await db.Complaints.ToListAsync(), c => Assert.Null(c.CustomerId));
+            Assert.Equal(attachmentsBefore, await db.ComplaintAttachments.CountAsync());
+            Assert.Equal(0, await db.Customers.CountAsync());
+            Assert.Contains("CustomerId", await ColumnsAsync(db, "Complaints"));
+            Assert.Contains("CustomerNo", await ColumnsAsync(db, "Complaints"));
+            Assert.Contains("FileName", await ColumnsAsync(db, "ComplaintPhotos"));
+            Assert.Empty(await db.ComplaintAttachments.Where(a => a.FileName != "").Select(a => a.FileName).ToListAsync());
+            Assert.Single(await db.Database.SqlQueryRaw<string>("SELECT name AS \"Value\" FROM sqlite_master WHERE type = 'index' AND name = 'IX_Complaints_CustomerId'").ToListAsync());
+            Assert.NotEqual("an-older-version", hash);
+            // A second start finds nothing to do.
+            await Initializer(db, Config(TestSite)).InitializeAsync();
+            Assert.Equal("kept", (await db.Settings.SingleAsync(s => s.Key == "test.marker")).Value);
+        }
+    }
+
+    [Fact]
+    public async Task Schema_upgrade_is_a_no_op_on_a_fresh_database()
+    {
+        await using var db = SqliteDb("fresh");
+        await Initializer(db, Config(new() { ["Auth:Mode"] = "Dev" })).InitializeAsync();
+        const string shapeSql = "SELECT m.name || '.' || p.name AS \"Value\" FROM sqlite_master m JOIN pragma_table_info(m.name) p WHERE m.type = 'table' "
+            + "UNION ALL SELECT name AS \"Value\" FROM sqlite_master WHERE type = 'index'";
+        var before = (await db.Database.SqlQueryRaw<string>(shapeSql).ToListAsync()).Order().ToList();
+        Assert.True(await SchemaUpgrader.TryUpgradeAsync(db, NullLogger.Instance, CancellationToken.None));
+        Assert.Equal(before, (await db.Database.SqlQueryRaw<string>(shapeSql).ToListAsync()).Order().ToList());
+    }
+
+    [Fact]
+    public async Task Non_additive_change_on_the_test_site_still_recreates()
+    {
+        // A column the model no longer has cannot be reconciled in place.
+        await OlderVersionAsync("removed", "ALTER TABLE \"Sites\" ADD COLUMN \"Legacy\" TEXT NULL");
+        await using (var db = SqliteDb("removed"))
+        {
+            await Initializer(db, Config(TestSite)).InitializeAsync();
+        }
+        await using (var db = SqliteDb("removed"))
+        {
+            Assert.False(await db.Settings.AnyAsync(s => s.Key == "test.marker"));
+            Assert.Equal(4, await db.Sites.CountAsync());
+            Assert.Equal(0, await db.Customers.CountAsync());
+        }
+    }
+
     [Fact]
     public async Task Migrate_mode_is_refused_with_sqlite()
     {

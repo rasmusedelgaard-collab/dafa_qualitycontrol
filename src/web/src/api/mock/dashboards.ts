@@ -1,5 +1,5 @@
-// Dashboards of the mock (quality, cost of poor quality, supplier scorecard), computed from its
-// in-memory inspections and CAPAs with the same rules as DashboardService (same maths: lib/kpi.ts).
+// Dashboards of the mock (quality, cost of poor quality, supplier scorecard, complaints and NCRs),
+// computed from its in-memory records with the same rules as DashboardService (same maths: lib/kpi.ts).
 import type { Api } from '../api';
 import type {
   CopqDashboard,
@@ -14,6 +14,11 @@ import type {
   ParetoRow,
   QualityDashboard,
   QualityExportTable,
+  RecordAgeRow,
+  RecordGroup,
+  RecordKpis,
+  RecordMonth,
+  RecordsDashboard,
   SeverityRow,
   SupplierDetail,
   SupplierScore,
@@ -28,7 +33,8 @@ import { fail, invalid, type MockContext } from './mockApi';
 import { assess, type MockInspection } from './inspections';
 import { round as roundAway } from '../../lib/checklist';
 import type { MockCapa } from './capas';
-import { complaintStats } from './complaints';
+import { complaintOverdue, type MockComplaint } from './complaints';
+import { ncrDefectTypeId, type MockNcr } from './flow';
 import { selfInspectionScores } from './selfInspections';
 
 const MAX_DAYS = 732;
@@ -70,8 +76,20 @@ interface Data {
 
 type DashboardsApi = Pick<
   Api,
-  'getQualityDashboard' | 'exportQualityDashboard' | 'getCopqDashboard' | 'exportCopqDashboard' | 'getSupplierScorecard' | 'exportSupplierScorecard' | 'getSupplierDetail'
+  | 'getQualityDashboard'
+  | 'exportQualityDashboard'
+  | 'getCopqDashboard'
+  | 'exportCopqDashboard'
+  | 'getSupplierScorecard'
+  | 'exportSupplierScorecard'
+  | 'getSupplierDetail'
+  | 'getRecordsDashboard'
+  | 'exportRecordsDashboard'
+  | 'getDashboardItems'
 >;
+
+/** Round 3, batch B: an NCR open for longer than this many days counts as overdue. */
+const NCR_OVERDUE_DAYS = 30;
 
 const cell = (v: string | null | undefined) => {
   const s = v ?? '';
@@ -100,6 +118,13 @@ export function dashboardsApi(ctx: MockContext): DashboardsApi {
     return u;
   };
 
+  /** Round 3, batch B: the order's customer is a name on the inspection, matched to the customer of the same site. */
+  const customerMatches = (query: DashboardQuery, siteId: Id, name: string | null) => {
+    if (!query.customerId) return true;
+    const c = db.customers.find((x) => x.id === query.customerId);
+    return !!c && c.siteId === siteId && c.name === name;
+  };
+
   /** Inspections in scope; the supplier filter only when `bySupplier` (defects are matched on their own supplier). */
   const scope = (query: DashboardQuery, bySupplier: boolean) => {
     const u = ctx.user();
@@ -109,7 +134,9 @@ export function dashboardsApi(ctx: MockContext): DashboardsApi {
         (!query.siteId || i.siteId === query.siteId) &&
         (!query.inspectionTypeId || i.inspectionTypeId === query.inspectionTypeId) &&
         (!query.productTypeId || i.productTypeId === query.productTypeId) &&
-        (!bySupplier || !query.supplierId || i.supplierId === query.supplierId),
+        (!bySupplier || !query.supplierId || i.supplierId === query.supplierId) &&
+        customerMatches(query, i.siteId, i.customerName) &&
+        (!query.itemNo || i.itemNo === query.itemNo),
     );
   };
 
@@ -173,6 +200,8 @@ export function dashboardsApi(ctx: MockContext): DashboardsApi {
         (!query.supplierId || c.supplierId === query.supplierId) &&
         (!query.inspectionTypeId || inspection(c)?.inspectionTypeId === query.inspectionTypeId) &&
         (!query.productTypeId || inspection(c)?.productTypeId === query.productTypeId) &&
+        (!query.customerId || (!!inspection(c) && customerMatches(query, c.siteId, inspection(c)!.customerName))) &&
+        (!query.itemNo || inspection(c)?.itemNo === query.itemNo) &&
         (c.status !== 'Closed' || (!!c.closedAt && c.closedAt >= data.start && c.closedAt < data.end)),
     );
   };
@@ -320,7 +349,6 @@ export function dashboardsApi(ctx: MockContext): DashboardsApi {
       capas: computeCapaStats(capaRows(query, data).map(capaInput), new Date().toISOString().slice(0, 10), data.start, data.end),
       score: scoreKpi(current, data.previous),
       reinspections: reinspectionStats(data.currentReinspections),
-      complaints: complaintStats(db, ctx.user(), query.siteId, query.supplierId, data.from, data.to, data.previousFrom, data.previousTo),
     };
   };
 
@@ -420,9 +448,181 @@ export function dashboardsApi(ctx: MockContext): DashboardsApi {
   };
 
   /** Release 4 (P15): reviewed self-inspections per supplier, shown apart from the score. */
-  const selfScores = (query: DashboardQuery, data: Data) => selfInspectionScores(db, ctx.user(), data.from, data.to, query.siteId, query.supplierId, query.productTypeId);
+  const selfScores = (query: DashboardQuery, data: Data) =>
+    // A self-inspection belongs to a supplier's lot, not to a customer.
+    query.customerId ? new Map<Id, SelfInspectionScore>() : selfInspectionScores(db, ctx.user(), data.from, data.to, query.siteId, query.supplierId, query.productTypeId, query.itemNo);
 
-  const score = (supplierId: Id, data: Data, capas: MockCapa[], local: boolean, self?: Map<Id, SelfInspectionScore>): SupplierScore => {
+  // ----- Round 3, batch B: complaints and NCRs (DashboardService.Records) -----
+
+  const productTypeOfItem = (itemNo: string) => {
+    const code = db.items.find((x) => x.number === itemNo)?.productTypeCode;
+    return code ? db.productTypes.find((p) => p.code === code)?.id : undefined;
+  };
+  const complaintScope = (query: DashboardQuery): MockComplaint[] => {
+    const u = ctx.user();
+    return db.complaints.filter(
+      (c) =>
+        canSeeSite(u, c.siteId) &&
+        (!query.siteId || c.siteId === query.siteId) &&
+        (!query.supplierId || c.supplierId === query.supplierId) &&
+        (!query.customerId || c.customerId === query.customerId) &&
+        (!query.itemNo || c.itemNo === query.itemNo) &&
+        (!query.productTypeId || productTypeOfItem(c.itemNo) === query.productTypeId),
+    );
+  };
+  const ncrScope = (query: DashboardQuery): MockNcr[] => {
+    const u = ctx.user();
+    const inspection = (n: MockNcr) => db.inspections.find((i) => i.id === n.inspectionId);
+    return db.flow.ncrs.filter(
+      (n) =>
+        canSeeSite(u, n.siteId) &&
+        (!query.siteId || n.siteId === query.siteId) &&
+        (!query.supplierId || n.supplierId === query.supplierId) &&
+        (!query.customerId || db.complaints.some((c) => c.ncrId === n.id && c.customerId === query.customerId)) &&
+        (!query.itemNo || n.itemNo === query.itemNo) &&
+        (!query.inspectionTypeId || inspection(n)?.inspectionTypeId === query.inspectionTypeId) &&
+        (!query.productTypeId || (n.inspectionId ? inspection(n)?.productTypeId : productTypeOfItem(n.itemNo)) === query.productTypeId),
+    );
+  };
+
+  interface DateRow {
+    status: string;
+    isOpen: boolean;
+    openedOn: string;
+    closedAt: string | null;
+    overdue: boolean;
+    justified: boolean | null;
+    respondedAt: string | null;
+  }
+  const recordKpis = (rows: DateRow[], data: Data, withJustified: boolean): RecordKpis => {
+    const closed = rows.filter((r) => !!r.closedAt && r.closedAt >= data.start && r.closedAt < data.end);
+    const answered = rows.filter((r) => !!r.respondedAt && r.respondedAt >= data.start && r.respondedAt < data.end);
+    const days = (r: DateRow) => Math.max(0, dayNumber(r.closedAt!.slice(0, 10)) - dayNumber(r.openedOn));
+    return {
+      opened: rows.filter((r) => r.openedOn >= data.from && r.openedOn <= data.to).length,
+      previousOpened: rows.filter((r) => r.openedOn >= data.previousFrom && r.openedOn <= data.previousTo).length,
+      closed: closed.length,
+      previousClosed: rows.filter((r) => !!r.closedAt && r.closedAt >= `${data.previousFrom}T00:00:00.000Z` && r.closedAt < data.start).length,
+      open: rows.filter((r) => r.isOpen).length,
+      overdue: rows.filter((r) => r.overdue).length,
+      avgDaysToClose: closed.length ? round(closed.reduce((n, r) => n + days(r), 0) / closed.length, 1) : null,
+      justifiedRate: withJustified && answered.length ? round((100 * answered.filter((r) => r.justified === true).length) / answered.length, 1) : null,
+    };
+  };
+  const ages = (rows: DateRow[], statuses: string[]): RecordAgeRow[] => {
+    const today = dayNumber(new Date().toISOString().slice(0, 10));
+    return statuses.map((status) => {
+      const list = rows.filter((r) => r.isOpen && r.status === status).map((r) => today - dayNumber(r.openedOn));
+      return { status, days0To30: list.filter((a) => a <= 30).length, days31To90: list.filter((a) => a > 30 && a <= 90).length, over90: list.filter((a) => a > 90).length, total: list.length };
+    });
+  };
+  const recordTrend = (rows: DateRow[], data: Data): RecordMonth[] =>
+    months(data).map((m) => ({
+      month: m.key,
+      opened: rows.filter((r) => r.openedOn >= data.from && r.openedOn <= data.to && r.openedOn.slice(0, 7) === m.key).length,
+      closed: rows.filter((r) => !!r.closedAt && r.closedAt >= data.start && r.closedAt < data.end && inMonth(r.closedAt, m)).length,
+    }));
+  /** Largest first; after the top 10 the rest is one "other" row. */
+  const top = (groups: RecordGroup[]): RecordGroup[] => {
+    const label = (g: RecordGroup) => g.code ?? g.name ?? g.text?.en ?? '~';
+    const ranked = [...groups].sort((a, b) => b.count - a.count || cmp(label(a), label(b)));
+    const rest = ranked.slice(PARETO_TOP);
+    const shown = ranked.slice(0, PARETO_TOP);
+    if (rest.length) shown.push({ id: null, code: null, name: null, text: null, isOther: true, count: rest.reduce((n, g) => n + g.count, 0), open: rest.reduce((n, g) => n + g.open, 0) });
+    return shown;
+  };
+  const group = <T>(rows: T[], key: (r: T) => string, describe: (first: T) => Omit<RecordGroup, 'count' | 'open' | 'isOther'>, isOpen: (r: T) => boolean): RecordGroup[] => {
+    const map = new Map<string, T[]>();
+    for (const r of rows) map.set(key(r), [...(map.get(key(r)) ?? []), r]);
+    return [...map.values()].map((list) => ({ ...describe(list[0]!), isOther: false, count: list.length, open: list.filter(isOpen).length }));
+  };
+  const supplierGroup = (id: Id | null) => {
+    const s = db.suppliers.find((x) => x.id === id);
+    return { id: s?.id ?? null, code: s?.number ?? null, name: s?.name ?? null, text: null };
+  };
+
+  const records = (query: DashboardQuery = {}): RecordsDashboard => {
+    const data = load(query);
+    const today = new Date().toISOString().slice(0, 10);
+    const all = types();
+    const complaints = complaintScope(query);
+    const complaintRows: DateRow[] = complaints.map((c) => ({
+      status: c.status,
+      isOpen: c.status !== 'Closed',
+      openedOn: c.receivedOn,
+      closedAt: c.closedAt,
+      overdue: complaintOverdue(c, today),
+      justified: c.justified,
+      respondedAt: c.respondedAt,
+    }));
+    const received = complaints.filter((c) => c.receivedOn >= data.from && c.receivedOn <= data.to);
+    const complaintOpen = (c: MockComplaint) => c.status !== 'Closed';
+    const ncrs = ncrScope(query);
+    const ncrRows: DateRow[] = ncrs.map((n) => {
+      const openedOn = n.createdAt.slice(0, 10);
+      const isOpen = n.status !== 'Closed';
+      return { status: n.status, isOpen, openedOn, closedAt: n.closedAt, overdue: isOpen && dayNumber(today) - dayNumber(openedOn) > NCR_OVERDUE_DAYS, justified: null, respondedAt: null };
+    });
+    const raised = ncrs.filter((n) => n.createdAt >= data.start && n.createdAt < data.end);
+    const ncrOpen = (n: MockNcr) => n.status !== 'Closed';
+    return {
+      from: data.from,
+      to: data.to,
+      previousFrom: data.previousFrom,
+      previousTo: data.previousTo,
+      complaints: {
+        kpis: recordKpis(complaintRows, data, true),
+        openByStatus: ages(complaintRows, ['Open', 'Investigating', 'Responded']),
+        byCustomer: top(group(received, (c) => `${c.customerId ?? ''}|${c.customerName}`, (c) => ({ id: c.customerId, code: c.customerNo, name: c.customerName, text: null }), complaintOpen)),
+        bySupplier: top(group(received, (c) => c.supplierId ?? '', (c) => supplierGroup(c.supplierId), complaintOpen)),
+        byCategory: top(
+          group(
+            received,
+            (c) => all.find((t) => t.id === c.defectTypeId)?.categoryId ?? '',
+            (c) => {
+              const category = db.defectCategories.find((x) => x.id === all.find((t) => t.id === c.defectTypeId)?.categoryId);
+              return { id: category?.id ?? null, code: null, name: null, text: category?.name ?? null };
+            },
+            complaintOpen,
+          ),
+        ),
+        trend: recordTrend(complaintRows, data),
+      },
+      ncrs: {
+        kpis: recordKpis(ncrRows, data, false),
+        openByStatus: ages(ncrRows, ['Open', 'InReview', 'Decided']),
+        bySupplier: top(group(raised, (n) => n.supplierId ?? '', (n) => supplierGroup(n.supplierId), ncrOpen)),
+        byDefectType: top(
+          group(
+            raised,
+            (n) => ncrDefectTypeId(db, n) ?? '',
+            (n) => {
+              const t = all.find((x) => x.id === ncrDefectTypeId(db, n));
+              return { id: t?.id ?? null, code: t?.code ?? null, name: null, text: t?.name ?? null };
+            },
+            ncrOpen,
+          ),
+        ),
+        trend: recordTrend(ncrRows, data),
+      },
+    };
+  };
+
+  /** NCRs raised and complaints received in the period per supplier, for the scorecard. */
+  const recordCounts = (query: DashboardQuery, data: Data) => {
+    const count = (ids: (Id | null)[]) => {
+      const map = new Map<Id, number>();
+      for (const id of ids) if (id) map.set(id, (map.get(id) ?? 0) + 1);
+      return map;
+    };
+    return {
+      ncrs: count(ncrScope(query).filter((n) => n.createdAt >= data.start && n.createdAt < data.end).map((n) => n.supplierId)),
+      complaints: count(complaintScope(query).filter((c) => c.receivedOn >= data.from && c.receivedOn <= data.to).map((c) => c.supplierId)),
+    };
+  };
+  type Counts = ReturnType<typeof recordCounts>;
+
+  const score = (supplierId: Id, data: Data, capas: MockCapa[], local: boolean, self: Map<Id, SelfInspectionScore>, counts: Counts): SupplierScore => {
     const s = db.suppliers.find((x) => x.id === supplierId);
     const k = kpis(data.current.filter((r) => r.i.supplierId === supplierId));
     const mine = data.currentDefects.filter((r) => r.d.supplierId === supplierId);
@@ -443,9 +643,11 @@ export function dashboardsApi(ctx: MockContext): DashboardsApi {
       copq: copq(mine, local).total,
       openCapas: open.length,
       overdueCapas: overdue,
+      ncrs: counts.ncrs.get(supplierId) ?? 0,
+      complaints: counts.complaints.get(supplierId) ?? 0,
       score: value,
       rating: supplierRating(value),
-      selfInspections: self?.get(supplierId) ?? null,
+      selfInspections: self.get(supplierId) ?? null,
     };
   };
 
@@ -454,16 +656,22 @@ export function dashboardsApi(ctx: MockContext): DashboardsApi {
     const { local, currency } = currencyOf(query);
     const capas = capaRows(query, data);
     const self = selfScores(query, data);
+    const counts = recordCounts(query, data);
     const ids = new Set<Id>(
-      [...data.current.map((r) => r.i.supplierId), ...self.keys(), ...data.currentDefects.map((r) => r.d.supplierId), ...capas.filter((c) => c.status !== 'Closed').map((c) => c.supplierId)].filter(
-        (x): x is Id => !!x && db.suppliers.some((s) => s.id === x),
-      ),
+      [
+        ...data.current.map((r) => r.i.supplierId),
+        ...self.keys(),
+        ...data.currentDefects.map((r) => r.d.supplierId),
+        ...capas.filter((c) => c.status !== 'Closed').map((c) => c.supplierId),
+        ...counts.ncrs.keys(),
+        ...counts.complaints.keys(),
+      ].filter((x): x is Id => !!x && db.suppliers.some((s) => s.id === x)),
     );
     return {
       from: data.from,
       to: data.to,
       currency,
-      suppliers: [...ids].map((id) => score(id, data, capas, local, self)).sort((a, b) => a.name.localeCompare(b.name)),
+      suppliers: [...ids].map((id) => score(id, data, capas, local, self, counts)).sort((a, b) => a.name.localeCompare(b.name)),
     };
   };
 
@@ -479,7 +687,7 @@ export function dashboardsApi(ctx: MockContext): DashboardsApi {
       previousFrom: data.previousFrom,
       previousTo: data.previousTo,
       currency,
-      current: score(supplierId, data, capas, local, selfScores(query, data)),
+      current: score(supplierId, data, capas, local, selfScores(query, data), recordCounts(query, data)),
       previous: kpis(data.previous),
       previousCopq: copq(data.previousDefects, local).total,
       trend: months(data).map((m) => {
@@ -555,14 +763,56 @@ export function dashboardsApi(ctx: MockContext): DashboardsApi {
       const d = scorecard(query);
       return csvFile(
         [
-          'Supplier number;Supplier;Inspections completed;Pass rate (%);First-pass yield (%);Defects per 100 units;Critical defects;Major defects;Minor defects;Defect quantity;Cost of poor quality;Currency;Open CAPAs;Overdue CAPAs;Score;Rating',
+          'Supplier number;Supplier;Inspections completed;Pass rate (%);First-pass yield (%);Defects per 100 units;Critical defects;Major defects;Minor defects;Defect quantity;Cost of poor quality;Currency;Open CAPAs;Overdue CAPAs;NCRs;Complaints;Score;Rating',
           ...d.suppliers.map((s) =>
-            [cell(s.number), cell(s.name), s.kpis.completed, num(s.kpis.passRate), num(s.kpis.firstPassYield), num(s.kpis.defectsPer100), s.critical, s.major, s.minor, num(s.defectQuantity), num(s.copq), d.currency, s.openCapas, s.overdueCapas, num(s.score), s.rating ?? ''].join(';'),
+            [cell(s.number), cell(s.name), s.kpis.completed, num(s.kpis.passRate), num(s.kpis.firstPassYield), num(s.kpis.defectsPer100), s.critical, s.major, s.minor, num(s.defectQuantity), num(s.copq), d.currency, s.openCapas, s.overdueCapas, s.ncrs, s.complaints, num(s.score), s.rating ?? ''].join(';'),
           ),
         ],
         `supplier-scorecard-${d.from}-${d.to}.csv`,
       );
     },
     getSupplierDetail: async (id, query) => detail(id, query),
+    getRecordsDashboard: async (query) => records(query),
+    exportRecordsDashboard: async (query) => {
+      const d = records(query);
+      const blank = ['', '', '', ''];
+      const kpiLines = (register: string, k: RecordKpis) =>
+        [
+          ['Opened in period', k.opened],
+          ['Opened in previous period', k.previousOpened],
+          ['Closed in period', k.closed],
+          ['Closed in previous period', k.previousClosed],
+          ['Open now', k.open],
+          ['Overdue now', k.overdue],
+          ['Average days to close', k.avgDaysToClose],
+          ...(k.justifiedRate === null ? [] : [['Justified (%)', k.justifiedRate] as const]),
+        ].map(([name, value]) => [register, 'KPI', '', name, typeof value === 'number' ? num(value) : '', ...blank].join(';'));
+      const ageLines = (register: string, rows: RecordAgeRow[]) => rows.map((a) => [register, 'Open by status', '', a.status, a.total, a.total, a.days0To30, a.days31To90, a.over90].join(';'));
+      const groupLines = (register: string, table: string, rows: RecordGroup[], none: string) =>
+        rows.map((g) => [register, table, cell(g.code), cell(g.isOther ? 'Other' : (g.name ?? g.text?.en ?? none)), g.count, g.open, '', '', ''].join(';'));
+      const trendLines = (register: string, rows: RecordMonth[]) =>
+        rows.flatMap((m) => [[register, 'Month opened', m.month, '', m.opened, ...blank].join(';'), [register, 'Month closed', m.month, '', m.closed, ...blank].join(';')]);
+      return csvFile(
+        [
+          'Register;Table;Code;Name;Count;Open now;0-30 days;31-90 days;Over 90 days',
+          ...kpiLines('Complaints', d.complaints.kpis),
+          ...ageLines('Complaints', d.complaints.openByStatus),
+          ...groupLines('Complaints', 'Customer', d.complaints.byCustomer, ''),
+          ...groupLines('Complaints', 'Supplier', d.complaints.bySupplier, 'No supplier'),
+          ...groupLines('Complaints', 'Defect category', d.complaints.byCategory, 'No defect type'),
+          ...trendLines('Complaints', d.complaints.trend),
+          ...kpiLines('NCRs', d.ncrs.kpis),
+          ...ageLines('NCRs', d.ncrs.openByStatus),
+          ...groupLines('NCRs', 'Supplier', d.ncrs.bySupplier, 'No supplier'),
+          ...groupLines('NCRs', 'Defect type', d.ncrs.byDefectType, 'No defect type'),
+          ...trendLines('NCRs', d.ncrs.trend),
+        ],
+        `complaints-ncrs-${d.from}-${d.to}.csv`,
+      );
+    },
+    getDashboardItems: async () => {
+      allowed({});
+      return db.items.filter((i) => i.isActive).sort((a, b) => a.number.localeCompare(b.number)).map((i) => ({ number: i.number, name: i.name }));
+    },
   };
 }

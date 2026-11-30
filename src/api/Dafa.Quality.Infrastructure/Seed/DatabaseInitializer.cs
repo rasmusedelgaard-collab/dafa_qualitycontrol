@@ -46,6 +46,12 @@ public sealed partial class DatabaseInitializer
         {
             await SeedDemoAsync(cancellationToken);
         }
+        // Round 3, batch B: complaints typed before the customer list existed are linked by name.
+        var linked = await Core.MasterData.CustomerLinks.LinkComplaintsAsync(_db, cancellationToken);
+        if (linked > 0)
+        {
+            _logger.LogInformation("Linked {Count} complaint(s) to the customer list by name", linked);
+        }
     }
 
     private const string SchemaKey = "schema.hash";
@@ -130,6 +136,13 @@ public sealed partial class DatabaseInitializer
             {
                 return;
             }
+            // Round 3, batch B: on the test site an additive change (new tables, columns, indexes)
+            // is applied in place, so its data survives the deploy. Anything else falls through.
+            if (IsTestSite && stored is not null && await SchemaUpgrader.TryUpgradeAsync(_db, _logger, cancellationToken))
+            {
+                await StoreSchemaHashAsync(hash, cancellationToken);
+                return;
+            }
             if (!_configuration.GetValue("Database:RecreateOnModelChange", false))
             {
                 if (!IsTestSite)
@@ -145,6 +158,11 @@ public sealed partial class DatabaseInitializer
             await DropAllTablesAsync(cancellationToken);
             await _db.Database.EnsureCreatedAsync(cancellationToken);
         }
+        await StoreSchemaHashAsync(hash, cancellationToken);
+    }
+
+    private async Task StoreSchemaHashAsync(string hash, CancellationToken cancellationToken)
+    {
         var row = await _db.Settings.FirstOrDefaultAsync(x => x.Key == SchemaKey, cancellationToken);
         if (row is null)
         {

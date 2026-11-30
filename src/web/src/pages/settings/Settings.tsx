@@ -13,7 +13,7 @@ import { NotFound } from '../NotFound';
  */
 const GROUPS = [
   { id: 'organisation', icon: 'building', sections: ['general', 'sites', 'users'] },
-  { id: 'masterData', icon: 'list', sections: ['items', 'product-types', 'suppliers', 'data-sync', 'power-bi'] },
+  { id: 'masterData', icon: 'list', sections: ['items', 'product-types', 'suppliers', 'customers', 'data-sync', 'power-bi'] },
   {
     id: 'quality',
     icon: 'clipboard',
@@ -46,6 +46,7 @@ const BODIES: Record<Section, ComponentType> = {
   items: lazyPage(() => masterData().then((m) => m.ItemsSection)),
   'product-types': lazyPage(() => reference().then((m) => m.ProductTypesSection)),
   suppliers: lazyPage(() => reference().then((m) => m.SuppliersSection)),
+  customers: lazyPage(() => import('./CustomersSection').then((m) => m.CustomersSection)),
   'data-sync': lazyPage(() => masterData().then((m) => m.DataSyncSection)),
   'power-bi': lazyPage(() => masterData().then((m) => m.PowerBiSection)),
   'inspection-types': lazyPage(() => reference().then((m) => m.InspectionTypesSection)),

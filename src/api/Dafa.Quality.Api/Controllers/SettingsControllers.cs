@@ -173,3 +173,22 @@ public class ItemsController : ApiControllerBase
     [HttpPut("{id:guid}")]
     public Task<ItemDto> Update(Guid id, [FromBody] ItemInput input, CancellationToken ct) => _service.SaveAsync(id, input, ct);
 }
+
+/// <summary>Round 3, batch B: the customer list (read only) for Settings › Customers and the customer pickers.</summary>
+[Route("api/customers")]
+public class CustomersController : ApiControllerBase
+{
+    private readonly CustomerService _service;
+
+    public CustomersController(CustomerService service)
+    {
+        _service = service;
+    }
+
+    [HttpGet]
+    public Task<Paged<CustomerDto>> List([FromQuery] CustomerQuery query, CancellationToken ct) => _service.ListAsync(query, ct);
+
+    /// <summary>Active customers of a site (or of every site the user sees) for a searchable picker.</summary>
+    [HttpGet("lookup")]
+    public Task<List<CustomerRefDto>> Lookup([FromQuery] Guid? siteId, CancellationToken ct) => _service.LookupAsync(siteId, ct);
+}

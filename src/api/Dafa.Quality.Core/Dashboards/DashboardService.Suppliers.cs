@@ -18,9 +18,12 @@ public sealed partial class DashboardService
         var (local, currency) = await CurrencyAsync(query, ct);
         var capas = await CapaRowsAsync(query, data.Profile, data.Period, ct);
         var self = await SelfInspectionScoresAsync(query, data.Profile, data.Period, ct);
+        var (ncrs, complaints) = await RecordCountsBySupplierAsync(query, data.Profile, data.Period, ct);
         var ids = data.Current.Select(r => r.SupplierId)
             .Concat(data.CurrentDefects.Select(d => d.SupplierId))
             .Concat(self.Keys.Select(k => (Guid?)k))
+            .Concat(ncrs.Keys.Select(k => (Guid?)k))
+            .Concat(complaints.Keys.Select(k => (Guid?)k))
             .Concat(capas.Where(c => c.Capa.Status != CapaStatus.Closed).Select(c => c.SupplierId))
             .Where(id => id.HasValue)
             .Select(id => id!.Value)
@@ -38,7 +41,7 @@ public sealed partial class DashboardService
             To = data.Period.To,
             Currency = currency,
             Suppliers = suppliers
-                .Select(s => WithSelf(Score(s, rowsBy[s.Id], defectsBy[s.Id], capasBy[s.Id], local, today), self))
+                .Select(s => WithRecords(WithSelf(Score(s, rowsBy[s.Id], defectsBy[s.Id], capasBy[s.Id], local, today), self), ncrs, complaints))
                 .OrderBy(s => s.Name, StringComparer.CurrentCulture)
                 .ToList()
         };
@@ -54,7 +57,9 @@ public sealed partial class DashboardService
             SiteId = filters.SiteId,
             InspectionTypeId = filters.InspectionTypeId,
             ProductTypeId = filters.ProductTypeId,
-            SupplierId = supplierId
+            SupplierId = supplierId,
+            CustomerId = filters.CustomerId,
+            ItemNo = filters.ItemNo
         };
         var data = await LoadAsync(query, ct);
         var supplier = await _db.Suppliers.AsNoTracking().FirstOrDefaultAsync(s => s.Id == supplierId, ct)
@@ -62,6 +67,7 @@ public sealed partial class DashboardService
         var (local, currency) = await CurrencyAsync(query, ct);
         var capas = await CapaRowsAsync(query, data.Profile, data.Period, ct);
         var self = await SelfInspectionScoresAsync(query, data.Profile, data.Period, ct);
+        var (ncrs, complaints) = await RecordCountsBySupplierAsync(query, data.Profile, data.Period, ct);
         var period = data.Period;
         return new SupplierDetailDto
         {
@@ -70,7 +76,7 @@ public sealed partial class DashboardService
             PreviousFrom = period.PreviousFrom,
             PreviousTo = period.PreviousTo,
             Currency = currency,
-            Current = WithSelf(Score(supplier, data.Current, data.CurrentDefects, capas, local, Today), self),
+            Current = WithRecords(WithSelf(Score(supplier, data.Current, data.CurrentDefects, capas, local, Today), self), ncrs, complaints),
             Previous = Kpis(data.Previous),
             PreviousCopq = Copq(data.PreviousDefects, local).Total,
             Trend = Months(period).Select(m =>
@@ -120,6 +126,14 @@ public sealed partial class DashboardService
         return score;
     }
 
+    /// <summary>Round 3, batch B: the supplier's NCRs and complaints of the period (shown, not in the score).</summary>
+    private static SupplierScoreDto WithRecords(SupplierScoreDto score, Dictionary<Guid, int> ncrs, Dictionary<Guid, int> complaints)
+    {
+        score.Ncrs = ncrs.GetValueOrDefault(score.SupplierId);
+        score.Complaints = complaints.GetValueOrDefault(score.SupplierId);
+        return score;
+    }
+
     /// <summary>
     /// Release 4 (P15): the self-inspections DAFA reviewed in the period, per supplier, shown apart
     /// from the score (they do not enter the formula). A disagreement is an accepted self-inspection
@@ -146,6 +160,16 @@ public sealed partial class DashboardService
         if (query.ProductTypeId is Guid productTypeId)
         {
             q = q.Where(s => s.ProductTypeId == productTypeId);
+        }
+        if (!string.IsNullOrWhiteSpace(query.ItemNo))
+        {
+            var itemNo = query.ItemNo.Trim();
+            q = q.Where(s => s.ItemNo == itemNo);
+        }
+        if (query.CustomerId is not null)
+        {
+            // A self-inspection belongs to a supplier's lot, not to a customer.
+            return new Dictionary<Guid, SelfInspectionScoreDto>();
         }
         var rows = await q.Select(s => new
         {

@@ -2,11 +2,13 @@
 // Query name in Power BI: Complaints. Columns and types follow GET /api/reporting/v1/complaints.
 // The FromDate/ToDate parameters filter on receivedOn.
 let
-    Source = fnGetDataset("complaints", {"id", "number", "siteCode", "customerName", "customerReference", "receivedOn", "orderNo", "itemNo", "itemName", "lotNo", "quantity", "unit", "defectTypeCode", "defectTypeName", "severity", "supplierNumber", "supplierName", "status", "justified", "ownerName", "responseDue", "overdue", "daysToAnswer", "ncrId", "capaId", "respondedAt", "closedAt", "createdAt"}, FromDate, ToDate),
+    Source = fnGetDataset("complaints", {"id", "number", "siteCode", "customerId", "customerNumber", "customerName", "customerReference", "receivedOn", "orderNo", "itemNo", "itemName", "lotNo", "quantity", "unit", "defectTypeCode", "defectTypeName", "severity", "supplierNumber", "supplierName", "status", "justified", "ownerName", "responseDue", "overdue", "daysToAnswer", "ncrId", "capaId", "respondedAt", "closedAt", "createdAt"}, FromDate, ToDate),
     Typed = Table.TransformColumnTypes(Source, {
         {"id", type text},
         {"number", type text},
         {"siteCode", type text},
+        {"customerId", type text},
+        {"customerNumber", type text},
         {"customerName", type text},
         {"customerReference", type text},
         {"receivedOn", type date},

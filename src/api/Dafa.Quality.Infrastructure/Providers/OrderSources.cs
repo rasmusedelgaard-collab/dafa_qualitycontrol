@@ -27,7 +27,7 @@ public sealed class DemoOrderSource : IOrderSource
         ("50-0855", "Moulded NBR grommet 22 mm", "MOULDED", "pcs", 1000, 15000)
     };
 
-    private static readonly string[] Customers =
+    internal static readonly string[] Customers =
     {
         "Nordic Ventilation A/S", "Euro Window Systems GmbH", "Scandi Appliances AB", "Alpine Doors S.p.A.", "Baltic Bus Bodies", "Harbour Marine Ltd."
     };

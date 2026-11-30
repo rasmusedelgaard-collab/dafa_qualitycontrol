@@ -10,8 +10,8 @@ namespace Dafa.Quality.Core.Dashboards;
 
 /// <summary>
 /// Dashboards for QC managers (their sites), Management and Admin (all sites): quality KPIs (R1),
-/// cost of poor quality and the supplier scorecard (T18). Filters: period, site, inspection type,
-/// product type and supplier. Rows are loaded with a narrow projection and aggregated in memory:
+/// cost of poor quality and the supplier scorecard (T18), complaints and NCRs (round 3, batch B).
+/// Filters: period, site, inspection type, product type, supplier, customer and item. Rows are loaded with a narrow projection and aggregated in memory:
 /// SQLite cannot sum decimals, and the period is capped so the set stays small.
 /// </summary>
 public sealed partial class DashboardService
@@ -159,8 +159,6 @@ public sealed partial class DashboardService
             .ThenBy(w => w.Name, StringComparer.CurrentCulture)
             .Take(100)
             .ToList();
-        dto.Complaints = await Dafa.Quality.Core.Complaints.ComplaintService.StatsAsync(_db, Today, data.Profile, query.SiteId, query.SupplierId,
-            period.From, period.To, period.PreviousFrom, period.PreviousTo, ct);
         return dto;
     }
 
@@ -266,6 +264,11 @@ public sealed partial class DashboardService
         {
             q = q.Where(c => _db.Inspections.Any(i => i.Id == c.InspectionId && i.ProductTypeId == productTypeId));
         }
+        if (query.CustomerId is not null || !string.IsNullOrWhiteSpace(query.ItemNo))
+        {
+            var inspections = Scope(query, profile, bySupplier: false);
+            q = q.Where(c => inspections.Any(i => i.Id == c.InspectionId));
+        }
         var start = period.Start;
         var end = period.End;
         var rows = await q.Where(c => c.Status != CapaStatus.Closed || (c.ClosedAt != null && c.ClosedAt >= start && c.ClosedAt < end))
@@ -339,6 +342,17 @@ public sealed partial class DashboardService
         if (bySupplier && query.SupplierId is Guid supplierId)
         {
             q = q.Where(i => i.SupplierId == supplierId);
+        }
+        // Round 3, batch B: the order's customer is a name on the inspection; it matches the
+        // customer of the same site with that name.
+        if (query.CustomerId is Guid customerId)
+        {
+            q = q.Where(i => _db.Customers.Any(c => c.Id == customerId && c.SiteId == i.SiteId && c.Name == i.CustomerName));
+        }
+        if (!string.IsNullOrWhiteSpace(query.ItemNo))
+        {
+            var itemNo = query.ItemNo.Trim();
+            q = q.Where(i => i.ItemNo == itemNo);
         }
         return q;
     }

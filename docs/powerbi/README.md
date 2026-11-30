@@ -9,7 +9,7 @@ hand, so build them once against the test site and fix anything Power BI reports
 |---|---|
 | `Parameters.pq` | The parameters `BaseUrl`, `FromDate`, `ToDate`, `Site` and `PageSize` |
 | `fnGetDataset.pq` | The function that reads every page of a dataset |
-| `Inspections.pq`, `Defects.pq`, `CAPAs.pq`, `NCRs.pq`, `Complaints.pq`, `SelfInspections.pq`, `SupplierScores.pq`, `Sites.pq`, `Suppliers.pq` | One query per table, with column types |
+| `Inspections.pq`, `Defects.pq`, `CAPAs.pq`, `NCRs.pq`, `Complaints.pq`, `SelfInspections.pq`, `SupplierScores.pq`, `Sites.pq`, `Suppliers.pq`, `Customers.pq` | One query per table, with column types |
 | `Measures.dax` | The Date table and the measures, with the app's formulas |
 
 ## 1. The API
@@ -51,11 +51,12 @@ The dates in the table below are the column that `from` and `to` filter on. Each
 | Defects (`defects`) | registered defect | `createdAt` | `id`; `inspectionId`, `siteCode`, `supplierNumber` (the supplier the defect is attributed to) |
 | CAPAs (`capas`) | CAPA | `createdAt` | `id`; `inspectionId`, `siteCode`, `supplierNumber` |
 | NCRs (`ncrs`) | non-conformance report | `createdAt` | `id`; `inspectionId`, `capaId`, `siteCode`, `supplierNumber` |
-| Complaints (`complaints`) | customer complaint | `receivedOn` | `id`; `ncrId`, `capaId`, `siteCode`, `supplierNumber` |
+| Complaints (`complaints`) | customer complaint | `receivedOn` | `id`; `ncrId`, `capaId`, `siteCode`, `supplierNumber`, `customerId` (empty when not linked to the customer list) |
 | SelfInspections (`self-inspections`) | supplier self-inspection | `createdAt` | `id`; `usedByInspectionId`, `siteCode`, `supplierNumber` |
 | SupplierScores (`supplier-scores`) | supplier and calendar month | `monthStart` | `supplierId`, `supplierNumber`, `month` |
 | Sites (`sites`) | site the key may read | – | `code` |
 | Suppliers (`suppliers`) | supplier | – | `number` |
+| Customers (`customers`) | customer of a site (from the ERP) | – | `id`; `siteCode` (a customer number is unique within its site only) |
 
 - **SupplierScores** is worked out by the app with the scorecard's formula for each calendar
   month:
@@ -83,6 +84,8 @@ second.
 - `Suppliers[number]` → `supplierNumber` of Inspections, Defects, CAPAs, NCRs, Complaints,
   SelfInspections and SupplierScores.
 - `Inspections[id]` → `Defects[inspectionId]`.
+- `Customers[id]` → `Complaints[customerId]`. Complaints typed before the customer list existed
+  and not matched to a customer have no `customerId`; their `customerName` is the typed text.
 - `Date[Date]` → the `date` column of each fact table. Make Date the marked date table.
 - Leave these relationships out, or add them as inactive ones for `USERELATIONSHIP`, so the model
   has no ambiguous paths:

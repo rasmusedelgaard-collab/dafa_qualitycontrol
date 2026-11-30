@@ -127,7 +127,7 @@ if set, override them; use `__` for `:`, e.g. `Seed__DemoHistory`):
 | `Auth:Dev:AccessCode` | from the secret | At least 12 characters outside Development. Ten wrong codes from one address block it for ten minutes. |
 | `Database:Provider` | `SqlServer` | Local development uses `Sqlite`. |
 | `ConnectionStrings:Default` | from the secret | |
-| `Database:RecreateOnModelChange` | `true` | **Test site only.** Drops and recreates all tables when the data model changes. Refused at start-up unless `Auth:Mode=Dev`; production uses migrations (RUNBOOK §4). |
+| `Database:RecreateOnModelChange` | `true` | **Test site only.** Drops and recreates all tables when the data model changes, unless the change only adds tables, columns or indexes: those are added in place and the data is kept. Refused at start-up unless `Auth:Mode=Dev`; production uses migrations (RUNBOOK §4). |
 | `Seed:DemoData` | `true` | Demo users (also the two supplier users Katarzyna Zielińska and Tomas Petrauskas), suppliers and checklists (and, with `Orders:Provider=Demo`, demo orders; sites, types and the defect catalogue are always seeded). Only works with `Auth:Mode=Dev`. Each part is seeded only into an empty table; nothing is overwritten. |
 | `Seed:DemoHistory` | `true` | About 110 finished inspections over six months across the four sites (results, defects, overrides, returns, some open work) for the dashboards. Needs `Seed:DemoData`; only seeded while there are no inspections at all. Also shares the latest approved inspections with the two demo suppliers and escalates a CAPA to Vistula Foam. |
 | `App:BaseUrl` | from `MONSTERASP_SITE_URL` | Makes links in e-mails absolute. |

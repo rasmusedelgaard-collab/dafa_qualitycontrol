@@ -20,6 +20,7 @@ public interface IAppDbContext
     DbSet<Item> Items { get; }
     DbSet<InspectionType> InspectionTypes { get; }
     DbSet<Supplier> Suppliers { get; }
+    DbSet<Customer> Customers { get; }
     DbSet<DefectCategory> DefectCategories { get; }
     DbSet<DefectType> DefectTypes { get; }
     DbSet<Order> Orders { get; }
@@ -48,7 +49,7 @@ public interface IAppDbContext
     DbSet<CapaDiscipline> CapaDisciplines { get; }
     DbSet<Complaint> Complaints { get; }
     DbSet<ComplaintInspection> ComplaintInspections { get; }
-    DbSet<ComplaintPhoto> ComplaintPhotos { get; }
+    DbSet<ComplaintAttachment> ComplaintAttachments { get; }
     DbSet<SupplierInspection> SupplierInspections { get; }
     DbSet<SupplierInspectionAnswer> SupplierInspectionAnswers { get; }
     DbSet<SupplierInspectionPhoto> SupplierInspectionPhotos { get; }

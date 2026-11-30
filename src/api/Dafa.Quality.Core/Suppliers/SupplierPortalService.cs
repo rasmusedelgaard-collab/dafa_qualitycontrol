@@ -5,6 +5,7 @@ using Dafa.Quality.Core.Common;
 using Dafa.Quality.Core.Domain;
 using Dafa.Quality.Core.Dtos;
 using Dafa.Quality.Core.Inspections;
+using Dafa.Quality.Core.Templates;
 using Dafa.Quality.Core.Notifications;
 using Dafa.Quality.Core.Reports;
 using Dafa.Quality.Core.Services;
@@ -147,7 +148,13 @@ public sealed class SupplierPortalService
         var photos = (await _db.Photos.AsNoTracking().Where(p => p.InspectionId == i.Id).OrderBy(p => p.UploadedAt).ToListAsync(ct))
             .Where(p => p.DefectId is null || defectIds.Contains(p.DefectId.Value)).ToList();
         var snapshot = InspectionService.Snapshot(i);
-        var counts = InspectionRules.Counts(snapshot, InspectionService.Plan(i), answers.ToDictionary(a => a.ItemId, a => a.Outcome), defects);
+        var assessment = InspectionRules.Assess(snapshot, InspectionService.Plan(i), answers, defects);
+        var counts = assessment.Counts;
+        // Rules name internal users and roles: the supplier sees the answers, not the logic.
+        foreach (var item in snapshot.Content.AllItems)
+        {
+            item.Rules = new List<ItemRule>();
+        }
         var capas = await EscalatedCapas(sid).Where(c => c.InspectionId == i.Id).OrderByDescending(c => c.CreatedAt).ToListAsync(ct);
         return new SupplierInspectionDto
         {
@@ -188,6 +195,8 @@ public sealed class SupplierPortalService
                 UploadedAt = p.UploadedAt
             }).ToList(),
             Counts = counts,
+            Score = assessment.Score,
+            HiddenItemIds = assessment.State.HiddenItems.ToList(),
             Capas = await ToCapaSummariesAsync(capas, names, ct)
         };
     }

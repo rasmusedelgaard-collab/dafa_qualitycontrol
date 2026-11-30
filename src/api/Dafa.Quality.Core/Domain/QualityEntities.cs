@@ -109,6 +109,15 @@ public sealed class ProductType : ITranslated
     public int SortOrder { get; set; }
     public MasterDataSource Source { get; set; } = MasterDataSource.Manual;
     public DateTime? SyncedAt { get; set; }
+    /// <summary>
+    /// Release 4 (P05): the specification (characteristics with limits) as JSON, shape in
+    /// MasterData/Specifications. Kept here by hand; a sync never changes it.
+    /// </summary>
+    public string? SpecificationsJson { get; set; }
+    /// <summary>Raised by one on every saved change of the specification (0 = none yet).</summary>
+    public int SpecRevision { get; set; }
+    public DateTime? SpecUpdatedAt { get; set; }
+    public Guid? SpecUpdatedById { get; set; }
 }
 
 /// <summary>
@@ -278,6 +287,8 @@ public sealed class Inspection
     public InspectionResult ComputedResult { get; set; } = InspectionResult.None;
     /// <summary>Final result (computed, or overridden by a QC manager with a comment).</summary>
     public InspectionResult Result { get; set; } = InspectionResult.None;
+    /// <summary>Release 4 (P13): weighted score in percent, for checklists that score; kept with the result.</summary>
+    public decimal? Score { get; set; }
     public string? OverrideComment { get; set; }
     public string? Comment { get; set; }
     public string? ReturnComment { get; set; }

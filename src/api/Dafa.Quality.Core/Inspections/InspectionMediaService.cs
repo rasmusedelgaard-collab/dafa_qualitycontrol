@@ -231,15 +231,17 @@ public sealed class InspectionMediaService
         return (profile, inspection, InspectionService.Snapshot(inspection));
     }
 
-    /// <summary>Photo and Signature items are answered by having a photo or signature.</summary>
+    /// <summary>Information (photo documentation) and Signature items are answered by having a photo or signature.</summary>
     private async Task SyncMediaAnswerAsync(Inspection inspection, TemplateSnapshot snapshot, string? itemId, AccessProfile profile, CancellationToken ct)
     {
         var item = itemId is null ? null : snapshot.Content.AllItems.FirstOrDefault(i => i.Id == itemId);
-        if (item is null || (item.Type != ItemTypes.Photo && item.Type != ItemTypes.Signature))
+        if (item is null || (item.Type != ItemTypes.Info && item.Type != ItemTypes.Signature))
         {
+            // Other items keep their answer; a photo can still change what is missing (and the result).
+            await _inspections.RecomputeAsync(inspection, ct);
             return;
         }
-        var has = item.Type == ItemTypes.Photo
+        var has = item.Type == ItemTypes.Info
             ? await _db.Photos.AnyAsync(p => p.InspectionId == inspection.Id && p.ItemId == item.Id, ct)
             : await _db.Signatures.AnyAsync(s => s.InspectionId == inspection.Id && s.ItemId == item.Id, ct);
         var answer = await _db.Answers.FirstOrDefaultAsync(a => a.InspectionId == inspection.Id && a.ItemId == item.Id, ct);

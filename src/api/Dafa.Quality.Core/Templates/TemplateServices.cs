@@ -324,53 +324,229 @@ public sealed class TemplateService
         {
             v.Require(sections.Any(s => s.Items?.Count > 0), "content", "Add at least one item before publishing.");
         }
+        // Release 4 (P13): the result rule and the pass mark.
+        var scoring = input.Content?.Scoring ?? new TemplateScoring();
+        v.Require(ResultRules.All.Contains(scoring.Rule), "content.scoring.rule", "Choose how the result is decided.");
+        if (ResultRules.UsesScore(scoring.Rule))
+        {
+            v.Require(scoring.PassPercent is >= 0 and <= 100, "content.scoring.passPercent", "Give the pass mark in percent (0 to 100).");
+        }
+        content.Scoring = new TemplateScoring
+        {
+            Rule = ResultRules.All.Contains(scoring.Rule) ? scoring.Rule : ResultRules.Defects,
+            PassPercent = ResultRules.UsesScore(scoring.Rule) ? scoring.PassPercent : null
+        };
+        var rules = new List<(string Field, int Section, int Order, TemplateItem Item)>();
+        var order = 0;
+        var usedIds = new HashSet<string>(StringComparer.Ordinal);
         for (var si = 0; si < sections.Count && si < 50; si++)
         {
             var s = sections[si];
             var field = $"content.sections.{si}";
             v.Require(!string.IsNullOrWhiteSpace(s.Title?.En), field + ".title.en", "Section title (English) is required.");
-            var section = new TemplateSection { Id = NewId(s.Id), Title = CleanText(s.Title) };
+            v.Require(s.Weight is >= 0 and <= 100, field + ".weight", "Section weight must be between 0 and 100.");
+            var section = new TemplateSection { Id = NewId(s.Id), Title = CleanText(s.Title), Weight = Math.Clamp(s.Weight, 0, 100) };
             var items = s.Items ?? new List<TemplateItem>();
             for (var ii = 0; ii < items.Count && ii < 500; ii++)
             {
                 var item = items[ii];
                 var f = $"{field}.items.{ii}";
-                v.Require(ItemTypes.All.Contains(item.Type), f + ".type", "Unknown answer type.");
+                if (item.Type == ItemTypes.Photo)
+                {
+                    v.Add(f + ".type", "Photo is no longer an answer type. Every item can take photos; tick \"Photo required\" or use an information item.");
+                }
+                else
+                {
+                    v.Require(ItemTypes.All.Contains(item.Type), f + ".type", "Unknown answer type.");
+                }
                 v.Require(!string.IsNullOrWhiteSpace(item.Text?.En), f + ".text.en", "Question (English) is required.");
                 v.Require(Severities.Contains(item.Severity), f + ".severity", "Severity must be Critical, Major or Minor.");
-                if (item.Type == ItemTypes.Measurement)
+                v.Require(item.Points is >= 0 and <= 1000, f + ".points", "Points must be between 0 and 1000.");
+                var type = item.Type;
+                var specKey = type == ItemTypes.Measurement && !string.IsNullOrWhiteSpace(item.SpecKey) ? item.SpecKey.Trim().ToUpperInvariant() : null;
+                if (type == ItemTypes.Measurement)
                 {
-                    v.Require(item.Min is not null || item.Max is not null, f + ".min", "Give a lower or an upper limit.");
+                    v.Require(specKey is not null || item.Min is not null || item.Max is not null, f + ".min", "Give a lower or an upper limit, or take the limits from the product type's specification.");
+                    v.Require(specKey is null || specKey.Length <= 32, f + ".specKey", "The characteristic key can be at most 32 characters.");
+                }
+                if (type is ItemTypes.Measurement or ItemTypes.Number or ItemTypes.Counter)
+                {
                     v.Require(item.Min is null || item.Max is null || item.Min <= item.Max, f + ".max", "The upper limit must be at least the lower limit.");
                 }
+                int? scaleMin = null, scaleMax = null;
+                decimal? step = null, threshold = null;
+                if (ItemTypes.IsGraded(type))
+                {
+                    switch (type)
+                    {
+                        case ItemTypes.Rating:
+                            scaleMin = 1;
+                            scaleMax = item.ScaleMax ?? 5;
+                            v.Require(scaleMax is >= 3 and <= 10, f + ".scaleMax", "A rating has 3 to 10 stars.");
+                            break;
+                        case ItemTypes.Scale:
+                            scaleMin = item.ScaleMin ?? 1;
+                            scaleMax = item.ScaleMax ?? 10;
+                            v.Require(scaleMin is >= 0 and <= 1, f + ".scaleMin", "A scale starts at 0 or 1.");
+                            v.Require(scaleMax > scaleMin && scaleMax - scaleMin <= 10, f + ".scaleMax", "A scale has 2 to 11 buttons (e.g. 1 to 10).");
+                            break;
+                        default:
+                            scaleMin = item.ScaleMin ?? 0;
+                            scaleMax = item.ScaleMax ?? 10;
+                            step = item.Step ?? 1;
+                            v.Require(scaleMax > scaleMin && scaleMin >= -1000 && scaleMax <= 1000, f + ".scaleMax", "The slider needs a start below its end (between -1000 and 1000).");
+                            v.Require(step > 0 && scaleMax > scaleMin && (scaleMax - scaleMin) / step <= 100 && (scaleMax - scaleMin) % step == 0, f + ".step", "The step must divide the range into at most 100 steps.");
+                            break;
+                    }
+                    threshold = item.PassThreshold;
+                    v.Require(threshold is null || (threshold >= scaleMin && threshold <= scaleMax), f + ".passThreshold", "The pass mark must be within the range.");
+                }
                 var choices = item.Choices ?? new List<TemplateChoice>();
-                if (item.Type is ItemTypes.SingleChoice or ItemTypes.MultiChoice)
+                List<TemplateChoice> cleanChoices = new();
+                if (type is ItemTypes.SingleChoice or ItemTypes.MultiChoice)
                 {
                     v.Require(choices.Count >= 2, f + ".choices", "Give at least two choices.");
+                    v.Require(choices.Count <= 30, f + ".choices", "Give at most 30 choices.");
                     v.Require(choices.All(c => !string.IsNullOrWhiteSpace(c.Text?.En)), f + ".choices", "Every choice needs an English text.");
+                    cleanChoices = choices.Take(30).Select(c => new TemplateChoice { Id = NewId(c.Id), Text = CleanText(c.Text), IsFail = c.IsFail }).ToList();
                 }
-                section.Items.Add(new TemplateItem
+                else if (type == ItemTypes.YesNo)
                 {
-                    Id = NewId(item.Id),
-                    Type = item.Type,
+                    cleanChoices = YesNoChoices(choices);
+                }
+                var id = NewId(item.Id);
+                if (!usedIds.Add(id))
+                {
+                    id = NewId(null);
+                    usedIds.Add(id);
+                }
+                var clean = new TemplateItem
+                {
+                    Id = id,
+                    Type = type,
                     Text = CleanText(item.Text),
                     Help = item.Help is null || string.IsNullOrWhiteSpace(item.Help.En) ? null : CleanText(item.Help),
-                    Required = item.Required,
-                    PhotoOnFail = item.PhotoOnFail,
+                    Required = type != ItemTypes.Info && item.Required,
+                    PhotoOnFail = type != ItemTypes.Info && item.PhotoOnFail,
+                    PhotoRequired = item.PhotoRequired,
                     Severity = item.Severity,
-                    Nominal = item.Type == ItemTypes.Measurement ? item.Nominal : null,
-                    Min = item.Type is ItemTypes.Measurement or ItemTypes.Number ? item.Min : null,
-                    Max = item.Type is ItemTypes.Measurement or ItemTypes.Number ? item.Max : null,
-                    Unit = item.Type is ItemTypes.Measurement or ItemTypes.Number ? Clip(item.Unit?.Trim() ?? "", 16) : null,
-                    Choices = item.Type is ItemTypes.SingleChoice or ItemTypes.MultiChoice
-                        ? choices.Select(c => new TemplateChoice { Id = NewId(c.Id), Text = CleanText(c.Text), IsFail = c.IsFail }).ToList()
-                        : new List<TemplateChoice>()
-                });
+                    Nominal = type == ItemTypes.Measurement ? item.Nominal : null,
+                    Min = type is ItemTypes.Measurement or ItemTypes.Number or ItemTypes.Counter ? item.Min : null,
+                    Max = type is ItemTypes.Measurement or ItemTypes.Number or ItemTypes.Counter ? item.Max : null,
+                    Unit = type is ItemTypes.Measurement or ItemTypes.Number or ItemTypes.Counter ? Clip(item.Unit?.Trim() ?? "", 16) : null,
+                    SpecKey = specKey,
+                    ScaleMin = scaleMin,
+                    ScaleMax = scaleMax,
+                    Step = step,
+                    PassThreshold = threshold,
+                    LowLabel = type is ItemTypes.Scale or ItemTypes.Slider && item.LowLabel is not null && !string.IsNullOrWhiteSpace(item.LowLabel.En) ? CleanText(item.LowLabel) : null,
+                    HighLabel = type is ItemTypes.Scale or ItemTypes.Slider && item.HighLabel is not null && !string.IsNullOrWhiteSpace(item.HighLabel.En) ? CleanText(item.HighLabel) : null,
+                    Choices = cleanChoices,
+                    Points = ItemTypes.IsScored(type) ? Math.Clamp(item.Points, 0, 1000) : 0,
+                    Rules = item.Rules ?? new List<ItemRule>()
+                };
+                section.Items.Add(clean);
+                rules.Add((f, si, order++, clean));
             }
             content.Sections.Add(section);
         }
+        ValidateRules(content, rules, v, await InternalUserIdsAsync(rules.SelectMany(r => r.Item.Rules).SelectMany(r => r.NotifyUserIds ?? new List<Guid>()), ct));
         v.ThrowIfInvalid();
         return new Clean(content);
+    }
+
+    /// <summary>Yes and No, keeping the editor's texts and which answer fails (No by default).</summary>
+    internal static List<TemplateChoice> YesNoChoices(IReadOnlyCollection<TemplateChoice> given)
+    {
+        var yes = given.FirstOrDefault(c => c.Id == "yes");
+        var no = given.FirstOrDefault(c => c.Id == "no");
+        TextDto Text(TemplateChoice? c, TextDto fallback) => c is null || string.IsNullOrWhiteSpace(c.Text?.En) ? fallback : CleanText(c.Text);
+        return new List<TemplateChoice>
+        {
+            new() { Id = "yes", Text = Text(yes, new TextDto { En = "Yes", Da = "Ja", Pl = "Tak", It = "Sì" }), IsFail = yes?.IsFail ?? false },
+            new() { Id = "no", Text = Text(no, new TextDto { En = "No", Da = "Nej", Pl = "Nie", It = "No" }), IsFail = no?.IsFail ?? (yes is null || !yes.IsFail) }
+        };
+    }
+
+    private async Task<HashSet<Guid>> InternalUserIdsAsync(IEnumerable<Guid> ids, CancellationToken ct)
+    {
+        var list = ids.Distinct().ToList();
+        if (list.Count == 0)
+        {
+            return new HashSet<Guid>();
+        }
+        return (await _db.Users.AsNoTracking().Where(u => list.Contains(u.Id) && u.IsActive && !u.IsExternal).Select(u => u.Id).ToListAsync(ct)).ToHashSet();
+    }
+
+    /// <summary>
+    /// Release 4 (P10): checks and cleans the rules. A condition must suit the item's answer type;
+    /// a rule must do something; follow-up items and skipped sections must come later in the
+    /// checklist (so the checklist reads top to bottom and rules cannot loop).
+    /// </summary>
+    private static void ValidateRules(TemplateContent content, List<(string Field, int Section, int Order, TemplateItem Item)> items, Validator v, ISet<Guid> internalUsers)
+    {
+        var position = items.GroupBy(i => i.Item.Id).ToDictionary(g => g.Key, g => g.First().Order);
+        var sectionIndex = content.Sections.Select((s, n) => (s.Id, n)).GroupBy(x => x.Id).ToDictionary(g => g.Key, g => g.First().n);
+        foreach (var (field, section, order, item) in items)
+        {
+            var given = item.Rules;
+            v.Require(given.Count <= 10, field + ".rules", "An item can have at most 10 rules.");
+            var clean = new List<ItemRule>();
+            for (var n = 0; n < given.Count && n < 10; n++)
+            {
+                var r = given[n] ?? new ItemRule();
+                var f = $"{field}.rules.{n}";
+                var when = r.When ?? "";
+                var fits = when switch
+                {
+                    RuleConditions.Fail or RuleConditions.Pass or RuleConditions.NotApplicable => ItemTypes.IsScored(item.Type),
+                    RuleConditions.Choice => ItemTypes.IsChoice(item.Type),
+                    RuleConditions.Below or RuleConditions.Above or RuleConditions.Outside => ItemTypes.IsNumeric(item.Type),
+                    _ => false
+                };
+                v.Require(fits, f + ".when", "This condition does not fit the item's answer type.");
+                var choiceIds = (r.ChoiceIds ?? new List<string>()).Distinct().ToList();
+                if (when == RuleConditions.Choice)
+                {
+                    v.Require(choiceIds.Count > 0 && choiceIds.All(c => item.Choices.Any(x => x.Id == c)), f + ".choiceIds", "Choose the answers that start the rule.");
+                }
+                if (when is RuleConditions.Below or RuleConditions.Above)
+                {
+                    v.Require(r.Value is not null, f + ".value", "Give the value to compare with.");
+                }
+                if (when == RuleConditions.Outside)
+                {
+                    v.Require(r.Min is not null || r.Max is not null, f + ".min", "Give the range the answer should stay in.");
+                    v.Require(r.Min is null || r.Max is null || r.Min <= r.Max, f + ".max", "The upper value must be at least the lower value.");
+                }
+                var show = (r.ShowItemIds ?? new List<string>()).Distinct().ToList();
+                var skip = (r.SkipSectionIds ?? new List<string>()).Distinct().ToList();
+                var users = (r.NotifyUserIds ?? new List<Guid>()).Distinct().ToList();
+                var roles = (r.NotifyRoles ?? new List<string>()).Distinct().ToList();
+                v.Require(show.All(id => position.TryGetValue(id, out var p) && p > order), f + ".showItemIds", "Follow-up questions must come after the question with the rule.");
+                v.Require(skip.All(id => sectionIndex.TryGetValue(id, out var si) && si > section), f + ".skipSectionIds", "Only later sections can be skipped.");
+                v.Require(users.All(internalUsers.Contains), f + ".notifyUserIds", "Choose active DAFA users to notify.");
+                v.Require(users.Count <= 20, f + ".notifyUserIds", "Notify at most 20 users.");
+                v.Require(roles.All(x => Notifications.InspectionNotifier.RuleRoles.Contains(x)), f + ".notifyRoles", "Unknown role.");
+                v.Require(show.Count + skip.Count + users.Count + roles.Count > 0 || r.RequirePhoto || r.RequireComment, f, "Choose what the rule does.");
+                clean.Add(new ItemRule
+                {
+                    Id = NewId(r.Id),
+                    When = when,
+                    ChoiceIds = when == RuleConditions.Choice ? choiceIds : new List<string>(),
+                    Value = when is RuleConditions.Below or RuleConditions.Above ? r.Value : null,
+                    Min = when == RuleConditions.Outside ? r.Min : null,
+                    Max = when == RuleConditions.Outside ? r.Max : null,
+                    ShowItemIds = show,
+                    RequirePhoto = r.RequirePhoto,
+                    RequireComment = r.RequireComment,
+                    NotifyUserIds = users,
+                    NotifyRoles = roles,
+                    SkipSectionIds = skip
+                });
+            }
+            item.Rules = clean;
+        }
     }
 
     private static void ValidateSampling(SamplingSettingsDto s, Validator v, bool publishing)

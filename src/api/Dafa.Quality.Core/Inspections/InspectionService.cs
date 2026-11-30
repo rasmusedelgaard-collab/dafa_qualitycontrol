@@ -78,6 +78,7 @@ public sealed class InspectionService
                 Status = i.Status.ToString(),
                 Result = i.Result.ToString(),
                 DefectCount = defectCounts.GetValueOrDefault(i.Id),
+                Score = i.Score,
                 CreatedAt = i.CreatedAt,
                 SubmittedAt = i.SubmittedAt,
                 ApprovedAt = i.ApprovedAt
@@ -194,7 +195,7 @@ public sealed class InspectionService
         }
         static string Num(decimal v) => v.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
         static string Time(DateTime? t) => t?.ToString("yyyy-MM-dd HH:mm", System.Globalization.CultureInfo.InvariantCulture) ?? "";
-        sb.AppendLine(string.Join(';', new[] { "Number", "Site", "Inspection type", "Status", "Result", "Computed result", "Order kind", "Order", "Item no", "Item name", "Supplier", "Customer", "Checklist", "Checklist version", "Lot size", "Sample size", "Defects", "Defect quantity", "Cost of poor quality (DKK)", "Inspector", "Created (UTC)", "Submitted (UTC)", "Approved (UTC)", "Approved by", "Override comment" }));
+        sb.AppendLine(string.Join(';', new[] { "Number", "Site", "Inspection type", "Status", "Result", "Computed result", "Order kind", "Order", "Item no", "Item name", "Supplier", "Customer", "Checklist", "Checklist version", "Lot size", "Sample size", "Defects", "Defect quantity", "Cost of poor quality (DKK)", "Score (%)", "Inspector", "Created (UTC)", "Submitted (UTC)", "Approved (UTC)", "Approved by", "Override comment" }));
         foreach (var i in rows)
         {
             var d = byInspection.GetValueOrDefault(i.Id);
@@ -203,7 +204,7 @@ public sealed class InspectionService
                 Cell(i.Number), Cell(sites.GetValueOrDefault(i.SiteId)), Cell(types.GetValueOrDefault(i.InspectionTypeId)), i.Status.ToString(), Label(i.Result), Label(i.ComputedResult),
                 i.OrderKind.ToString(), Cell(i.OrderNo), Cell(i.ItemNo), Cell(i.ItemName), Cell(i.SupplierId is Guid sid ? suppliers.GetValueOrDefault(sid) : null), Cell(i.CustomerName),
                 Cell(i.TemplateName), i.TemplateVersion.ToString(System.Globalization.CultureInfo.InvariantCulture), Num(i.LotSize), Num(i.SampleSize),
-                d.Count.ToString(System.Globalization.CultureInfo.InvariantCulture), Num(d.Quantity), Num(Math.Round(d.Cost, 2)),
+                d.Count.ToString(System.Globalization.CultureInfo.InvariantCulture), Num(d.Quantity), Num(Math.Round(d.Cost, 2)), i.Score is decimal score ? score.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) : "",
                 Cell(names.GetValueOrDefault(i.InspectorId)), Time(i.CreatedAt), Time(i.SubmittedAt), Time(i.ApprovedAt), Cell(i.ApprovedById is Guid aid ? names.GetValueOrDefault(aid) : null), Cell(i.OverrideComment)
             }));
         }
@@ -299,13 +300,29 @@ public sealed class InspectionService
                 inspection.SupplierId = supplierId;
             }
         }
+        if (inspection.ProductTypeId is null && !string.IsNullOrWhiteSpace(inspection.ItemNo))
+        {
+            // Release 4: the item master knows the product type when the order (or a typed-in order) does not.
+            var itemNo = inspection.ItemNo;
+            var code = await _db.Items.AsNoTracking().Where(x => x.Number == itemNo && x.ProductTypeCode != null).Select(x => x.ProductTypeCode).FirstOrDefaultAsync(ct);
+            if (!string.IsNullOrWhiteSpace(code))
+            {
+                var upper = code.Trim().ToUpperInvariant();
+                inspection.ProductTypeId = await _db.ProductTypes.Where(p => p.Code == upper).Select(p => (Guid?)p.Id).FirstOrDefaultAsync(ct);
+            }
+        }
         var lot = input.LotSize ?? defaultLot;
         var settings = TemplateService.SamplingOf(template);
         v.Require(lot >= 0 && lot <= 100_000_000, "lotSize", "Lot size must be between 0 and 100,000,000.");
         v.Require(settings.Method == "None" || lot >= 1, "lotSize", "Give the lot size: the checklist samples from it.");
         v.ThrowIfInvalid();
         ApplyLot(inspection, settings, lot);
-        inspection.TemplateSnapshotJson = JsonSerializer.Serialize(new TemplateSnapshot { Content = TemplateContent.Parse(template.ContentJson), Sampling = settings }, TemplateContent.Json);
+        // Release 4 (P05): bound measurements take the limits of the product type's specification,
+        // copied now so later changes to the specification do not alter this inspection.
+        var content = TemplateContent.Parse(template.ContentJson);
+        var productType = inspection.ProductTypeId is Guid ptId ? await _db.ProductTypes.AsNoTracking().FirstOrDefaultAsync(p => p.Id == ptId, ct) : null;
+        var specification = MasterData.SpecificationService.Apply(content, productType, _clock.UtcNow);
+        inspection.TemplateSnapshotJson = JsonSerializer.Serialize(new TemplateSnapshot { Content = content, Sampling = settings, Specification = specification }, TemplateContent.Json);
         inspection.ComputedResult = InspectionResult.Pass;
         inspection.Result = InspectionResult.None;
 
@@ -366,19 +383,33 @@ public sealed class InspectionService
         {
             v.Require(Enum.TryParse(input.Outcome, true, out given), "outcome", "Outcome must be Pass, Fail, NotApplicable or None.");
         }
-        v.Require(given != AnswerOutcome.NotApplicable || !item.Required || item.Type == ItemTypes.PassFail, "outcome", "This item must be answered.");
+        v.Require(given != AnswerOutcome.NotApplicable || !item.Required || item.Type is ItemTypes.PassFail or ItemTypes.YesNo, "outcome", "This item must be answered.");
         var choices = (input.Choices ?? new List<string>()).Distinct().ToList();
         v.Require(choices.All(c => item.Choices.Any(x => x.Id == c)), "choices", "Unknown choice.");
-        v.Require(item.Type != ItemTypes.SingleChoice || choices.Count <= 1, "choices", "Choose one option.");
+        v.Require(item.Type is not (ItemTypes.SingleChoice or ItemTypes.YesNo) || choices.Count <= 1, "choices", "Choose one option.");
         v.Require((input.TextValue ?? "").Length <= 4000, "textValue", "Text can be at most 4000 characters.");
         v.Require((input.Comment ?? "").Length <= 2000, "comment", "Comment can be at most 2000 characters.");
+        var number = ItemTypes.IsNumeric(item.Type) ? input.NumberValue : null;
+        if (number is decimal value)
+        {
+            CheckNumber(item, value, v);
+        }
+        var textValue = string.IsNullOrWhiteSpace(input.TextValue) ? null : input.TextValue.Trim();
+        if (item.Type == ItemTypes.Date && textValue is not null)
+        {
+            v.Require(DateOnly.TryParseExact(textValue, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out _), "textValue", "Give a date (yyyy-mm-dd).");
+        }
+        if (item.Type == ItemTypes.Time && textValue is not null)
+        {
+            v.Require(TimeOnly.TryParseExact(textValue, "HH:mm", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out _), "textValue", "Give a time (hh:mm).");
+        }
         v.ThrowIfInvalid();
 
         var hasPhoto = await _db.Photos.AnyAsync(p => p.InspectionId == id && p.ItemId == itemId, ct);
         var hasSignature = await _db.Signatures.AnyAsync(s => s.InspectionId == id && s.ItemId == itemId, ct);
-        var outcome = InspectionRules.Evaluate(item, given, input.NumberValue, input.TextValue, choices, hasPhoto, hasSignature);
+        var outcome = InspectionRules.Evaluate(item, given, number, textValue, choices, hasPhoto, hasSignature);
         var answer = await _db.Answers.FirstOrDefaultAsync(a => a.InspectionId == id && a.ItemId == itemId, ct);
-        var empty = outcome == AnswerOutcome.None && input.NumberValue is null && string.IsNullOrWhiteSpace(input.TextValue) && choices.Count == 0 && string.IsNullOrWhiteSpace(input.Comment);
+        var empty = outcome == AnswerOutcome.None && number is null && textValue is null && choices.Count == 0 && string.IsNullOrWhiteSpace(input.Comment);
         if (empty)
         {
             if (answer is not null)
@@ -394,8 +425,8 @@ public sealed class InspectionService
                 _db.Answers.Add(answer);
             }
             answer.Outcome = outcome;
-            answer.NumberValue = item.Type is ItemTypes.Measurement or ItemTypes.Number ? input.NumberValue : null;
-            answer.TextValue = string.IsNullOrWhiteSpace(input.TextValue) ? null : input.TextValue.Trim();
+            answer.NumberValue = number;
+            answer.TextValue = item.Type is ItemTypes.Text or ItemTypes.Date or ItemTypes.Time ? textValue : null;
             answer.Choices = choices.Count == 0 ? null : "|" + string.Join("|", choices) + "|";
             answer.Comment = string.IsNullOrWhiteSpace(input.Comment) ? null : input.Comment.Trim();
             answer.AnsweredAt = _clock.UtcNow;
@@ -403,7 +434,50 @@ public sealed class InspectionService
         }
         await _db.SaveChangesAsync(ct);
         await RecomputeAsync(inspection, ct);
+        await NotifyRulesAsync(inspection, snapshot, profile, ct);
         return await ToDtoAsync(inspection, profile, ct);
+    }
+
+    /// <summary>A number fits the item: a whole count, a star or button of the scale, or a slider step.</summary>
+    private static void CheckNumber(TemplateItem item, decimal value, Validator v)
+    {
+        v.Require(Math.Abs(value) <= 1_000_000_000m, "numberValue", "The number is too large.");
+        switch (item.Type)
+        {
+            case ItemTypes.Counter:
+                v.Require(value >= 0 && value == decimal.Truncate(value), "numberValue", "Count whole units (0 or more).");
+                break;
+            case ItemTypes.Rating:
+            case ItemTypes.Scale:
+            case ItemTypes.Slider:
+                var (min, max) = ItemTypes.Range(item);
+                var step = item.Type == ItemTypes.Slider ? item.Step ?? 1 : 1;
+                v.Require(value >= min && value <= max && step > 0 && (value - min) % step == 0, "numberValue", "Choose a value on the scale.");
+                break;
+        }
+    }
+
+    /// <summary>
+    /// Release 4 (P10): rules that apply and notify someone send their notification once per
+    /// inspection (the notification's key), even when the answer goes back and forth.
+    /// </summary>
+    private async Task NotifyRulesAsync(Inspection inspection, TemplateSnapshot snapshot, AccessProfile profile, CancellationToken ct)
+    {
+        var answers = await _db.Answers.AsNoTracking().Where(a => a.InspectionId == inspection.Id).ToListAsync(ct);
+        var facts = answers.ToDictionary(a => a.ItemId, AnswerFacts.Of);
+        var state = InspectionRules.State(snapshot.Content, facts);
+        var sent = 0;
+        foreach (var (item, rule) in state.ActiveRules.Where(x => x.Rule.NotifyUserIds.Count > 0 || x.Rule.NotifyRoles.Count > 0))
+        {
+            var answer = answers.FirstOrDefault(a => a.ItemId == item.Id);
+            var dto = answer is null ? null : new AnswerDto { Outcome = answer.Outcome.ToString(), NumberValue = answer.NumberValue, TextValue = answer.TextValue, Choices = (answer.Choices ?? "").Split('|', StringSplitOptions.RemoveEmptyEntries).ToList() };
+            sent += await _notifier.RuleAppliedAsync(inspection, item, rule, lang => Reports.AnswerText.FormatOrOutcome(item, dto, lang), profile, ct);
+        }
+        if (sent > 0)
+        {
+            _audit.Record("Inspection", inspection.Id, "Checklist alert", $"Inspection {inspection.Number}: a checklist rule notified {(sent == 1 ? "1 person" : sent + " people")}.");
+            await _db.SaveChangesAsync(ct);
+        }
     }
 
     public async Task<InspectionDto> UpdateAsync(Guid id, InspectionUpdateInput input, CancellationToken ct)
@@ -596,18 +670,25 @@ public sealed class InspectionService
     {
         var snapshot = Snapshot(inspection);
         var plan = Plan(inspection);
-        var outcomes = await _db.Answers.AsNoTracking().Where(a => a.InspectionId == inspection.Id).ToDictionaryAsync(a => a.ItemId, a => a.Outcome, ct);
+        var answers = await _db.Answers.AsNoTracking().Where(a => a.InspectionId == inspection.Id).ToListAsync(ct);
         var defects = await _db.Defects.AsNoTracking().Where(d => d.InspectionId == inspection.Id).ToListAsync(ct);
-        var computed = InspectionRules.Result(plan, InspectionRules.Counts(snapshot, plan, outcomes, defects));
-        if (computed != inspection.ComputedResult)
+        var assessment = InspectionRules.Assess(snapshot, plan, answers, defects);
+        var score = assessment.Score?.Percent;
+        if (assessment.Result != inspection.ComputedResult || score != inspection.Score)
         {
-            inspection.ComputedResult = computed;
+            inspection.ComputedResult = assessment.Result;
+            inspection.Score = score;
             inspection.UpdatedAt = _clock.UtcNow;
             await _db.SaveChangesAsync(ct);
         }
     }
 
-    public static TemplateSnapshot Snapshot(Inspection i) => JsonSerializer.Deserialize<TemplateSnapshot>(i.TemplateSnapshotJson, TemplateContent.Json) ?? new TemplateSnapshot();
+    public static TemplateSnapshot Snapshot(Inspection i)
+    {
+        var snapshot = JsonSerializer.Deserialize<TemplateSnapshot>(i.TemplateSnapshotJson, TemplateContent.Json) ?? new TemplateSnapshot();
+        snapshot.Content = (snapshot.Content ?? new TemplateContent()).Normalize();
+        return snapshot;
+    }
 
     public static SamplingResultDto Plan(Inspection i) => JsonSerializer.Deserialize<SamplingResultDto>(i.SamplingPlanJson, TemplateContent.Json) ?? new SamplingResultDto();
 
@@ -674,8 +755,9 @@ public sealed class InspectionService
         var supplierName = i.SupplierId is Guid sid ? await _db.Suppliers.Where(s => s.Id == sid).Select(s => s.Name).FirstOrDefaultAsync(ct) : null;
         var names = await UserNamesAsync(answers.Select(a => (Guid?)a.AnsweredById).Concat(defects.Select(d => (Guid?)d.CreatedById))
             .Concat(photos.Select(p => (Guid?)p.UploadedById)).Append(i.InspectorId).Append(i.ApprovedById).Append(i.SharedWithSupplierById), ct);
-        var outcomes = answers.ToDictionary(a => a.ItemId, a => a.Outcome);
-        var counts = InspectionRules.Counts(snapshot, plan, outcomes, defects);
+        var facts = answers.ToDictionary(a => a.ItemId, AnswerFacts.Of);
+        var assessment = InspectionRules.Assess(snapshot, plan, facts, defects);
+        var counts = assessment.Counts;
         var itemsWithPhotos = photos.Where(p => p.ItemId != null).Select(p => p.ItemId!).ToHashSet();
         var editable = CanEdit(i, profile);
         return new InspectionDto
@@ -744,7 +826,15 @@ public sealed class InspectionService
             }).ToList(),
             Signatures = signatures.Select(s => new SignatureDto { Id = s.Id, ItemId = s.ItemId, Name = s.Name, SignedAt = s.SignedAt }).ToList(),
             Counts = counts,
-            Missing = InspectionRules.Missing(snapshot, outcomes, itemsWithPhotos),
+            Score = assessment.Score,
+            HiddenItemIds = assessment.State.HiddenItems.ToList(),
+            HiddenSectionIds = assessment.State.HiddenSections.ToList(),
+            PhotoRequiredItemIds = assessment.State.PhotoRequired.ToList(),
+            CommentRequiredItemIds = assessment.State.CommentRequired.ToList(),
+            Specification = snapshot.Specification is { } spec
+                ? new InspectionSpecDto { ProductTypeCode = spec.ProductTypeCode, Revision = spec.Revision, RevisionDate = spec.RevisionDate, CopiedAt = spec.CopiedAt }
+                : null,
+            Missing = InspectionRules.Missing(snapshot, assessment.State, facts, itemsWithPhotos),
             Can = new InspectionPermissionsDto
             {
                 CanEdit = editable,

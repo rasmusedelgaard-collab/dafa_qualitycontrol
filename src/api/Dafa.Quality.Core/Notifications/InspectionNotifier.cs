@@ -19,6 +19,10 @@ public sealed class InspectionNotifier
     public const string KindReturned = "InspectionReturned";
     public const string KindApproved = "InspectionApproved";
     public const string KindFailed = "InspectionFailed";
+    public const string KindChecklistAlert = "ChecklistAlert";
+
+    /// <summary>Roles a checklist rule can notify (among the users of the inspection's site).</summary>
+    public static readonly string[] RuleRoles = { "QcManager", "Inspector", "Management" };
 
     private readonly IAppDbContext _db;
     private readonly NotificationService _notifications;
@@ -102,6 +106,42 @@ public sealed class InspectionNotifier
             var intro = NotificationTexts.Format(lang, "failed.intro", ResultName(lang, inspection.Result));
             return Build(lang, facts, "failed.title", intro, inspection.OverrideComment, withResult: false, approvalsLink: false);
         }, "failed:" + inspection.Id.ToString("N") + ":" + Ticks(inspection.ApprovedAt), ct);
+    }
+
+    /// <summary>
+    /// Release 4 (P10): a checklist rule applied (e.g. "notify the QC manager when the seal fails").
+    /// The chosen users and the users with the chosen roles at the inspection's site, once per rule
+    /// and inspection, through their notification preferences. The person who answered is left out.
+    /// </summary>
+    public async Task<int> RuleAppliedAsync(Inspection inspection, Templates.TemplateItem item, Templates.ItemRule rule, Func<string, string> answerText, AccessProfile actor, CancellationToken ct)
+    {
+        var recipients = new HashSet<Guid>(rule.NotifyUserIds);
+        if (rule.NotifyRoles.Count > 0)
+        {
+            var siteUsers = await _db.UserSites.AsNoTracking().Where(us => us.SiteId == inspection.SiteId).Select(us => us.UserId).ToListAsync(ct);
+            var users = await _db.Users.AsNoTracking().Where(u => u.IsActive && !u.IsExternal && siteUsers.Contains(u.Id)).ToListAsync(ct);
+            foreach (var u in users)
+            {
+                if (rule.NotifyRoles.Any(r => Enum.TryParse<AppRole>(r, out var role) && u.Roles.Has(role)))
+                {
+                    recipients.Add(u.Id);
+                }
+            }
+        }
+        recipients.Remove(actor.UserId);
+        if (recipients.Count == 0)
+        {
+            return 0;
+        }
+        var internalIds = await _db.Users.AsNoTracking().Where(u => recipients.Contains(u.Id) && !u.IsExternal).Select(u => u.Id).ToListAsync(ct);
+        var facts = await FactsAsync(inspection, ct);
+        return await _notifications.NotifyEachAsync(internalIds, KindChecklistAlert, user =>
+        {
+            var lang = ReportTexts.Code(user.Language);
+            var question = ReportTexts.Pick(item.Text, lang);
+            var intro = NotificationTexts.Format(lang, "rule.intro", actor.Name, question, answerText(lang));
+            return Build(lang, facts, "rule.title", intro, null, withResult: false, approvalsLink: false);
+        }, "rule:" + inspection.Id.ToString("N") + ":" + item.Id + ":" + rule.Id, ct);
     }
 
     // ----- Building the message -----
@@ -188,9 +228,9 @@ public sealed class InspectionNotifier
             supplier = await _db.Suppliers.AsNoTracking().Where(s => s.Id == i.SupplierId.Value).Select(s => s.Name).FirstOrDefaultAsync(ct);
         }
         var inspector = await _db.Users.AsNoTracking().Where(u => u.Id == i.InspectorId).Select(u => u.Name).FirstOrDefaultAsync(ct);
-        var outcomes = await _db.Answers.AsNoTracking().Where(a => a.InspectionId == i.Id).ToDictionaryAsync(a => a.ItemId, a => a.Outcome, ct);
+        var answers = await _db.Answers.AsNoTracking().Where(a => a.InspectionId == i.Id).ToListAsync(ct);
         var defects = await _db.Defects.AsNoTracking().Where(d => d.InspectionId == i.Id).ToListAsync(ct);
-        var counts = InspectionRules.Counts(InspectionService.Snapshot(i), InspectionService.Plan(i), outcomes, defects);
+        var counts = InspectionRules.Assess(InspectionService.Snapshot(i), InspectionService.Plan(i), answers, defects).Counts;
         return new Facts
         {
             Id = i.Id,

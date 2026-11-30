@@ -39,6 +39,7 @@ public static class NotificationPreferences
         new("inspectionFailed", new[] { InspectionNotifier.KindFailed }, GetsFailed),
         new("inspectionReturned", new[] { InspectionNotifier.KindReturned }, Inspects),
         new("inspectionApproved", new[] { InspectionNotifier.KindApproved }, Inspects),
+        new("checklistAlert", new[] { InspectionNotifier.KindChecklistAlert }, Internal),
         new("capaAssigned", new[] { CapaNotifier.KindAssigned }, Internal),
         new("capaActionAssigned", new[] { CapaNotifier.KindActionAssigned }, Internal),
         new("capaDue", new[] { CapaNotifier.KindDueSoon, CapaNotifier.KindActionDueSoon }, Internal),

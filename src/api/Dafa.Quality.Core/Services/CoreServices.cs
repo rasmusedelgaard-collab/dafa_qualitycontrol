@@ -91,7 +91,12 @@ public sealed class AuditService
         _clock = clock;
     }
 
-    public void Record(string entityType, Guid? entityId, string action, string text)
+    /// <summary>
+    /// Records an event of the signed-in user (or "System" in a background job). Without
+    /// <paramref name="changes"/>, the database context adds the changed fields of the entity as
+    /// before/after; pass an empty list to store none. The site is taken from the entity when not given.
+    /// </summary>
+    public void Record(string entityType, Guid? entityId, string action, string text, IReadOnlyCollection<AuditChange>? changes = null, Guid? siteId = null)
     {
         _db.AuditEvents.Add(new AuditEvent
         {
@@ -101,8 +106,10 @@ public sealed class AuditService
             UserName = _currentUser.UserName ?? "System",
             EntityType = entityType,
             EntityId = entityId,
-            Action = action,
-            Text = text.Length > 1000 ? text.Substring(0, 1000) : text
+            SiteId = siteId,
+            Action = action.Length > 64 ? action.Substring(0, 64) : action,
+            Text = text.Length > 1000 ? text.Substring(0, 1000) : text,
+            Changes = changes is null ? null : AuditChange.Serialize(changes)
         });
     }
 

@@ -159,6 +159,7 @@ public sealed class UserAdminService
     {
         var profile = await AdminAsync(ct);
         var user = await _db.Users.FirstOrDefaultAsync(u => u.Id == id, ct) ?? throw new NotFoundException("The user was not found.");
+        RequireNotAnonymised(user);
         var v = new Validator();
         var changes = new List<string>();
 
@@ -267,6 +268,7 @@ public sealed class UserAdminService
         {
             return await GetAsync(user.Id, ct);
         }
+        RequireNotAnonymised(user);
         if (!active)
         {
             if (user.Id == profile.UserId)
@@ -284,6 +286,85 @@ public sealed class UserAdminService
             active ? $"User {user.Name} ({user.Email}) reactivated." : $"User {user.Name} ({user.Email}) deactivated; they can no longer sign in.");
         await _db.SaveChangesAsync(ct);
         return await GetAsync(user.Id, ct);
+    }
+
+    // ----- Personal data -----
+
+    public const string FormerUserPrefix = "Former user ";
+
+    /// <summary>
+    /// Anonymises a deactivated user at an admin's request (GDPR): the name and e-mail are replaced
+    /// by "Former user N" in the user record, in the audit log, in notifications and e-mails of
+    /// other users and on the user's signatures; the user's own notifications, e-mails and
+    /// invitations are removed. Inspections, defects, CAPAs and the audit trail stay and now show
+    /// the pseudonym. Cannot be undone; an anonymised user cannot be reactivated or changed.
+    /// </summary>
+    public async Task<AdminUserDto> AnonymiseAsync(Guid id, CancellationToken ct)
+    {
+        var profile = await AdminAsync(ct);
+        var user = await _db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == id, ct) ?? throw new NotFoundException("The user was not found.");
+        if (user.AnonymisedAt is not null)
+        {
+            return await GetAsync(id, ct);
+        }
+        if (user.Id == profile.UserId)
+        {
+            throw new ConflictException("You cannot anonymise yourself.");
+        }
+        if (user.IsActive)
+        {
+            throw new ConflictException("Deactivate the user before you anonymise them.");
+        }
+        var oldName = user.Name.Trim();
+        var oldEmail = user.Email.Trim();
+        await _db.InTransactionAsync(async () =>
+        {
+            _db.DiscardChanges();
+            var row = await _db.Users.FirstAsync(u => u.Id == id, ct);
+            var key = "FormerUser";
+            var seq = await _db.Sequences.FirstOrDefaultAsync(s => s.Key == key, ct);
+            if (seq is null)
+            {
+                seq = new NumberSequence { Id = Guid.NewGuid(), Key = key, Last = 0 };
+                _db.Sequences.Add(seq);
+            }
+            seq.Last++;
+            seq.Version = Guid.NewGuid();
+            var pseudonym = FormerUserPrefix + seq.Last;
+            row.Name = pseudonym;
+            row.Email = "";
+            row.Initials = "FU";
+            row.JobTitle = null;
+            row.ExternalId = null;
+            row.AnonymisedAt = _clock.UtcNow;
+            _db.Invitations.RemoveRange(await _db.Invitations.Where(x => x.UserId == id).ToListAsync(ct));
+            _db.Notifications.RemoveRange(await _db.Notifications.Where(n => n.UserId == id).ToListAsync(ct));
+            if (oldEmail.Length > 0)
+            {
+                var lower = oldEmail.ToLowerInvariant();
+                _db.Outbox.RemoveRange(await _db.Outbox.Where(m => m.To.ToLower() == lower).ToListAsync(ct));
+            }
+            foreach (var signature in await _db.Signatures.Where(x => x.UserId == id).ToListAsync(ct))
+            {
+                signature.Name = pseudonym;
+            }
+            // No before/after on this event: it would keep the old name.
+            _audit.Record("User", id, "Anonymised",
+                $"{pseudonym}: name, e-mail and job title removed at an administrator's request. Their inspections, defects, CAPAs and the audit trail are kept under this name.",
+                Array.Empty<AuditChange>());
+            await _db.SaveChangesAsync(ct);
+            _db.DiscardChanges();
+            await PersonalData.ScrubAsync(_db, id, oldName, oldEmail, pseudonym, ct);
+        }, ct);
+        return await GetAsync(id, ct);
+    }
+
+    private static void RequireNotAnonymised(AppUser user)
+    {
+        if (user.AnonymisedAt is not null)
+        {
+            throw new ConflictException("This user was anonymised and can no longer be changed or reactivated.");
+        }
     }
 
     // ----- Helpers -----
@@ -399,7 +480,9 @@ public sealed class UserAdminService
                     RolesFromDirectory = u.RolesFromDirectory,
                     Invitation = state,
                     InvitedAt = u.InvitedAt,
-                    InvitationExpiresAt = latest?.ExpiresAt
+                    InvitationExpiresAt = latest?.ExpiresAt,
+                    Anonymised = u.AnonymisedAt is not null,
+                    AnonymisedAt = u.AnonymisedAt
                 };
             })
             .ToList();

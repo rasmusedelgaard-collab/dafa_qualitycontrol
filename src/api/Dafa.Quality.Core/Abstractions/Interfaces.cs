@@ -37,6 +37,16 @@ public interface IAppDbContext
     /// <summary>Detaches every tracked entity (used after a failed save that will be retried).</summary>
     void DiscardChanges();
 
+    /// <summary>
+    /// Audit events are append-only: saving a changed or removed <see cref="AuditEvent"/> throws.
+    /// Only the retention job (removing events past their retention period) and the anonymisation
+    /// of a user (replacing their name and e-mail) open this scope. Dispose it to close it again.
+    /// </summary>
+    IDisposable AllowAuditMaintenance();
+
+    /// <summary>Runs the work in one database transaction (with the provider's retry strategy).</summary>
+    Task InTransactionAsync(Func<Task> work, CancellationToken cancellationToken);
+
     /// <summary>"Sqlite" or "SqlServer".</summary>
     string ProviderName { get; }
 }

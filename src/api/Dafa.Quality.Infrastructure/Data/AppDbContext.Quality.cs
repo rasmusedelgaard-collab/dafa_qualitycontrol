@@ -33,6 +33,7 @@ public sealed partial class AppDbContext
         configurationBuilder.Properties<AnswerOutcome>().HaveConversion<string>().HaveMaxLength(16);
         configurationBuilder.Properties<CapaStatus>().HaveConversion<string>().HaveMaxLength(16);
         configurationBuilder.Properties<CapaActionKind>().HaveConversion<string>().HaveMaxLength(16);
+        configurationBuilder.Properties<RetentionAction>().HaveConversion<string>().HaveMaxLength(24);
     }
 
     partial void ConfigureDomain(ModelBuilder modelBuilder)

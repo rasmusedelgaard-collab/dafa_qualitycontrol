@@ -24,6 +24,9 @@ public sealed class AdminUserDto
     public string Invitation { get; set; } = "None";
     public DateTime? InvitedAt { get; set; }
     public DateTime? InvitationExpiresAt { get; set; }
+    /// <summary>Name and e-mail were replaced by "Former user N" (cannot be undone).</summary>
+    public bool Anonymised { get; set; }
+    public DateTime? AnonymisedAt { get; set; }
 }
 
 public sealed class CreateInternalUserInput

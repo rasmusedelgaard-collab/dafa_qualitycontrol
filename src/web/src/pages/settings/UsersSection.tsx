@@ -8,6 +8,7 @@ import { qk, useApi, useLookups, useMe } from '../../app/context';
 import { Button, Card, CardTitle, EmptyState, ErrorState, Field, Modal, Pill, Segmented, Select, SkeletonRows, Table, TextInput, useToast, type Column } from '../../components';
 import { formatDate, formatDateTime } from '../../lib/dates';
 import { errorMessage, fieldErrors } from '../../lib/errors';
+import { adminLock } from './adminRules';
 
 type Filter = 'internal' | 'suppliers' | 'inactive';
 
@@ -56,7 +57,7 @@ export function UsersSection() {
       render: (u) => (
         <span className="stack" style={{ gap: 2 }}>
           <strong>{u.name}</strong>
-          <span className="caption">{u.email}</span>
+          <span className="caption">{u.email || '–'}</span>
         </span>
       ),
     },
@@ -68,7 +69,9 @@ export function UsersSection() {
       key: 'status',
       header: 'Status',
       render: (u) =>
-        !u.isActive ? (
+        u.anonymised ? (
+          <Pill tone="gray">Anonymised</Pill>
+        ) : !u.isActive ? (
           <Pill tone="gray">Inactive</Pill>
         ) : u.isExternal ? (
           <Pill tone={INVITATION[u.invitation].tone}>{INVITATION[u.invitation].label}</Pill>
@@ -126,7 +129,7 @@ export function UsersSection() {
       </Card>
       {editing === 'new-internal' ? <NewInternalDialog onClose={() => setEditing(null)} /> : null}
       {editing === 'new-supplier' ? <InviteDialog onClose={() => setEditing(null)} /> : null}
-      {editing && typeof editing === 'object' ? <UserDialog user={editing} onClose={() => setEditing(null)} /> : null}
+      {editing && typeof editing === 'object' ? <UserDialog user={editing} all={users.data ?? []} onClose={() => setEditing(null)} /> : null}
     </>
   );
 }
@@ -156,19 +159,38 @@ function useUserSave<T>(save: (value: T) => Promise<AdminUser>, message: (u: Adm
   return { mutation, errors };
 }
 
-function RolesField({ roles, onChange, disabled, error }: { roles: Role[]; onChange: (r: Role[]) => void; disabled?: boolean; error?: string }) {
+/**
+ * Role checkboxes. `locked` keeps a role ticked and says why (yourself, the last administrator),
+ * so the rule is clear before saving; the API enforces it as well.
+ */
+function RolesField({ roles, onChange, disabled, error, locked = {} }: { roles: Role[]; onChange: (r: Role[]) => void; disabled?: boolean; error?: string; locked?: Partial<Record<Role, string>> }) {
   return (
     <fieldset className="field user-checks" disabled={disabled}>
       <legend className="field__label">Roles</legend>
-      {INTERNAL_ROLES.map((r) => (
-        <label key={r.role} className="check user-checks__row">
-          <input type="checkbox" checked={roles.includes(r.role)} onChange={(e) => onChange(e.target.checked ? [...roles, r.role] : roles.filter((x) => x !== r.role))} />
-          <span className="stack" style={{ gap: 0 }}>
-            <span>{r.label}</span>
-            <span className="caption">{r.help}</span>
-          </span>
-        </label>
-      ))}
+      {INTERNAL_ROLES.map((r) => {
+        const reason = roles.includes(r.role) ? locked[r.role] : undefined;
+        const hintId = `role-lock-${r.role}`;
+        return (
+          <label key={r.role} className="check user-checks__row">
+            <input
+              type="checkbox"
+              checked={roles.includes(r.role)}
+              disabled={!!reason}
+              aria-describedby={reason ? hintId : undefined}
+              onChange={(e) => onChange(e.target.checked ? [...roles, r.role] : roles.filter((x) => x !== r.role))}
+            />
+            <span className="stack" style={{ gap: 0 }}>
+              <span>{r.label}</span>
+              <span className="caption">{r.help}</span>
+              {reason ? (
+                <span className="user-lock" id={hintId}>
+                  {reason}
+                </span>
+              ) : null}
+            </span>
+          </label>
+        );
+      })}
       {error ? (
         <span className="field__error" role="alert">
           {error}
@@ -296,7 +318,7 @@ function InviteDialog({ onClose }: { onClose: () => void }) {
   );
 }
 
-function UserDialog({ user, onClose }: { user: AdminUser; onClose: () => void }) {
+function UserDialog({ user, all, onClose }: { user: AdminUser; all: AdminUser[]; onClose: () => void }) {
   const api = useApi();
   const me = useMe();
   const { suppliers } = useLookups();
@@ -308,6 +330,9 @@ function UserDialog({ user, onClose }: { user: AdminUser; onClose: () => void })
   const [supplierId, setSupplierId] = useState<Id>(user.supplierId ?? '');
   const self = user.id === me.id;
   const directory = user.rolesFromDirectory;
+  const lock = adminLock(user, all, me.id);
+  const anonymised = user.anonymised;
+  const [confirmAnonymise, setConfirmAnonymise] = useState(false);
   const { mutation: save, errors } = useUserSave(
     () =>
       api.updateUser(
@@ -321,6 +346,7 @@ function UserDialog({ user, onClose }: { user: AdminUser; onClose: () => void })
   );
   const { mutation: active } = useUserSave((value: boolean) => api.setUserActive(user.id, value), (u) => (u.isActive ? `${u.name} reactivated.` : `${u.name} deactivated.`), onClose);
   const { mutation: invite } = useUserSave(() => api.resendInvitation(user.id), (u) => `New invitation sent to ${u.email}.`, onClose);
+  const { mutation: anonymise } = useUserSave(() => api.anonymiseUser(user.id), (u) => `Anonymised as ${u.name}.`, onClose);
 
   return (
     <Modal
@@ -330,15 +356,25 @@ function UserDialog({ user, onClose }: { user: AdminUser; onClose: () => void })
       onSubmit={() => save.mutate(undefined)}
       wide
       footer={
+        anonymised ? (
+          <Button variant="secondary" onClick={onClose}>
+            Close
+          </Button>
+        ) : (
         <>
           {user.isActive ? (
-            <Button variant="danger" icon="trash" disabled={self} loading={active.isPending} onClick={() => active.mutate(false)}>
+            <Button variant="danger" icon="trash" disabled={self || !!lock} aria-describedby={lock ? 'user-lock-note' : undefined} loading={active.isPending} onClick={() => active.mutate(false)}>
               Deactivate
             </Button>
           ) : (
-            <Button variant="secondary" loading={active.isPending} onClick={() => active.mutate(true)}>
-              Reactivate
-            </Button>
+            <>
+              <Button variant="danger" onClick={() => setConfirmAnonymise(true)}>
+                Anonymise
+              </Button>
+              <Button variant="secondary" loading={active.isPending} onClick={() => active.mutate(true)}>
+                Reactivate
+              </Button>
+            </>
           )}
           {user.isExternal && user.isActive && user.invitation !== 'Accepted' ? (
             <Button variant="secondary" icon="send" loading={invite.isPending} onClick={() => invite.mutate(undefined)}>
@@ -352,9 +388,23 @@ function UserDialog({ user, onClose }: { user: AdminUser; onClose: () => void })
             Save
           </Button>
         </>
+        )
       }
     >
-      {self ? <p className="caption">This is you. You cannot deactivate yourself or remove your own administrator role.</p> : null}
+      {anonymised ? (
+        <p className="user-note">
+          <Pill tone="gray">Anonymised</Pill> Name and e-mail were removed on {formatDate(user.anonymisedAt)} at an administrator&apos;s request. Their inspections, defects, CAPAs and the audit trail are kept under this name. This user cannot be changed or reactivated.
+        </p>
+      ) : lock ? (
+        <p className="user-note" id="user-lock-note">
+          {lock.note}
+        </p>
+      ) : self ? (
+        <p className="caption">This is you. You cannot deactivate yourself or remove your own administrator role.</p>
+      ) : null}
+      {!anonymised && !user.isActive ? (
+        <p className="caption">Inactive: they cannot sign in. Anonymise removes their name and e-mail for good (for example when they ask for it under GDPR); their records stay.</p>
+      ) : null}
       {user.isExternal ? (
         <p className="caption">
           {INVITATION[user.invitation].label}
@@ -362,6 +412,7 @@ function UserDialog({ user, onClose }: { user: AdminUser; onClose: () => void })
           {user.invitation === 'Expired' ? '. Send a new invitation; the old link no longer works.' : '.'}
         </p>
       ) : null}
+      <fieldset className="fieldset" disabled={anonymised}>
       <div className="form-grid">
         <Field label="Name" error={errors.name}>
           {(p) => <TextInput {...p} value={name} onChange={(e) => setName(e.target.value)} />}
@@ -383,10 +434,33 @@ function UserDialog({ user, onClose }: { user: AdminUser; onClose: () => void })
       ) : (
         <>
           {directory ? <p className="caption">Roles and sites come from this user&apos;s Entra groups and are set again at each sign-in. Change the group membership in Entra.</p> : null}
-          <RolesField roles={roles} onChange={setRoles} disabled={directory} error={errors.roles} />
+          <RolesField roles={roles} onChange={setRoles} disabled={directory} error={errors.roles} locked={lock && user.roles.includes('Admin') ? { Admin: lock.role } : {}} />
           <SitesField siteIds={siteIds} onChange={setSiteIds} disabled={directory} allSites={roles.includes('Admin') || roles.includes('Management')} error={errors.siteIds} />
         </>
       )}
+      </fieldset>
+      {confirmAnonymise ? (
+        <Modal
+          title={`Anonymise ${user.name}?`}
+          subtitle="This cannot be undone."
+          onClose={() => setConfirmAnonymise(false)}
+          footer={
+            <>
+              <Button variant="secondary" onClick={() => setConfirmAnonymise(false)}>
+                Cancel
+              </Button>
+              <Button variant="danger" loading={anonymise.isPending} onClick={() => anonymise.mutate(undefined)}>
+                Anonymise
+              </Button>
+            </>
+          }
+        >
+          <p>
+            The name and e-mail address are replaced by “Former user” and a number in the user record, the audit log, notifications and e-mails, and on their signatures. Their notifications, e-mails and invitation links are deleted.
+          </p>
+          <p className="caption">Inspections, defects, CAPAs and the audit trail stay, so the history remains complete. The change is recorded in the audit log.</p>
+        </Modal>
+      ) : null}
     </Modal>
   );
 }

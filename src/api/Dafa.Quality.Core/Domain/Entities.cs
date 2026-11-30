@@ -77,6 +77,11 @@ public sealed class AppUser
     public DateTime? InvitedAt { get; set; }
     /// <summary>Supplier users: when an invitation was accepted (first sign-in).</summary>
     public DateTime? InvitationAcceptedAt { get; set; }
+    /// <summary>
+    /// Set when an admin anonymised the (deactivated) user: name and e-mail were replaced by
+    /// "Former user N" here and in the audit log; the user's records stay.
+    /// </summary>
+    public DateTime? AnonymisedAt { get; set; }
 }
 
 /// <summary>
@@ -130,6 +135,11 @@ public sealed class FxRate
     public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
 }
 
+/// <summary>
+/// One line of the audit log. Written once and never changed: the database context refuses to
+/// update or delete audit events, except inside the retention job and the anonymisation of a user
+/// (see <c>IAppDbContext.AllowAuditMaintenance</c>).
+/// </summary>
 public sealed class AuditEvent
 {
     public Guid Id { get; set; }
@@ -139,8 +149,12 @@ public sealed class AuditEvent
     /// <summary>Entity kind, e.g. Inspection, Template, Defect, Capa, User, Settings.</summary>
     public string EntityType { get; set; } = "";
     public Guid? EntityId { get; set; }
+    /// <summary>Site of the entity (inspections, CAPAs, sites), filled in when the event is saved.</summary>
+    public Guid? SiteId { get; set; }
     public string Action { get; set; } = "";
     public string Text { get; set; } = "";
+    /// <summary>Before and after values as a JSON array of {field, before, after}, when known.</summary>
+    public string? Changes { get; set; }
 }
 
 /// <summary>E-mail waiting to be sent (Outbox provider keeps them here; real providers mark them sent).</summary>

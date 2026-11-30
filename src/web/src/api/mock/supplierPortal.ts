@@ -16,7 +16,7 @@ import type {
   Text,
 } from '../types';
 import { CAPA_ACTION_KINDS, SEVERITIES } from '../types';
-import { canSeeSite, newId, nowIso, type MockDb, type MockUser } from './db';
+import { addAudit, canSeeSite, newId, nowIso, type MockDb, type MockUser } from './db';
 import { fail, invalid, type MockContext } from './mockApi';
 import { addDays, todayIso, type MockCapa, type MockCapaAction } from './capas';
 import { canShare, counts, toDto, type MockInspection } from './inspections';
@@ -419,7 +419,7 @@ export function seedSupplierDemo(db: MockDb): void {
         existing.supplierId = sid;
         existing.supplierEscalated = true;
         existing.supplierEscalatedAt = new Date(now - 86_400_000).toISOString();
-        db.audit.unshift({ at: existing.supplierEscalatedAt, userName: db.users.find((u) => u.id === existing.ownerId)?.name ?? 'System', entityType: 'Capa', entityId: existing.id, action: 'Escalated to supplier', text: `CAPA ${existing.number} escalated to the supplier ${db.suppliers.find((s) => s.id === sid)?.name ?? ''}.` });
+        addAudit(db, { at: existing.supplierEscalatedAt, userId: existing.ownerId, userName: db.users.find((u) => u.id === existing.ownerId)?.name ?? 'System', entityType: 'Capa', entityId: existing.id, action: 'Escalated to supplier', text: `CAPA ${existing.number} escalated to the supplier ${db.suppliers.find((s) => s.id === sid)?.name ?? ''}.` });
       }
       continue;
     }
@@ -461,6 +461,6 @@ export function seedSupplierDemo(db: MockDb): void {
       actions: [{ id: newId(), kind: 'Containment', description: 'Block the affected delivery and check the stock at DAFA.', ownerId: owner, dueDate: addDays(todayIso(), 3), completedAt: null, completedById: null, completionNote: null, createdAt: created }],
     };
     db.capas.push(capa);
-    db.audit.push({ at: created, userName: db.users.find((u) => u.id === owner)?.name ?? 'System', entityType: 'Capa', entityId: capa.id, action: 'Created', text: `CAPA ${capa.number} raised (demo data): ${capa.title}.` });
+    addAudit(db, { at: created, userId: owner, userName: db.users.find((u) => u.id === owner)?.name ?? 'System', entityType: 'Capa', entityId: capa.id, action: 'Created', text: `CAPA ${capa.number} raised (demo data): ${capa.title}.` }, 'oldest');
   }
 }

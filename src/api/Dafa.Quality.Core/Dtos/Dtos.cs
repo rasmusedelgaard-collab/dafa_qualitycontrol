@@ -74,15 +74,6 @@ public sealed class NotificationListDto
     public List<NotificationDto> Items { get; set; } = new();
 }
 
-public sealed class AuditEventDto
-{
-    public DateTime At { get; set; }
-    public string UserName { get; set; } = "";
-    public string EntityType { get; set; } = "";
-    public Guid? EntityId { get; set; }
-    public string Action { get; set; } = "";
-    public string Text { get; set; } = "";
-}
 
 public sealed class OutboxMessageDto
 {

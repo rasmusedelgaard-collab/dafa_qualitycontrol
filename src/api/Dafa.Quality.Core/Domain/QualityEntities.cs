@@ -61,6 +61,17 @@ public enum SamplingMethod
     Aql
 }
 
+/// <summary>What happens to inspections of a type when their retention period has passed (brief §4).</summary>
+public enum RetentionAction
+{
+    /// <summary>Listed in Settings › Data retention; removed when an admin confirms.</summary>
+    ReviewThenDelete,
+    /// <summary>Removed by the daily retention job.</summary>
+    DeleteAutomatically,
+    /// <summary>Never removed.</summary>
+    Keep
+}
+
 public enum AnswerOutcome
 {
     None,
@@ -105,6 +116,9 @@ public sealed class InspectionType : ITranslated
     public bool RequiresApproval { get; set; } = true;
     /// <summary>Which kind of order an inspection of this type is started from.</summary>
     public OrderKind OrderKind { get; set; } = OrderKind.Production;
+    /// <summary>Years to keep approved/closed inspections of this type; null uses the general setting.</summary>
+    public int? RetentionYears { get; set; }
+    public RetentionAction RetentionAction { get; set; } = RetentionAction.ReviewThenDelete;
     public bool IsActive { get; set; } = true;
     public int SortOrder { get; set; }
 }

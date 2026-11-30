@@ -76,13 +76,133 @@ export interface NotificationList {
   items: AppNotification[];
 }
 
+/** One changed field of an audit event. */
+export interface AuditChange {
+  field: string;
+  before: string | null;
+  after: string | null;
+}
+
 export interface AuditEvent {
+  id: Id;
   at: string;
+  userId: Id | null;
   userName: string;
   entityType: string;
   entityId: Id | null;
+  /** A readable name of the entity while it exists (inspection or CAPA number, user name, ...). */
+  entityLabel: string | null;
+  /** The entity still exists, so the screen can link to it. */
+  entityExists: boolean;
+  siteId: Id | null;
+  siteCode: string | null;
   action: string;
   text: string;
+  /** Before and after values, when they were recorded. */
+  changes: AuditChange[];
+}
+
+/** Filters of the audit log; dates are UTC days (both included). */
+export interface AuditQuery {
+  from?: string;
+  to?: string;
+  userId?: Id;
+  action?: string;
+  entityType?: string;
+  entityId?: Id;
+  /** Inspection or CAPA number (also part of one). */
+  reference?: string;
+  siteId?: Id;
+  q?: string;
+  page?: number;
+  pageSize?: number;
+}
+
+export interface AuditOptions {
+  actions: string[];
+  entityTypes: string[];
+  users: { value: string; label: string }[];
+}
+
+export type RetentionAction = 'ReviewThenDelete' | 'DeleteAutomatically' | 'Keep';
+export const RETENTION_ACTIONS: RetentionAction[] = ['ReviewThenDelete', 'DeleteAutomatically', 'Keep'];
+
+/** Retention periods. Nothing is deleted while `deletionEnabled` is false. */
+export interface RetentionSettings {
+  deletionEnabled: boolean;
+  inspectionYears: number;
+  capaYears: number;
+  notificationMonths: number;
+  outboxDays: number;
+  invitationDays: number;
+  auditYears: number;
+}
+
+export interface RetentionType {
+  id: Id;
+  name: string;
+  isActive: boolean;
+  /** Null uses the general inspection period. */
+  years: number | null;
+  action: RetentionAction;
+}
+
+export interface RetentionInput extends RetentionSettings {
+  types: { id: Id; years: number | null; action: RetentionAction }[];
+}
+
+export interface RetentionCounts {
+  inspections: number;
+  defects: number;
+  photos: number;
+  signatures: number;
+  files: number;
+  capas: number;
+  capaActions: number;
+  notifications: number;
+  outboxMessages: number;
+  invitations: number;
+  auditEvents: number;
+  total: number;
+}
+
+export interface RetentionPreview {
+  next: RetentionCounts;
+  waitingForReview: number;
+  heldByCapa: number;
+  calculatedAt: string;
+}
+
+export interface RetentionOverview {
+  settings: RetentionSettings;
+  defaults: RetentionSettings;
+  types: RetentionType[];
+  preview: RetentionPreview;
+  lastRunAt: string | null;
+  lastRunResult: string | null;
+}
+
+export interface RetentionReviewItem {
+  id: Id;
+  number: string;
+  typeName: string;
+  siteCode: string;
+  itemName: string;
+  status: string;
+  completedAt: string;
+  dueAt: string;
+}
+
+export interface RetentionReview {
+  total: number;
+  items: RetentionReviewItem[];
+}
+
+export interface RetentionRun {
+  ran: boolean;
+  message: string;
+  removed: RetentionCounts;
+  skipped: number;
 }
 
 export interface OutboxMessage {
@@ -1072,6 +1192,9 @@ export interface AdminUser {
   invitation: InvitationState;
   invitedAt: string | null;
   invitationExpiresAt: string | null;
+  /** Name and e-mail were replaced by "Former user N" (cannot be undone). */
+  anonymised: boolean;
+  anonymisedAt: string | null;
 }
 
 export interface CreateInternalUserInput {

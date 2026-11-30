@@ -123,8 +123,18 @@ export function referenceApi(ctx: MockContext): ReferenceApi {
       if (!(input.hourlyRate >= 0)) invalid('hourlyRate', 'Hourly rate cannot be negative.');
       const site = db.sites.find((s) => s.id === id);
       if (!site) return invalid('id', 'Site not found.');
+      const before = { ...site };
       Object.assign(site, { name: input.name.trim(), legalEntity: input.legalEntity.trim(), currency: input.currency.toUpperCase(), hourlyRate: input.hourlyRate, isActive: input.isActive });
-      ctx.audit('Site', site.id, 'Updated', `${site.code}: rate ${site.hourlyRate} ${site.currency}`);
+      // Before/after of the changed fields, as AppDbContext.Audit.cs records them.
+      const fields: [string, string, string][] = [
+        ['Name', before.name, site.name],
+        ['Legal entity', before.legalEntity, site.legalEntity],
+        ['Currency', before.currency, site.currency],
+        ['Hourly rate', String(before.hourlyRate), String(site.hourlyRate)],
+        ['Is active', before.isActive ? 'Yes' : 'No', site.isActive ? 'Yes' : 'No'],
+      ];
+      const changes = fields.filter(([, b, a]) => b !== a).map(([field, b, a]) => ({ field, before: b, after: a }));
+      ctx.audit('Site', site.id, 'Updated', `${site.code}: rate ${site.hourlyRate} ${site.currency}`, { changes });
       return site;
     },
     saveFxRates: async (rates) => {

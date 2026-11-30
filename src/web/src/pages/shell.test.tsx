@@ -24,7 +24,7 @@ describe('sign-in and shell', () => {
     const nav = await screen.findByRole('navigation', { name: 'Main' });
     await user.click(within(nav).getByRole('link', { name: /Settings/ }));
     expect(await screen.findByRole('heading', { name: 'Sites and rates' })).toBeInTheDocument();
-    await user.click(screen.getByRole('tab', { name: 'System' }));
+    await user.click(screen.getByRole('tab', { name: 'Audit log' }));
     expect(await screen.findByRole('heading', { name: 'Audit log' })).toBeInTheDocument();
   });
 

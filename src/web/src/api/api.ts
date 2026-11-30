@@ -16,6 +16,12 @@ import type {
   SupplierInspectionSummary,
   SupplierSummary,
   AuditEvent,
+  AuditOptions,
+  AuditQuery,
+  RetentionInput,
+  RetentionOverview,
+  RetentionReview,
+  RetentionRun,
   Capa,
   CapaActionInput,
   CapaListItem,
@@ -245,6 +251,8 @@ export interface Api {
   /** Supplier users: a new invitation (the old link stops working). */
   resendInvitation(id: Id): Promise<AdminUser>;
   setUserActive(id: Id, active: boolean): Promise<AdminUser>;
+  /** A deactivated user: name and e-mail become "Former user N" everywhere (cannot be undone). */
+  anonymiseUser(id: Id): Promise<AdminUser>;
 
   // Notifications
   getNotifications(): Promise<NotificationList>;
@@ -252,7 +260,21 @@ export interface Api {
   markAllNotificationsRead(): Promise<void>;
 
   // System administration
-  getAudit(query?: { entityType?: string; entityId?: Id; page?: number; pageSize?: number }): Promise<Paged<AuditEvent>>;
+  getAudit(query?: AuditQuery): Promise<Paged<AuditEvent>>;
+  /** The actions, entity types and users the audit filters offer. */
+  getAuditOptions(): Promise<AuditOptions>;
+  /** The filtered audit log as CSV (semicolon, UTF-8 BOM, formula-safe, UTC, max 10,000 rows). */
+  exportAudit(query?: AuditQuery): Promise<FileDownload>;
+
+  // Data retention (admins)
+  getRetention(): Promise<RetentionOverview>;
+  saveRetention(input: RetentionInput): Promise<RetentionOverview>;
+  /** Runs the retention now; refused (409) while deletion is switched off. */
+  runRetention(): Promise<RetentionRun>;
+  /** Inspections past their period whose type says "review, then delete". */
+  getRetentionReview(): Promise<RetentionReview>;
+  /** Removes the reviewed inspections that are still due; refused (409) while deletion is off. */
+  confirmRetentionReview(ids: Id[]): Promise<RetentionRun>;
   getOutbox(): Promise<OutboxMessage[]>;
   runJobs(): Promise<JobResult[]>;
 }

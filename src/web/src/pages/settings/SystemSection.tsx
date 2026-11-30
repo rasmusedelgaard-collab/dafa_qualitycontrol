@@ -1,17 +1,11 @@
 import { useState } from 'react';
-import { useMutation, useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { qk, useApi } from '../../app/context';
+import { Link } from 'react-router-dom';
 import { Button, Card, CardTitle, EmptyState, ErrorState, Modal, Segmented, SkeletonRows, Table, useToast, type Column } from '../../components';
-import type { AuditEvent, OutboxMessage } from '../../api/types';
+import type { OutboxMessage } from '../../api/types';
 import { formatDateTime } from '../../lib/dates';
 import { useT } from '../../i18n';
-
-const auditColumns: Column<AuditEvent>[] = [
-  { key: 'at', header: 'When', render: (a) => formatDateTime(a.at) },
-  { key: 'user', header: 'Who', render: (a) => a.userName },
-  { key: 'what', header: 'What', render: (a) => `${a.entityType} · ${a.action}` },
-  { key: 'text', header: 'Details', render: (a) => a.text },
-];
 
 const outboxColumns: Column<OutboxMessage>[] = [
   { key: 'at', header: 'Created', render: (m) => formatDateTime(m.createdAt) },
@@ -20,17 +14,20 @@ const outboxColumns: Column<OutboxMessage>[] = [
   { key: 'sent', header: 'Sent', render: (m) => (m.sentAt ? formatDateTime(m.sentAt) : m.lastError ?? 'Waiting') },
 ];
 
-/** Admin: audit log, e-mail outbox and background jobs. Shown under Settings > System. */
+/** Admin: e-mail outbox and background jobs. Shown under Settings > System (the audit log has its own tab). */
 export function SystemSection() {
   const api = useApi();
   const t = useT();
   const toast = useToast();
+  const client = useQueryClient();
   const [shown, setShown] = useState<OutboxMessage | null>(null);
-  const audit = useQuery({ queryKey: qk.admin('audit'), queryFn: () => api.getAudit({ pageSize: 50 }) });
   const outbox = useQuery({ queryKey: qk.admin('outbox'), queryFn: () => api.getOutbox() });
   const jobs = useMutation({
     mutationFn: () => api.runJobs(),
-    onSuccess: (results) => toast.show(results.map((r) => `${r.name}: ${r.result}`).join(' ')),
+    onSuccess: (results) => {
+      toast.show(results.map((r) => `${r.name}: ${r.result}`).join(' '));
+      void client.invalidateQueries({ queryKey: ['admin'] });
+    },
     onError: (e) => toast.error(e),
   });
 
@@ -44,17 +41,11 @@ export function SystemSection() {
             </Button>
           }
         >
-          Audit log
+          Background jobs
         </CardTitle>
-        {audit.isLoading ? (
-          <SkeletonRows rows={4} label={t('common.loading')} />
-        ) : audit.isError ? (
-          <ErrorState onRetry={() => void audit.refetch()} />
-        ) : (audit.data?.items.length ?? 0) === 0 ? (
-          <EmptyState compact title="Nothing recorded yet" />
-        ) : (
-          <Table caption="Audit log" columns={auditColumns} rows={audit.data?.items ?? []} rowKey={(a) => `${a.at}${a.text}`} />
-        )}
+        <p className="muted settings-intro">
+          The jobs run by themselves: e-mails every 5 minutes, order sync every 15 minutes, CAPA reminders every hour and data retention once a day. Run them now to see their result at once. Who did what is in the <Link to="/settings/audit">audit log</Link>.
+        </p>
       </Card>
       <Card pad>
         <CardTitle>E-mail outbox</CardTitle>

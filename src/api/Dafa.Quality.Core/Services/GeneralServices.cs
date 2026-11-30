@@ -152,51 +152,20 @@ public sealed class SystemAdminService
     private readonly IAppDbContext _db;
     private readonly ICurrentUser _currentUser;
     private readonly JobRunner _jobs;
+    private readonly AuditService _audit;
 
-    public SystemAdminService(IAppDbContext db, ICurrentUser currentUser, JobRunner jobs)
+    public SystemAdminService(IAppDbContext db, ICurrentUser currentUser, JobRunner jobs, AuditService audit)
     {
         _db = db;
         _currentUser = currentUser;
         _jobs = jobs;
+        _audit = audit;
     }
 
     private async Task RequireAdminAsync(CancellationToken cancellationToken)
     {
         var profile = await _currentUser.GetProfileAsync(cancellationToken);
         Guard.Require(profile.IsAdmin, "Only administrators can do this.");
-    }
-
-    public async Task<Paged<AuditEventDto>> AuditAsync(string? entityType, Guid? entityId, int page, int pageSize, CancellationToken cancellationToken)
-    {
-        await RequireAdminAsync(cancellationToken);
-        page = Math.Max(1, page);
-        pageSize = Math.Clamp(pageSize, 1, 200);
-        var query = _db.AuditEvents.AsNoTracking().AsQueryable();
-        if (!string.IsNullOrWhiteSpace(entityType))
-        {
-            query = query.Where(a => a.EntityType == entityType);
-        }
-        if (entityId is not null)
-        {
-            query = query.Where(a => a.EntityId == entityId);
-        }
-        var total = await query.CountAsync(cancellationToken);
-        var items = await query.OrderByDescending(a => a.At).Skip((page - 1) * pageSize).Take(pageSize).ToListAsync(cancellationToken);
-        return new Paged<AuditEventDto>
-        {
-            Total = total,
-            Page = page,
-            PageSize = pageSize,
-            Items = items.Select(a => new AuditEventDto
-            {
-                At = a.At,
-                UserName = a.UserName,
-                EntityType = a.EntityType,
-                EntityId = a.EntityId,
-                Action = a.Action,
-                Text = a.Text
-            }).ToList()
-        };
     }
 
     public async Task<List<OutboxMessageDto>> OutboxAsync(CancellationToken cancellationToken)
@@ -219,6 +188,9 @@ public sealed class SystemAdminService
     public async Task<List<JobResult>> RunJobsAsync(CancellationToken cancellationToken)
     {
         await RequireAdminAsync(cancellationToken);
-        return await _jobs.RunAllAsync(cancellationToken);
+        var results = await _jobs.RunAllAsync(cancellationToken);
+        _audit.Record("System", null, "Jobs run", "Background jobs run by hand: " + string.Join(" ", results.Select(r => $"{r.Name}: {r.Result}")), Array.Empty<AuditChange>());
+        await _db.SaveChangesAsync(cancellationToken);
+        return results;
     }
 }

@@ -34,6 +34,21 @@ Next: supplier access,
 retention, audit reports and Azure production (Release 3). See `docs/STATUS.md` for the backlog and the
 known gaps after Release 1.
 
+## Data retention and personal data
+
+DAFA Quality keeps inspections (with their defects, photos and signatures) and CAPAs for 10 years
+after they are finished, notifications for 12 months and copies of sent e-mails for 90 days. The
+audit log, which records every change, approval and sign-in, is kept at least as long as the
+records. Administrators can change these periods and choose per inspection type whether old
+inspections are reviewed before deletion, deleted automatically or kept, under Settings › Data
+retention. Nothing is deleted until an administrator switches deletion on; open work is never
+deleted.
+
+When someone leaves and asks to be forgotten, an administrator deactivates them and then chooses
+Anonymise: their name and e-mail are replaced by "Former user" and a number everywhere, while their
+inspections and the audit trail stay. Administrators can search and export the audit log under
+Settings › Audit log; nobody can change it, and only the retention rules remove old entries.
+
 ## Documents
 
 - `docs/BUILD_BRIEF.md`: scope and architecture.

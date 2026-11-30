@@ -59,6 +59,7 @@ public sealed partial class AppDbContext : DbContext, IAppDbContext
             e.Property(x => x.TokenHash).HasMaxLength(64);
             e.HasIndex(x => x.TokenHash).IsUnique();
             e.HasIndex(x => x.UserId);
+            e.HasIndex(x => x.ExpiresAt);
         });
         modelBuilder.Entity<Site>(e =>
         {
@@ -92,6 +93,8 @@ public sealed partial class AppDbContext : DbContext, IAppDbContext
             e.Property(x => x.Text).HasMaxLength(1000);
             e.HasIndex(x => x.At);
             e.HasIndex(x => new { x.EntityType, x.EntityId });
+            e.HasIndex(x => x.UserId);
+            e.HasIndex(x => x.SiteId);
         });
         modelBuilder.Entity<OutboxMessage>(e =>
         {
@@ -99,6 +102,7 @@ public sealed partial class AppDbContext : DbContext, IAppDbContext
             e.Property(x => x.To).HasMaxLength(320);
             e.Property(x => x.Subject).HasMaxLength(300);
             e.HasIndex(x => x.SentAt);
+            e.HasIndex(x => x.CreatedAt);
         });
         modelBuilder.Entity<Notification>(e =>
         {

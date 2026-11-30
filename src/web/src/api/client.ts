@@ -210,12 +210,20 @@ export function createHttpApi(): Api {
     updateUser: (id, input) => put(`admin/users/${id}`, input),
     resendInvitation: (id) => post(`admin/users/${id}/invite`),
     setUserActive: (id, active) => post(`admin/users/${id}/${active ? 'reactivate' : 'deactivate'}`),
+    anonymiseUser: (id) => post(`admin/users/${id}/anonymise`),
 
     getNotifications: () => get('notifications'),
     markNotificationRead: (id) => post(`notifications/${id}/read`),
     markAllNotificationsRead: () => post('notifications/read'),
 
     getAudit: (query) => get(`admin/system/audit${qs(query)}`),
+    getAuditOptions: () => get('admin/system/audit/options'),
+    exportAudit: (query) => download(`admin/system/audit/export${qs({ ...query, page: undefined, pageSize: undefined })}`, 'audit-log.csv'),
+    getRetention: () => get('admin/retention'),
+    saveRetention: (input) => put('admin/retention', input),
+    runRetention: () => post('admin/retention/run'),
+    getRetentionReview: () => get('admin/retention/review'),
+    confirmRetentionReview: (ids) => post('admin/retention/review/delete', { ids }),
     getOutbox: () => get('admin/system/outbox'),
     runJobs: () => post('admin/system/jobs/run'),
   };

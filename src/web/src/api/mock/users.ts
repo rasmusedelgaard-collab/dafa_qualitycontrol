@@ -61,6 +61,46 @@ function invitationState(db: MockDb, u: MockUser): { state: InvitationState; exp
   return { state: latest.expiresAt > nowIso() ? 'Pending' : 'Expired', expiresAt: latest.expiresAt };
 }
 
+/**
+ * Replaces the user's name and e-mail by "Former user N" in the user, the audit log, the
+ * notifications and e-mails of others and the user's signatures, like UserAdminService.AnonymiseAsync.
+ */
+export function anonymise(db: MockDb, user: MockUser): void {
+  db.formerUserSeq += 1;
+  const pseudonym = `Former user ${db.formerUserSeq}`;
+  const names = [user.name, ...db.audit.filter((a) => a.entityType === 'User' && a.entityId === user.id).flatMap((a) => a.changes.filter((c) => c.field === 'Name').flatMap((c) => [c.before ?? '', c.after ?? '']))]
+    .map((n) => n.trim())
+    .filter((n) => n.length >= 3);
+  const needles = [...new Set([...names, ...(user.email ? [user.email] : [])])].sort((a, b) => b.length - a.length);
+  const escape = (x: string) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const replace = (text: string) => needles.reduce((t, n) => t.replace(new RegExp(escape(n), 'gi'), pseudonym), text);
+  const email = user.email.toLowerCase();
+  for (const a of db.audit) {
+    if (a.userId === user.id) a.userName = pseudonym;
+    else a.userName = replace(a.userName);
+    a.text = replace(a.text).slice(0, 1000);
+    a.changes = a.changes.map((c) => ({ field: c.field, before: c.before === null ? null : replace(c.before), after: c.after === null ? null : replace(c.after) }));
+  }
+  db.notifications = db.notifications.filter((n) => n.userId !== user.id);
+  for (const n of db.notifications) {
+    n.title = replace(n.title);
+    n.text = replace(n.text);
+  }
+  db.outbox = db.outbox.filter((m) => !email || m.to.toLowerCase() !== email);
+  for (const m of db.outbox) {
+    m.subject = replace(m.subject);
+    m.body = replace(m.body);
+    if (m.htmlBody) m.htmlBody = replace(m.htmlBody);
+  }
+  db.invitations = db.invitations.filter((x) => x.userId !== user.id);
+  for (const i of db.inspections) for (const s of i.signatures) if (names.some((n) => n.toLowerCase() === s.name.trim().toLowerCase())) s.name = pseudonym;
+  user.name = pseudonym;
+  user.email = '';
+  user.initials = 'FU';
+  user.title = '';
+  user.anonymisedAt = nowIso();
+}
+
 export function toAdminUser(db: MockDb, u: MockUser): AdminUser {
   const inv = invitationState(db, u);
   return {
@@ -82,10 +122,12 @@ export function toAdminUser(db: MockDb, u: MockUser): AdminUser {
     invitation: inv.state,
     invitedAt: u.invitedAt ?? null,
     invitationExpiresAt: inv.expiresAt,
+    anonymised: !!u.anonymisedAt,
+    anonymisedAt: u.anonymisedAt ?? null,
   };
 }
 
-type UsersApi = Pick<Api, 'getUsers' | 'createInternalUser' | 'inviteSupplierUser' | 'updateUser' | 'resendInvitation' | 'setUserActive'>;
+type UsersApi = Pick<Api, 'getUsers' | 'createInternalUser' | 'inviteSupplierUser' | 'updateUser' | 'resendInvitation' | 'setUserActive' | 'anonymiseUser'>;
 
 export function usersApi(ctx: MockContext): UsersApi {
   const { db } = ctx;
@@ -130,6 +172,9 @@ export function usersApi(ctx: MockContext): UsersApi {
   };
   const siteText = (ids: Id[]) => db.sites.filter((s) => ids.includes(s.id)).map((s) => s.code).join(', ') || 'none';
   const roleText = (list: Role[]) => list.join(', ') || 'none';
+  const notAnonymised = (user: MockUser) => {
+    if (user.anonymisedAt) conflict('This user was anonymised and can no longer be changed or reactivated.');
+  };
   const sorted = () =>
     [...db.users].sort((a, b) => Number(a.isExternal) - Number(b.isExternal) || Number(b.active) - Number(a.active) || a.name.localeCompare(b.name));
 
@@ -170,6 +215,7 @@ export function usersApi(ctx: MockContext): UsersApi {
     updateUser: async (id, input) => {
       const me = admin();
       const user = find(id);
+      notAnonymised(user);
       const changes: string[] = [];
       if (input.name !== undefined && input.name !== null) {
         const n = name(input.name);
@@ -237,6 +283,7 @@ export function usersApi(ctx: MockContext): UsersApi {
       const me = admin();
       const user = find(id);
       if (user.active === active) return toAdminUser(db, user);
+      notAnonymised(user);
       if (!active) {
         if (user.id === me.id) conflict('You cannot deactivate yourself. Ask another administrator.');
         if (!user.isExternal && user.roles.includes('Admin')) anotherAdmin(user.id);
@@ -244,6 +291,16 @@ export function usersApi(ctx: MockContext): UsersApi {
       }
       user.active = active;
       ctx.audit('User', user.id, active ? 'Reactivated' : 'Deactivated', active ? `User ${user.name} (${user.email}) reactivated.` : `User ${user.name} (${user.email}) deactivated; they can no longer sign in.`);
+      return toAdminUser(db, user);
+    },
+    anonymiseUser: async (id) => {
+      const me = admin();
+      const user = find(id);
+      if (user.anonymisedAt) return toAdminUser(db, user);
+      if (user.id === me.id) conflict('You cannot anonymise yourself.');
+      if (user.active) conflict('Deactivate the user before you anonymise them.');
+      anonymise(db, user);
+      ctx.audit('User', user.id, 'Anonymised', `${user.name}: name, e-mail and job title removed at an administrator's request. Their inspections, defects, CAPAs and the audit trail are kept under this name.`);
       return toAdminUser(db, user);
     },
   };

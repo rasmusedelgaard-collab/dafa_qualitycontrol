@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using Dafa.Quality.Api.Auth;
 using Dafa.Quality.Api.Hosting;
+using Dafa.Quality.Core.Audit;
 using Dafa.Quality.Core.Abstractions;
 using Dafa.Quality.Core.Domain;
 using Dafa.Quality.Core.Dtos;
@@ -60,20 +61,35 @@ public class GeneralController : ApiControllerBase
     }
 }
 
+/// <summary>
+/// Settings › System and Settings › Audit log (admins; the services check). The audit log is read
+/// here only: there is deliberately no endpoint that changes or deletes audit events.
+/// </summary>
 [Route("api/admin/system")]
 public class SystemAdminController : ApiControllerBase
 {
     private readonly SystemAdminService _service;
+    private readonly AuditLogService _auditLog;
 
-    public SystemAdminController(SystemAdminService service)
+    public SystemAdminController(SystemAdminService service, AuditLogService auditLog)
     {
         _service = service;
+        _auditLog = auditLog;
     }
 
     [HttpGet("audit")]
-    public Task<Paged<AuditEventDto>> Audit([FromQuery] string? entityType, [FromQuery] Guid? entityId,
-        [FromQuery] int page = 1, [FromQuery] int pageSize = 50, CancellationToken cancellationToken = default)
-        => _service.AuditAsync(entityType, entityId, page, pageSize, cancellationToken);
+    public Task<Paged<AuditEventDto>> Audit([FromQuery] AuditQuery query, CancellationToken cancellationToken)
+        => _auditLog.ListAsync(query, cancellationToken);
+
+    [HttpGet("audit/options")]
+    public Task<AuditOptionsDto> AuditOptions(CancellationToken cancellationToken) => _auditLog.OptionsAsync(cancellationToken);
+
+    [HttpGet("audit/export")]
+    public async Task<IActionResult> ExportAudit([FromQuery] AuditQuery query, CancellationToken cancellationToken)
+    {
+        var csv = await _auditLog.ExportCsvAsync(query, cancellationToken);
+        return File(csv, "text/csv; charset=utf-8", $"audit-log-{DateTime.UtcNow:yyyy-MM-dd}.csv");
+    }
 
     [HttpGet("outbox")]
     public Task<List<OutboxMessageDto>> Outbox(CancellationToken cancellationToken) => _service.OutboxAsync(cancellationToken);

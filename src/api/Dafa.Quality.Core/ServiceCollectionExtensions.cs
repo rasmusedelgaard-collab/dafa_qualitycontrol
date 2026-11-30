@@ -1,10 +1,12 @@
 using Dafa.Quality.Core.Abstractions;
+using Dafa.Quality.Core.Audit;
 using Dafa.Quality.Core.Capas;
 using Dafa.Quality.Core.Dashboards;
 using Dafa.Quality.Core.Inspections;
 using Dafa.Quality.Core.Notifications;
 using Dafa.Quality.Core.Orders;
 using Dafa.Quality.Core.Reports;
+using Dafa.Quality.Core.Retention;
 using Dafa.Quality.Core.Services;
 using Dafa.Quality.Core.Suppliers;
 using Dafa.Quality.Core.Templates;
@@ -45,6 +47,9 @@ public static class ServiceCollectionExtensions
         services.AddScoped<SupplierAccountService>();
         services.AddScoped<UserAdminService>();
         services.AddScoped<SupplierPortalService>();
+        services.AddScoped<AuditLogService>();
+        services.AddScoped<RetentionService>();
+        services.AddScoped<IJob, RetentionJob>();
         return services;
     }
 }

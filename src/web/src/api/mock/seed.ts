@@ -1,6 +1,6 @@
 // Demo data for the in-browser mock. Same people and sites as the .NET seeder (fictional names).
 import type { Site } from '../types';
-import { initials, type MockDb, type MockUser } from './db';
+import { addAudit, initials, RETENTION_DEFAULTS, type MockDb, type MockUser } from './db';
 import { demoOrders } from './orders';
 import { seedTemplates } from './templates';
 import { seedCapas } from './capas';
@@ -98,6 +98,10 @@ export function seedDb(): MockDb {
     capas: [],
     invitations: [],
     capaEscalationText: null,
+    retention: { ...RETENTION_DEFAULTS },
+    retentionTypes: {},
+    retentionLastRun: null,
+    formerUserSeq: 0,
   };
   db.orders = demoOrders(db.sites);
   const mette = db.users[0]!;
@@ -108,7 +112,7 @@ export function seedDb(): MockDb {
   // Like CapaSeed.cs: each demo CAPA starts its history with "Created" (the audit is newest first).
   for (const c of [...db.capas].sort((a, b) => b.createdAt.localeCompare(a.createdAt))) {
     const creator = db.users.find((u) => u.id === c.createdById)?.name ?? 'System';
-    db.audit.push({ at: c.createdAt, userName: creator, entityType: 'Capa', entityId: c.id, action: 'Created', text: `CAPA ${c.number} raised (demo data): ${c.title}.` });
+    addAudit(db, { at: c.createdAt, userId: c.createdById, userName: creator, entityType: 'Capa', entityId: c.id, action: 'Created', text: `CAPA ${c.number} raised (demo data): ${c.title}.` }, 'oldest');
   }
   return db;
 }

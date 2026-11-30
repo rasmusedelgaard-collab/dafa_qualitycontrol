@@ -1431,3 +1431,178 @@ td.cell-wide {
 .user-checks:disabled {
   opacity: 0.6;
 }
+
+/* ----- Audit log and data retention (T20) ----- */
+.h3 {
+  margin: 18px 0 8px;
+  font-size: 14px;
+  font-weight: 650;
+  color: var(--text);
+}
+.audit-ref {
+  flex: 0 1 260px;
+}
+.audit-text {
+  display: inline;
+  overflow-wrap: anywhere;
+}
+.audit-text .pill {
+  margin-left: 6px;
+}
+button.audit-card {
+  width: 100%;
+  border: 0;
+  background: none;
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
+}
+button.audit-card:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+.audit-card__text {
+  overflow-wrap: anywhere;
+}
+.pager {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  margin-top: 12px;
+}
+.pager__buttons {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+.pager .caption {
+  margin: 0;
+}
+.audit-facts {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 6px 16px;
+  margin: 0;
+}
+.audit-facts dt {
+  color: var(--text-2);
+  font-size: 13px;
+}
+.audit-facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.audit-id {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12px;
+}
+.audit-detail-text {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.audit-changes td {
+  overflow-wrap: anywhere;
+  vertical-align: top;
+}
+.retention-switch {
+  margin: 4px 0 8px;
+  padding: 12px 14px;
+  border: 1px solid var(--hairline);
+  border-radius: 10px;
+  background: var(--amber-bg);
+}
+.retention-switch__check {
+  align-items: flex-start;
+  color: var(--text);
+}
+.retention-switch__check input {
+  margin-top: 3px;
+}
+.retention-switch .caption {
+  color: var(--amber-fg);
+}
+.retention-types {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.retention-type {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 280px) 140px;
+  gap: 8px 16px;
+  align-items: start;
+  padding: 10px 0;
+}
+.retention-type + .retention-type {
+  border-top: 1px solid var(--hairline);
+}
+.retention-type__name {
+  padding-top: 34px;
+}
+@media (max-width: 720px) {
+  .retention-type {
+    grid-template-columns: minmax(0, 1fr) 110px;
+  }
+  .retention-type__name {
+    grid-column: 1 / -1;
+    padding-top: 0;
+  }
+}
+.retention-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 16px;
+}
+.retention-counts {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  gap: 10px;
+  margin: 0 0 8px;
+}
+.retention-count {
+  padding: 10px 12px;
+  border: 1px solid var(--hairline);
+  border-radius: 10px;
+}
+.retention-count dt {
+  font-size: 13px;
+  color: var(--text-2);
+}
+.retention-count dd {
+  margin: 2px 0 0;
+  font-size: 20px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+.retention-hint {
+  color: var(--amber-fg);
+}
+.retention-review {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+}
+.retention-review li + li {
+  border-top: 1px solid var(--hairline);
+}
+.retention-review__row {
+  align-items: flex-start;
+  padding: 8px 0;
+  color: var(--text);
+}
+.user-lock {
+  font-size: 12px;
+  color: var(--amber-fg);
+}
+.user-note {
+  margin: 0 0 12px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--amber-bg);
+  color: var(--amber-fg);
+  font-size: 13px;
+}

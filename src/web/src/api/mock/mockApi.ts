@@ -1,8 +1,8 @@
 // In-browser implementation of the API, with the same rules as the .NET API where the UI depends
 // on them (access by site, admin-only pages, validation messages).
 import { ApiError, type Api } from '../api';
-import type { Id, Me, Paged, ProblemDetails } from '../types';
-import { canSeeSite, seesAllSites, type MockDb, type MockUser } from './db';
+import type { AuditChange, Id, Me, ProblemDetails } from '../types';
+import { addAudit, canSeeSite, seesAllSites, type MockDb, type MockUser } from './db';
 import { seedDb } from './seed';
 import { referenceApi } from './reference';
 import { ordersApi } from './orders';
@@ -15,6 +15,8 @@ import { capasApi, linkDemoCapa, runCapaReminders } from './capas';
 import { seedHistory } from './seedHistory';
 import { seedSupplierDemo, sharedInspections, supplierApi, visiblePhotos } from './supplierPortal';
 import { findValidInvitation, invitationInfo, usersApi } from './users';
+import { auditApi } from './auditLog';
+import { RETENTION_JOB, retentionApi, runRetention } from './retention';
 
 export interface MockOptions {
   latencyMs?: number;
@@ -43,7 +45,8 @@ export interface MockContext {
   user(): MockUser;
   /** A 403 unless the user has one of the roles. */
   requireRole(...roles: MockUser['roles']): MockUser;
-  audit(entityType: string, entityId: Id | null, action: string, text: string): void;
+  /** Records an audit event of the signed-in user (or "System"); the site comes from the entity when not given. */
+  audit(entityType: string, entityId: Id | null, action: string, text: string, extra?: { siteId?: Id | null; changes?: AuditChange[] }): void;
 }
 
 let supplierNameOf: (user: MockUser) => string | null = () => null;
@@ -63,12 +66,6 @@ function toMe(user: MockUser): Me {
     language: user.language,
     authMode: 'Dev',
   };
-}
-
-function page<T>(items: T[], pageNo = 1, pageSize = 50): Paged<T> {
-  const p = Math.max(1, pageNo);
-  const size = Math.min(200, Math.max(1, pageSize));
-  return { items: items.slice((p - 1) * size, p * size), total: items.length, page: p, pageSize: size };
 }
 
 export function createMockApi(options: MockOptions = {}): Api & { ctx: MockContext } {
@@ -112,9 +109,9 @@ export function createMockApi(options: MockOptions = {}): Api & { ctx: MockConte
       if (!roles.some((r) => u.roles.includes(r))) fail(403, 'Forbidden', 'You do not have access to this.');
       return u;
     },
-    audit(entityType, entityId, action, text) {
+    audit(entityType, entityId, action, text, extra) {
       const u = db.users.find((x) => x.id === currentId);
-      db.audit.unshift({ at: new Date().toISOString(), userName: u?.name ?? 'System', entityType, entityId, action, text });
+      addAudit(db, { userId: u?.id ?? null, userName: u?.name ?? 'System', entityType, entityId, action, text, siteId: extra?.siteId, changes: extra?.changes });
     },
   };
 
@@ -166,6 +163,8 @@ export function createMockApi(options: MockOptions = {}): Api & { ctx: MockConte
     ...wrap(dashboardsApi(ctx), {}),
     ...wrap(capasApi(ctx), {}),
     ...wrap(usersApi(ctx), {}),
+    ...wrap(auditApi(ctx), {}),
+    ...wrap(retentionApi(ctx), {}),
     ...wrap(supplierApi(ctx), { allow: ['getSupplierSummary', 'getSupplierInspections', 'getSupplierInspection', 'getSupplierDefects', 'getSupplierCapas', 'getSupplierCapa', 'respondSupplierCapa', 'addSupplierCapaAction', 'updateSupplierCapaAction', 'completeSupplierCapaAction', 'deleteSupplierCapaAction'] }),
     // Synchronous: the data URL itself is the address (empty when the photo is unknown or hidden).
     photoUrl: (id, photoId, annotated) => {
@@ -210,7 +209,7 @@ export function createMockApi(options: MockOptions = {}): Api & { ctx: MockConte
         if (!u) return fail(404, 'Not found', 'Unknown user.');
         setUser(u.id);
         u.lastSignInAt = new Date().toISOString();
-        db.audit.unshift({ at: u.lastSignInAt, userName: u.name, entityType: 'User', entityId: u.id, action: 'Signed in', text: `${u.name} signed in (demo user picker).` });
+        addAudit(db, { at: u.lastSignInAt, userId: u.id, userName: u.name, entityType: 'User', entityId: u.id, action: 'Signed in', text: `${u.name} signed in (demo user picker).` });
         return toMe(u);
       }),
     checkInvitation: (token) => delay(() => invitationInfo(db, token)),
@@ -224,7 +223,7 @@ export function createMockApi(options: MockOptions = {}): Api & { ctx: MockConte
         invitation.usedAt = at;
         user.invitationAcceptedAt = at;
         user.lastSignInAt = at;
-        db.audit.unshift({ at, userName: user.name, entityType: 'User', entityId: user.id, action: 'Invitation accepted', text: `${user.name} accepted the invitation.` });
+        addAudit(db, { at, userId: user.id, userName: user.name, entityType: 'User', entityId: user.id, action: 'Invitation accepted', text: `${user.name} accepted the invitation.` });
         setUser(user.id);
         return toMe(user);
       }),
@@ -266,12 +265,6 @@ export function createMockApi(options: MockOptions = {}): Api & { ctx: MockConte
         for (const n of db.notifications) if (n.userId === u.id) n.read = true;
       }),
 
-    getAudit: (query) =>
-      delay(() => {
-        ctx.requireRole('Admin');
-        const rows = db.audit.filter((a) => (!query?.entityType || a.entityType === query.entityType) && (!query?.entityId || a.entityId === query.entityId));
-        return page(rows, query?.page, query?.pageSize);
-      }),
     getOutbox: () =>
       delay(() => {
         ctx.requireRole('Admin');
@@ -280,10 +273,14 @@ export function createMockApi(options: MockOptions = {}): Api & { ctx: MockConte
     runJobs: () =>
       delay(() => {
         ctx.requireRole('Admin');
-        return [
+        const u = ctx.user();
+        const results = [
           { name: 'Send e-mails', result: 'Test mode: e-mails stay in the outbox.' },
           { name: 'CAPA reminders', result: runCapaReminders(db) },
+          { name: RETENTION_JOB, result: runRetention(db, { id: u.id, name: u.name }).message },
         ];
+        ctx.audit('System', null, 'Jobs run', `Background jobs run by hand: ${results.map((r) => `${r.name}: ${r.result}`).join(' ')}`);
+        return results;
       }),
   };
 }

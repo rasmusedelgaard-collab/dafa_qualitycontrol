@@ -38,4 +38,8 @@ public class AdminUsersController : ApiControllerBase
 
     [HttpPost("{id:guid}/reactivate")]
     public Task<AdminUserDto> Reactivate(Guid id, CancellationToken ct) => _service.SetActiveAsync(id, true, ct);
+
+    /// <summary>Replaces the name and e-mail of a deactivated user by "Former user N" (cannot be undone).</summary>
+    [HttpPost("{id:guid}/anonymise")]
+    public Task<AdminUserDto> Anonymise(Guid id, CancellationToken ct) => _service.AnonymiseAsync(id, ct);
 }

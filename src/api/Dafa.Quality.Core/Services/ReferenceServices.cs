@@ -419,10 +419,12 @@ public sealed class ReferenceAdminService
         }
         v.ThrowIfInvalid();
         var existing = await _db.FxRates.ToListAsync(cancellationToken);
+        var changes = new List<AuditChange>();
         foreach (var r in input.Rates)
         {
             var currency = r.Currency.Trim().ToUpperInvariant();
             var row = existing.FirstOrDefault(x => x.Currency == currency);
+            var before = row is null ? null : AuditChange.Format(row.RateToDkk);
             if (row is null)
             {
                 row = new FxRate { Id = Guid.NewGuid(), Currency = currency };
@@ -431,8 +433,13 @@ public sealed class ReferenceAdminService
             }
             row.RateToDkk = currency == "DKK" ? 1m : r.RateToDkk;
             row.UpdatedAt = DateTime.UtcNow;
+            var after = AuditChange.Format(row.RateToDkk);
+            if (before != after)
+            {
+                changes.Add(new AuditChange(currency + " to DKK", before, after));
+            }
         }
-        _audit.Record("Settings", null, "FxRates", string.Join(", ", input.Rates.Select(r => r.Currency + "=" + r.RateToDkk)));
+        _audit.Record("Settings", null, "FxRates", string.Join(", ", input.Rates.Select(r => r.Currency + "=" + r.RateToDkk)), changes);
         await _db.SaveChangesAsync(cancellationToken);
         return existing.OrderBy(x => x.Currency).Select(x => new FxRateDto { Currency = x.Currency, RateToDkk = x.RateToDkk }).ToList();
     }

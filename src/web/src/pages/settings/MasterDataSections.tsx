@@ -2,7 +2,7 @@
 // and suppliers can be kept by hand or synced from the ERP (SQL) or a Power BI dataset. A sync adds
 // and updates rows by their key and never deletes: rows the source no longer has are set inactive.
 // English, like the other admin screens.
-import { useDeferredValue, useState } from 'react';
+import { useState } from 'react';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import type { Item, MasterDataEntity, MasterDataStatus, MasterDataSync, PowerBiSettingsInput, SyncSource } from '../../api/types';
@@ -12,6 +12,7 @@ import { formatDateTime } from '../../lib/dates';
 import { fieldErrors } from '../../lib/errors';
 import { useText } from '../../i18n';
 import { LinkedDocuments } from './LinkedDocuments';
+import { useDebouncedValue } from '../../lib/useDebouncedValue';
 
 const SOURCE_LABEL: Record<SyncSource, string> = { None: 'Kept here', Sql: 'ERP SQL', PowerBi: 'Power BI' };
 const ENTITY_LABEL: Record<MasterDataEntity, string> = { Items: 'Items', ProductTypes: 'Product types', Suppliers: 'Suppliers' };
@@ -86,7 +87,7 @@ export function ItemsSection() {
   const [q, setQ] = useState('');
   const [productTypeCode, setType] = useState<string | undefined>();
   const [activeFilter, setActive] = useState<string | undefined>();
-  const search = useDeferredValue(q.trim());
+  const search = useDebouncedValue(q.trim());
   const query = { q: search || undefined, productTypeCode, active: activeFilter === undefined ? undefined : activeFilter === 'true' };
   const paging = usePaging('admin-items', JSON.stringify(query));
   const [editing, setEditing] = useState<Item | 'new' | null>(null);

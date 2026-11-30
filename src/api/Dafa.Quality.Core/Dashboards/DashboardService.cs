@@ -143,14 +143,17 @@ public sealed partial class DashboardService
 
         var inspectorIds = open.Select(o => o.InspectorId).Concat(current.Select(r => r.InspectorId)).Distinct().ToList();
         var names = await _db.Users.AsNoTracking().Where(u => inspectorIds.Contains(u.Id)).ToDictionaryAsync(u => u.Id, u => u.Name, ct);
+        // Grouped once (Release 4, E1), not counted again over every row for every inspector.
+        var openBy = open.ToLookup(o => o.InspectorId);
+        var completedBy = current.GroupBy(r => r.InspectorId).ToDictionary(g => g.Key, g => g.Count());
         dto.Inspectors = inspectorIds.Select(id => new InspectorWorkloadDto
         {
             UserId = id,
             Name = names.GetValueOrDefault(id, ""),
-            InProgress = open.Count(o => o.InspectorId == id && (o.Status == InspectionStatus.Draft || o.Status == InspectionStatus.InProgress)),
-            WaitingApproval = open.Count(o => o.InspectorId == id && (o.Status == InspectionStatus.Submitted || o.Status == InspectionStatus.SecondApproval)),
-            Returned = open.Count(o => o.InspectorId == id && o.Status == InspectionStatus.Returned),
-            Completed = current.Count(r => r.InspectorId == id)
+            InProgress = openBy[id].Count(o => o.Status == InspectionStatus.Draft || o.Status == InspectionStatus.InProgress),
+            WaitingApproval = openBy[id].Count(o => o.Status == InspectionStatus.Submitted || o.Status == InspectionStatus.SecondApproval),
+            Returned = openBy[id].Count(o => o.Status == InspectionStatus.Returned),
+            Completed = completedBy.GetValueOrDefault(id)
         })
             .OrderByDescending(w => w.InProgress + w.WaitingApproval + w.Returned + w.Completed)
             .ThenBy(w => w.Name, StringComparer.CurrentCulture)

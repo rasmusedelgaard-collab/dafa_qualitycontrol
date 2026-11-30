@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { qk, useApi, useMe } from '../app/context';
 import { LANGUAGES, type LanguageCode, type NotificationPreference } from '../api/types';
 import { Card, CardTitle, ErrorState, Field, Pill, Select, SkeletonRows, useToast } from '../components';
-import { translate, useT } from '../i18n';
+import { loadLanguage, translate, useT } from '../i18n';
 import { ThemeSwitch } from '../shell/ThemeSwitch';
 
 export function Profile() {
@@ -15,7 +15,7 @@ export function Profile() {
     mutationFn: (language: LanguageCode) => api.setLanguage(language),
     // The confirmation is in the language just chosen (this render's `t` is still the old one).
     onSuccess: async (_, language) => {
-      await client.invalidateQueries({ queryKey: qk.me });
+      await Promise.all([client.invalidateQueries({ queryKey: qk.me }), loadLanguage(language)]);
       toast.show(translate(language, 'common.saved'));
     },
     onError: (e) => toast.error(e),

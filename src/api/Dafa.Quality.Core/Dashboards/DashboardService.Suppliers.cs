@@ -28,13 +28,17 @@ public sealed partial class DashboardService
             .ToList();
         var suppliers = await _db.Suppliers.AsNoTracking().Where(s => ids.Contains(s.Id)).ToListAsync(ct);
         var today = Today;
+        // Release 4 (E1): the rows grouped by supplier once, not filtered again for every supplier.
+        var rowsBy = data.Current.Where(r => r.SupplierId.HasValue).ToLookup(r => r.SupplierId!.Value);
+        var defectsBy = data.CurrentDefects.Where(d => d.SupplierId.HasValue).ToLookup(d => d.SupplierId!.Value);
+        var capasBy = capas.Where(c => c.SupplierId.HasValue).ToLookup(c => c.SupplierId!.Value);
         return new SupplierScorecardDto
         {
             From = data.Period.From,
             To = data.Period.To,
             Currency = currency,
             Suppliers = suppliers
-                .Select(s => WithSelf(Score(s, data.Current, data.CurrentDefects, capas, local, today), self))
+                .Select(s => WithSelf(Score(s, rowsBy[s.Id], defectsBy[s.Id], capasBy[s.Id], local, today), self))
                 .OrderBy(s => s.Name, StringComparer.CurrentCulture)
                 .ToList()
         };
@@ -84,7 +88,7 @@ public sealed partial class DashboardService
         };
     }
 
-    private static SupplierScoreDto Score(Supplier s, List<Row> rows, List<DefectRow> defects, List<CapaRow> capas, bool local, DateOnly today)
+    private static SupplierScoreDto Score(Supplier s, IEnumerable<Row> rows, IEnumerable<DefectRow> defects, IEnumerable<CapaRow> capas, bool local, DateOnly today)
     {
         var kpis = Kpis(rows.Where(r => r.SupplierId == s.Id));
         var mine = defects.Where(d => d.SupplierId == s.Id).ToList();

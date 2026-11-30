@@ -174,6 +174,9 @@ public sealed partial class AppDbContext
             e.HasIndex(x => x.CreatedAt);
             e.HasIndex(x => x.OrderNo);
             e.HasIndex(x => new { x.SupplierId, x.SharedWithSupplierAt });
+            // Release 4 (E1): the dashboards, the supplier scorecard and the reporting API's supplier
+            // scores select completed inspections by approval time.
+            e.HasIndex(x => x.ApprovedAt);
             e.Property(x => x.SamplingSeverity).HasConversion<string>().HasMaxLength(16);
             e.Property(x => x.SecondApprovalReasons).HasMaxLength(200);
             e.HasIndex(x => x.OriginalInspectionId);
@@ -215,6 +218,8 @@ public sealed partial class AppDbContext
             e.HasIndex(x => x.InspectionId);
             e.HasIndex(x => new { x.SiteId, x.CreatedAt });
             e.HasIndex(x => x.SupplierId);
+            // Release 4 (E1): the defect register's type filter, the photo gallery and "is this catalogue type used?".
+            e.HasIndex(x => x.DefectTypeId);
         });
         modelBuilder.Entity<NumberSequence>(e =>
         {

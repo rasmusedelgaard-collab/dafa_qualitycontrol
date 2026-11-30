@@ -99,6 +99,8 @@ public sealed partial class AppDbContext : DbContext, IAppDbContext
             e.HasIndex(x => new { x.EntityType, x.EntityId });
             e.HasIndex(x => x.UserId);
             e.HasIndex(x => x.SiteId);
+            // Release 4 (E1): the audit log's action filter and its list of actions.
+            e.HasIndex(x => x.Action);
         });
         modelBuilder.Entity<OutboxMessage>(e =>
         {

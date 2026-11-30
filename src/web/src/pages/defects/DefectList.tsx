@@ -1,4 +1,4 @@
-import { useDeferredValue, useState } from 'react';
+import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link, useNavigate } from 'react-router-dom';
 import type { DateBasis, DefectListItem, DefectQuery, Disposition, Severity } from '../../api/types';
@@ -12,6 +12,7 @@ import { formatNumber } from '../../lib/displayFormat';
 import { useUrlFilters, useUrlSearchText } from '../../lib/urlFilters';
 import { SEVERITY_TONE, useDefectLabel } from '../inspect/labels';
 import { NewCapaDialog } from '../capa/CapaDialogs';
+import { useDebouncedValue } from '../../lib/useDebouncedValue';
 
 /** Address parameters of the register's filters (also used by dashboard drill-downs). */
 const FILTER_PARAMS = ['site', 'severity', 'disposition', 'dtype', 'category', 'supplier', 'itype', 'product', 'basis', 'from', 'to'] as const;
@@ -42,7 +43,7 @@ export function DefectList() {
     to: url.get('to'),
   };
   const [q, setQ] = useUrlSearchText(url.get('q'));
-  const search = useDeferredValue(q.trim());
+  const search = useDebouncedValue(q.trim());
   const query: DefectQuery = { ...filters, q: search || undefined };
   const paging = usePaging('defects', JSON.stringify(query));
   const list = useQuery({

@@ -90,6 +90,7 @@ builder.Services.Configure<FormOptions>(options =>
     options.MultipartBodyLengthLimit = 25L * 1024 * 1024;
 });
 builder.Services.AddHostedService<JobsHostedService>();
+builder.Services.AddDafaResponseCompression();
 
 var app = builder.Build();
 
@@ -107,6 +108,7 @@ using (var scope = app.Services.CreateScope())
 
 // Security headers first, so every answer carries them (also errors and static files).
 app.UseMiddleware<SecurityHeadersMiddleware>(authSettings.HttpsRequired);
+app.UseResponseCompression();
 app.UseMiddleware<ApiExceptionMiddleware>();
 app.UseStatusCodePages();
 app.Use(async (context, next) =>
@@ -115,21 +117,12 @@ app.Use(async (context, next) =>
     context.Response.Headers["X-Content-Type-Options"] = "nosniff";
     // API answers are never served from a cache unless the action sets its own policy.
     // The SPA shell is revalidated on every load so a page opened before a deployment finds its
-    // new script files; the hashed assets themselves stay cacheable.
-    var isApi = context.Request.Path.StartsWithSegments("/api");
-    var isAsset = !isApi && Path.HasExtension(context.Request.Path.Value) && !context.Request.Path.Value!.EndsWith(".html", StringComparison.OrdinalIgnoreCase);
+    // new script files; the hashed files under /assets are cached for a year (Release 4, E1).
     context.Response.OnStarting(() =>
     {
         if (!context.Response.Headers.ContainsKey("Cache-Control"))
         {
-            if (isApi)
-            {
-                context.Response.Headers["Cache-Control"] = "no-store";
-            }
-            else if (!isAsset)
-            {
-                context.Response.Headers["Cache-Control"] = "no-cache";
-            }
+            context.Response.Headers["Cache-Control"] = PerformanceSupport.CacheControlFor(context.Request.Path, context.Response.StatusCode);
         }
         return Task.CompletedTask;
     });

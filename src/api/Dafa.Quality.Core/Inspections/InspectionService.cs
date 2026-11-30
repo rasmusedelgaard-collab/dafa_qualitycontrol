@@ -103,6 +103,16 @@ public sealed class InspectionService
         };
     }
 
+    /// <summary>
+    /// Release 4 (E1): only how many inspections match (the badges, polled every minute): the same
+    /// filter as <see cref="ListAsync"/>, without the page and its look-ups.
+    /// </summary>
+    public async Task<int> CountAsync(InspectionQuery query, CancellationToken ct)
+    {
+        var profile = await InternalAsync(ct);
+        return await Filter(query, profile, await _flowSettings.ApprovalRulesAsync(ct)).CountAsync(ct);
+    }
+
     /// <summary>The inspections the user can see, filtered as the register and the CSV export ask.</summary>
     private IQueryable<Inspection> Filter(InspectionQuery query, AccessProfile profile, Flow.ApprovalRules rules)
     {

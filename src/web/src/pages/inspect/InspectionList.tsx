@@ -1,4 +1,4 @@
-import { useDeferredValue, type ReactNode } from 'react';
+import { type ReactNode } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import type { DateBasis, InspectionQuery, InspectionResult, InspectionSummary } from '../../api/types';
@@ -11,6 +11,7 @@ import { saveBlob } from '../../lib/format';
 import { useUrlFilters, useUrlSearchText } from '../../lib/urlFilters';
 import { InspectionCards } from './InspectionCards';
 import { RESULT_TONE, STATUS_TONE } from './labels';
+import { useDebouncedValue } from '../../lib/useDebouncedValue';
 
 type View = 'mine' | 'all';
 const STATUSES = ['InProgress', 'Submitted', 'SecondApproval', 'Returned', 'Approved', 'Closed'] as const;
@@ -97,7 +98,7 @@ export function InspectionList() {
   const filtered = FILTER_PARAMS.some((k) => url.get(k));
   const view: View = perms.canInspect ? ((url.get('view') as View | undefined) ?? (filtered ? 'all' : 'mine')) : 'all';
   const [q, setQ] = useUrlSearchText(url.get('q'));
-  const search = useDeferredValue(q.trim());
+  const search = useDebouncedValue(q.trim());
   const filters: InspectionQuery = {
     siteId: url.get('site'),
     inspectionTypeId: url.get('type'),

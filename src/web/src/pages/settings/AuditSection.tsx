@@ -1,7 +1,7 @@
 // Admin: Settings › Audit log (T20). Search and filters, paging, detail with before/after and a
 // link to the entity, CSV export. English, like the other admin screens. Read-only: the API has no
 // way to change or delete audit events (only the retention job removes old ones).
-import { useDeferredValue, useState } from 'react';
+import { useState } from 'react';
 import { keepPreviousData, useMutation, useQuery } from '@tanstack/react-query';
 import { Link, useSearchParams } from 'react-router-dom';
 import type { AuditEvent, AuditQuery } from '../../api/types';
@@ -10,6 +10,7 @@ import { Button, Card, CardTitle, ChipSelect, EmptyState, ErrorState, Modal, Pag
 import { formatDateTime } from '../../lib/dates';
 import { saveBlob } from '../../lib/format';
 import { auditEntityLink } from './adminRules';
+import { useDebouncedValue } from '../../lib/useDebouncedValue';
 
 /** "InspectionType" → "Inspection type", "Capa" → "CAPA", "AuditLog" → "Audit log". */
 function typeName(t: string): string {
@@ -50,8 +51,8 @@ export function AuditSection() {
   }));
   const [q, setQ] = useState('');
   const [reference, setReference] = useState('');
-  const search = useDeferredValue(q.trim());
-  const ref = useDeferredValue(reference.trim());
+  const search = useDebouncedValue(q.trim());
+  const ref = useDebouncedValue(reference.trim());
   const query: AuditQuery = { ...filters, q: search || undefined, reference: ref || undefined };
   // Back to page 1 whenever the filters change.
   const paging = usePaging('audit', JSON.stringify(query));

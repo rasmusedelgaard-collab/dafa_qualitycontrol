@@ -688,6 +688,10 @@ batch I, data retention removes closed complaints and reviewed or cancelled self
 10 years (Settings › Data retention), with their photos. Batch H adds tables and columns, so a
 production database needs a migration before deploying it ([section 4](#4-database-schema-go-live-prerequisite)).
 Batch I adds the table `ReportingApiKeys` and the column `Outbox.NextAttemptAt`: the same applies.
+Batch E (performance) adds three indexes. They are `Inspections.ApprovedAt`, `Defects.DefectTypeId`
+and `AuditEvents.Action`, and the same applies to them. The app now compresses its answers
+(Brotli or gzip) and caches the hashed files under `/assets` for a year. Nothing has to be set up
+for either; see `docs/PERFORMANCE.md`.
 
 ## 7. Data from the test site
 

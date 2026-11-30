@@ -127,7 +127,7 @@ function SignedOutApp() {
 
   return (
     // Keyed on the user: switching demo user rebuilds the shell, navigation and every page.
-    <I18nProvider language={me.data.language}>
+    <I18nProvider language={me.data.language} fallback={<Splash />} remember>
       <SessionProvider key={me.data.id} me={me.data} lookups={lookups.data}>
         <Suspense fallback={<Splash />}>
           <RouteErrorBoundary>
@@ -179,7 +179,7 @@ function SignedOutApp() {
 export function App() {
   // Before sign-in the screens follow the browser language; after sign-in the user's own.
   return (
-    <I18nProvider language={browserLanguage()}>
+    <I18nProvider language={browserLanguage()} fallback={<Splash />}>
       <SignedOutApp />
     </I18nProvider>
   );

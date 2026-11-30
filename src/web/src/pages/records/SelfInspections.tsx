@@ -1,4 +1,4 @@
-import { useDeferredValue, useState } from 'react';
+import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { ApiError } from '../../api/api';
@@ -14,6 +14,7 @@ import { RESULT_TONE, STATUS_TONE } from '../inspect/labels';
 import { RecordHistory } from './ComplaintDetail';
 import { RELIEF_TONE, SELF_OPEN, SELF_TONE, utcToday } from './labels';
 import { SelfChecklist } from './SelfChecklist';
+import { useDebouncedValue } from '../../lib/useDebouncedValue';
 
 /** Status, result, relief and "overdue" as small pills (DAFA and supplier pages). */
 export function SelfPills({ s, small, showRelief = true }: { s: Pick<SelfInspectionListItem, 'status' | 'result' | 'relief' | 'overdue'>; small?: boolean; showRelief?: boolean }) {
@@ -78,7 +79,7 @@ export function SelfInspectionList() {
   const [filters, setFilters] = useState<SelfInspectionQuery>(() => ({ status: params.get('status') || (params.get('q') ? undefined : SELF_OPEN), siteId: params.get('site') || undefined, supplierId: params.get('supplier') || undefined }));
   const [q, setQ] = useState(params.get('q') ?? '');
   const [assigning, setAssigning] = useState(false);
-  const search = useDeferredValue(q.trim());
+  const search = useDebouncedValue(q.trim());
   const query: SelfInspectionQuery = { ...filters, q: search || undefined };
   const paging = usePaging('self-inspections', JSON.stringify(query));
   const list = useQuery({ queryKey: qk.selfInspections('list', query, paging.page, paging.pageSize), queryFn: () => api.getSelfInspections({ ...query, page: paging.page, pageSize: paging.pageSize }), enabled: perms.canSeeSelfInspections });
@@ -158,7 +159,7 @@ function AssignDialog({ onClose }: { onClose: () => void }) {
   const { inspectionTypes, suppliers } = useLookups();
   const incoming = inspectionTypes.find((x) => x.orderKind === 'Purchase' && x.isActive);
   const [q, setQ] = useState('');
-  const search = useDeferredValue(q.trim());
+  const search = useDebouncedValue(q.trim());
   const [order, setOrder] = useState<Order | null>(null);
   const [templateId, setTemplateId] = useState('');
   const [dueDate, setDueDate] = useState('');

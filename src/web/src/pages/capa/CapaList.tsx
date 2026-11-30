@@ -1,4 +1,4 @@
-import { useDeferredValue, useState } from 'react';
+import { useState } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import type { CapaListItem, CapaQuery, Severity } from '../../api/types';
@@ -12,6 +12,7 @@ import { SEVERITY_TONE } from '../inspect/labels';
 import { CapaCards } from './CapaCards';
 import { NewCapaDialog } from './CapaDialogs';
 import { CAPA_STATUS_TONE, NOT_CLOSED } from './labels';
+import { useDebouncedValue } from '../../lib/useDebouncedValue';
 
 /** The owner filter: "mine" (owner or an open action) or one person. */
 const MINE = 'mine';
@@ -45,7 +46,7 @@ export function CapaList() {
     if (urlQ) setFilters((f) => ({ ...f, status: undefined }));
   }
   const [creating, setCreating] = useState(false);
-  const search = useDeferredValue(q.trim());
+  const search = useDebouncedValue(q.trim());
   const query: CapaQuery = { ...filters, q: search || undefined };
   const paging = usePaging('capas', JSON.stringify(query));
   const list = useQuery({

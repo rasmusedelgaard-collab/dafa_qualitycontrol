@@ -1,4 +1,4 @@
-import { useDeferredValue, useState } from 'react';
+import { useState } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import type { NcrListItem, NcrQuery } from '../../api/types';
@@ -11,6 +11,7 @@ import { saveBlob } from '../../lib/format';
 import { NewNcrDialog } from './FlowDialogs';
 import { NCR_DISPOSITIONS, NCR_NOT_CLOSED, NCR_STATUSES } from './labels';
 import { NcrCards, NcrPills } from './NcrCards';
+import { useDebouncedValue } from '../../lib/useDebouncedValue';
 
 const MINE = 'mine';
 
@@ -33,7 +34,7 @@ export function NcrList() {
   }));
   const [q, setQ] = useState(params.get('q') ?? '');
   const [creating, setCreating] = useState(false);
-  const search = useDeferredValue(q.trim());
+  const search = useDebouncedValue(q.trim());
   const query: NcrQuery = { ...filters, q: search || undefined };
   const paging = usePaging('ncrs', JSON.stringify(query));
   const list = useQuery({

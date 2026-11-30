@@ -1,4 +1,4 @@
-import { useDeferredValue, useState } from 'react';
+import { useState } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { COMPLAINT_STATUSES, SEVERITIES, type ComplaintListItem, type ComplaintQuery } from '../../api/types';
@@ -10,6 +10,7 @@ import { saveBlob } from '../../lib/format';
 import { SEVERITY_TONE } from '../inspect/labels';
 import { NewComplaintDialog } from './ComplaintDialogs';
 import { COMPLAINT_NOT_CLOSED, COMPLAINT_TONE } from './labels';
+import { useDebouncedValue } from '../../lib/useDebouncedValue';
 
 const MINE = 'mine';
 const OVERDUE = 'overdue';
@@ -77,7 +78,7 @@ export function ComplaintList() {
   }));
   const [q, setQ] = useState(params.get('q') ?? '');
   const [creating, setCreating] = useState(false);
-  const search = useDeferredValue(q.trim());
+  const search = useDebouncedValue(q.trim());
   const query: ComplaintQuery = { ...filters, q: search || undefined };
   const paging = usePaging('complaints', JSON.stringify(query));
   const list = useQuery({

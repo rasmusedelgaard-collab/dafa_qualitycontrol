@@ -7,7 +7,7 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace Dafa.Quality.Api.Controllers;
 
-// Release 4, batch H: customer complaints, supplier self-inspection and the defect photo gallery.
+// Release 4, batch H: customer complaints and supplier self-inspection.
 
 [Route("api/complaints")]
 public class ComplaintsController : ApiControllerBase
@@ -194,32 +194,4 @@ public class SupplierSelfInspectionsController : ApiControllerBase
 
     [HttpPost("{id:guid}/submit")]
     public Task<SelfInspectionDto> Submit(Guid id, [FromBody] SelfInspectionSubmitInput input, CancellationToken ct) => _service.SubmitAsync(id, input, ct);
-}
-
-[Route("api/gallery")]
-public class GalleryController : ApiControllerBase
-{
-    private readonly PhotoGalleryService _service;
-
-    public GalleryController(PhotoGalleryService service)
-    {
-        _service = service;
-    }
-
-    [HttpGet]
-    public Task<Paged<GalleryPhotoDto>> List([FromQuery] GalleryQuery query, CancellationToken ct) => _service.ListAsync(query, ct);
-}
-
-[Route("api/supplier/gallery")]
-public class SupplierGalleryController : ApiControllerBase
-{
-    private readonly PhotoGalleryService _service;
-
-    public SupplierGalleryController(PhotoGalleryService service)
-    {
-        _service = service;
-    }
-
-    [HttpGet]
-    public Task<Paged<GalleryPhotoDto>> List([FromQuery] GalleryQuery query, CancellationToken ct) => _service.SupplierListAsync(query, ct);
 }

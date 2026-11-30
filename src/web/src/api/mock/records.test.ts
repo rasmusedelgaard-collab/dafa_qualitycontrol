@@ -121,28 +121,18 @@ describe('mock API: supplier self-inspection (P15)', () => {
   });
 });
 
-describe('mock API: demo data and the photo gallery (P12)', () => {
-  it('seeds batch H records and scopes the gallery by site and supplier', async () => {
+describe('mock API: batch H demo data', () => {
+  it('seeds complaints, self-inspections and the 8D', async () => {
     const api = createMockApi({ demoHistory: true });
     await as(api, USERS.admin);
     expect((await api.getComplaints()).total).toBe(5);
     expect((await api.getSelfInspections()).total).toBe(7);
-    const all = await api.getGallery();
-    expect(all.total).toBeGreaterThanOrEqual(10);
     const capas = (await api.getCapas({ pageSize: 500 })).items;
     const eightD = await Promise.all(capas.map((c) => api.getCapa(c.id)));
     expect(eightD.find((c) => c.eightD)?.disciplines).toHaveLength(8);
 
-    await as(api, USERS.inspectorPl);
-    const pl = await api.getGallery({ pageSize: 500 });
-    expect(pl.items.every((p) => p.siteCode === 'PL')).toBe(true);
-
     await as(api, USERS.supplierVistula);
     expect((await api.getSupplierSelfInspections()).total).toBe(4);
-    const mine = await api.getSupplierGallery();
-    expect(mine.total).toBeGreaterThan(0);
-    expect(mine.items.every((p) => p.siteCode === null && p.supplierName === 'Vistula Foam sp. z o.o.')).toBe(true);
-    await expect(api.getGallery()).rejects.toMatchObject({ status: 403 });
     expect(api.supplierSelfInspectionPhotoUrl('x', 'y')).toBe('');
   });
 });

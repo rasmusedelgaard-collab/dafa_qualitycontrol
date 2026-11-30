@@ -6,7 +6,7 @@ import { keepPreviousData, useMutation, useQuery } from '@tanstack/react-query';
 import { Link, useSearchParams } from 'react-router-dom';
 import type { AuditEvent, AuditQuery } from '../../api/types';
 import { qk, useApi, useLookups } from '../../app/context';
-import { Button, Card, CardTitle, ChipSelect, EmptyState, ErrorState, Modal, Pager, Pill, SkeletonRows, Table, TextInput, usePaging, useToast, type Column } from '../../components';
+import { Button, Card, CardTitle, ChipSelect, ClearFilters, EmptyState, ErrorState, Modal, Pager, Pill, SkeletonRows, Table, TextInput, usePaging, useToast, type Column } from '../../components';
 import { formatDateTime } from '../../lib/dates';
 import { saveBlob } from '../../lib/format';
 import { auditEntityLink } from './adminRules';
@@ -165,11 +165,8 @@ export function AuditSection() {
               One entity only
             </Button>
           ) : null}
-          {filtered ? (
-            <Button variant="ghost" size="sm" onClick={clear}>
-              Clear filters
-            </Button>
-          ) : null}
+          {/* An English admin screen, like the rest of the audit log. */}
+          <ClearFilters active={filtered} onClear={clear} label="Clear filters" />
         </div>
         {list.isLoading ? (
           <SkeletonRows rows={6} label="Loading the audit log" />

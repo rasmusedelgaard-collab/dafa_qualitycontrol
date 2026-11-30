@@ -18,13 +18,18 @@ export interface SegmentedProps<T extends string> {
   mode?: 'toggle' | 'tabs' | 'radio';
   size?: 'md' | 'sm';
   block?: boolean;
+  /**
+   * Round 3, batch A: `cards` shows each option as its own bordered card with a radio mark, in a
+   * grid (two per row on a phone), for a choice that must be easy to tell apart on a small screen.
+   */
+  look?: 'track' | 'cards';
   invalid?: boolean;
   /** Prefix for tab ids (`${idBase}-tab-${value}`), to pair with tab panels. */
   idBase?: string;
   describedBy?: string;
 }
 
-export function Segmented<T extends string>({ options, value, onChange, ariaLabel, mode = 'toggle', size = 'md', block, invalid, idBase, describedBy }: SegmentedProps<T>) {
+export function Segmented<T extends string>({ options, value, onChange, ariaLabel, mode = 'toggle', size = 'md', block, look = 'track', invalid, idBase, describedBy }: SegmentedProps<T>) {
   const ref = useRef<HTMLDivElement>(null);
   const roving = mode !== 'toggle';
 
@@ -43,7 +48,7 @@ export function Segmented<T extends string>({ options, value, onChange, ariaLabe
     ref.current?.querySelectorAll<HTMLButtonElement>('button')[next]?.focus();
   };
 
-  const cls = ['seg', size === 'sm' && 'seg--sm', block && 'seg--block', invalid && 'seg--invalid'].filter(Boolean).join(' ');
+  const cls = ['seg', size === 'sm' && 'seg--sm', block && 'seg--block', look === 'cards' && 'seg--cards', invalid && 'seg--invalid'].filter(Boolean).join(' ');
   const role = mode === 'tabs' ? 'tablist' : mode === 'radio' ? 'radiogroup' : 'group';
   const tabStopValue = value ?? options[0]?.value;
 
@@ -63,7 +68,14 @@ export function Segmented<T extends string>({ options, value, onChange, ariaLabe
             onClick={() => onChange(o.value)}
             {...state}
           >
-            {o.label}
+            {look === 'cards' ? (
+              <>
+                <span className="seg__mark" aria-hidden="true" />
+                <span className="seg__text">{o.label}</span>
+              </>
+            ) : (
+              o.label
+            )}
           </button>
         );
       })}

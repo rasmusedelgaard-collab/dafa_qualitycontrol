@@ -39,10 +39,9 @@ export const qk = {
   /** Release 4 (D1): instruction documents. */
   documents: (...rest: unknown[]) => ['documents', ...rest] as const,
   sampling: (...rest: unknown[]) => ['sampling', ...rest] as const,
-  /** Release 4, batch H: customer complaints, supplier self-inspections and the defect photo gallery. */
+  /** Release 4, batch H: customer complaints and supplier self-inspections. */
   complaints: (...rest: unknown[]) => ['complaints', ...rest] as const,
   selfInspections: (...rest: unknown[]) => ['self-inspections', ...rest] as const,
-  gallery: (...rest: unknown[]) => ['gallery', ...rest] as const,
   admin: (resource: string, ...rest: unknown[]) => ['admin', resource, ...rest] as const,
 };
 
@@ -104,8 +103,11 @@ export function useLookupsQuery(enabled: boolean) {
   return useQuery({ queryKey: qk.lookups, queryFn: () => api.getLookups(), enabled, staleTime: 5 * 60_000 });
 }
 
-/** What the signed-in user may do, derived from `me`. The API enforces the same rules. */
-export function permissions(me: Me) {
+/**
+ * What the signed-in user may do, derived from `me`. The API enforces the same rules. Settings ›
+ * Users describes each role from this function (pages/settings/roleGuide.ts), so keep them together.
+ */
+export function permissions(me: Pick<Me, 'isExternal' | 'roles'>) {
   const has = (role: Role) => !me.isExternal && me.roles.includes(role);
   const isAdmin = has('Admin');
   return {
@@ -131,8 +133,6 @@ export function permissions(me: Me) {
     /** Release 4 (P15): everyone internal reads self-inspections of their sites; QC managers and admins assign and review. */
     canSeeSelfInspections: !me.isExternal,
     canAssignSelfInspection: has('QcManager') || isAdmin,
-    /** Release 4 (P12): the defect photo gallery (internal users by site, supplier users their own lots). */
-    canSeeGallery: true,
     /** Supplier users (R3): the supplier portal only. */
     isSupplier: me.isExternal && me.roles.includes('Supplier'),
   };

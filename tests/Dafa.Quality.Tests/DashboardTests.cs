@@ -382,8 +382,14 @@ public sealed class DemoHistoryTests : IClassFixture<HistoryApiFactory>
         {
             Assert.Equal(HttpStatusCode.OK, (await sara.GetAsync($"/api/complaints/{c.Id}")).StatusCode);
         }
-        var gallery = (await sara.GetFromJsonAsync<Paged<GalleryPhotoDto>>("/api/gallery"))!;
-        Assert.True(gallery.Total >= 10);
+        // Demo defect photos are shown on their inspections (there is no separate photo gallery).
+        var latest = (await sara.GetFromJsonAsync<Paged<DefectListItemDto>>("/api/defects?pageSize=50"))!.Items;
+        var defectPhotos = 0;
+        foreach (var inspectionId in latest.Select(d => d.InspectionId).Distinct().Take(15))
+        {
+            defectPhotos += (await sara.GetFromJsonAsync<InspectionDto>($"/api/inspections/{inspectionId}"))!.Photos.Count(p => p.DefectId != null);
+        }
+        Assert.True(defectPhotos > 0);
         var capas = (await sara.GetFromJsonAsync<Paged<CapaListItemDto>>("/api/capas"))!;
         var eightD = new List<CapaDto>();
         foreach (var c in capas.Items)
@@ -400,11 +406,16 @@ public sealed class DemoHistoryTests : IClassFixture<HistoryApiFactory>
         {
             Assert.Equal(HttpStatusCode.OK, (await katarzyna.GetAsync($"/api/supplier/self-inspections/{s.Id}")).StatusCode);
         }
-        // The demo suppliers see the photos of their shared inspections only.
+        // The demo suppliers see the defect photos on the inspections shared with them.
         var tomas = await _factory.SignInAsync("Tomas Petrauskas");
-        var theirs = (await katarzyna.GetFromJsonAsync<Paged<GalleryPhotoDto>>("/api/supplier/gallery"))!.Items
-            .Concat((await tomas.GetFromJsonAsync<Paged<GalleryPhotoDto>>("/api/supplier/gallery"))!.Items).ToList();
-        Assert.NotEmpty(theirs);
-        Assert.All(theirs, p => Assert.Null(p.SiteCode));
+        var theirs = 0;
+        foreach (var supplier in new[] { katarzyna, tomas })
+        {
+            foreach (var shared in (await supplier.GetFromJsonAsync<Paged<SupplierInspectionSummaryDto>>("/api/supplier/inspections?pageSize=100"))!.Items)
+            {
+                theirs += (await supplier.GetFromJsonAsync<SupplierInspectionDto>($"/api/supplier/inspections/{shared.Id}"))!.Photos.Count(p => p.DefectId != null);
+            }
+        }
+        Assert.True(theirs > 0);
     }
 }

@@ -256,6 +256,8 @@ public sealed class InspectionQuery
     public Guid? OriginalInspectionId { get; set; }
     /// <summary>Release 4 (P22): inspections waiting for a second approval the user may give.</summary>
     public bool SecondApprovalForMe { get; set; }
+    /// <summary>Round 3, batch A: the inspections of one order (linked to it, or typed in with its number at its site).</summary>
+    public Guid? OrderId { get; set; }
     public int Page { get; set; } = 1;
     public int PageSize { get; set; } = 25;
 }

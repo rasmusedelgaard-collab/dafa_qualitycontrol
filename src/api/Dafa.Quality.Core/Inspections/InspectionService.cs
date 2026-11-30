@@ -130,6 +130,12 @@ public sealed class InspectionService
         {
             q = q.Where(i => i.OriginalInspectionId == originalId);
         }
+        // Round 3, batch A: the inspections of one order: linked to it, or typed in with its number at its site.
+        if (query.OrderId is Guid orderId)
+        {
+            q = q.Where(i => i.OrderId == orderId
+                || (i.OrderId == null && _db.Orders.Any(o => o.Id == orderId && o.SiteId == i.SiteId && o.OrderNo == i.OrderNo)));
+        }
         // Release 4 (P22): inspections waiting for a second approval this user may give.
         if (query.SecondApprovalForMe)
         {

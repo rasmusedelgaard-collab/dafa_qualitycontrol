@@ -156,6 +156,8 @@ public sealed partial class DashboardService
             .ThenBy(w => w.Name, StringComparer.CurrentCulture)
             .Take(100)
             .ToList();
+        dto.Complaints = await Dafa.Quality.Core.Complaints.ComplaintService.StatsAsync(_db, Today, data.Profile, query.SiteId, query.SupplierId,
+            period.From, period.To, period.PreviousFrom, period.PreviousTo, ct);
         return dto;
     }
 

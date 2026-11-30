@@ -120,6 +120,7 @@ public static class DependencyInjection
         services.AddSingleton(AppLinkOptions.From(configuration["App:BaseUrl"]));
 
         services.AddSingleton<IInspectionReportRenderer, MigraDocInspectionReportRenderer>();
+        services.AddSingleton<ICapaReportRenderer, MigraDocCapaReportRenderer>();
 
         // Master data sync (Release 4): ERP SQL and Power BI, chosen per entity in Settings › Data sync.
         services.AddHttpClient(PowerBiMasterDataSource.HttpClientName, client => client.Timeout = TimeSpan.FromSeconds(120));

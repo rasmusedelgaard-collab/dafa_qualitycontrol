@@ -220,6 +220,10 @@ public sealed class InspectionDto
     /// <summary>Release 4: NCRs and concessions linked to the inspection.</summary>
     public List<LinkedRecordDto> Ncrs { get; set; } = new();
     public List<LinkedRecordDto> Concessions { get; set; } = new();
+    /// <summary>Release 4 (P15): the accepted supplier self-inspection this incoming inspection used, if any; Status holds the relief.</summary>
+    public LinkedRecordDto? SelfInspection { get; set; }
+    /// <summary>Release 4 (P18): customer complaints linked to this inspection (internal users only).</summary>
+    public List<LinkedRecordDto> Complaints { get; set; } = new();
     /// <summary>Release 4 (D1): the approved instruction revisions that apply, with the inspector's read state.</summary>
     public List<InspectionInstructionDto> Instructions { get; set; } = new();
     public InspectionPermissionsDto Can { get; set; } = new();

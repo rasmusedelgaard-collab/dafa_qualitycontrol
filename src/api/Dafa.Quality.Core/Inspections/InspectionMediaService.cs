@@ -272,7 +272,7 @@ public sealed class InspectionMediaService
     }
 
     /// <summary>Accepts JPEG, PNG and WebP by their first bytes (the browser's content type is not trusted).</summary>
-    private static async Task<string?> SniffImageAsync(UploadedFile file, Validator v)
+    internal static async Task<string?> SniffImageAsync(UploadedFile file, Validator v)
     {
         var head = new byte[12];
         var read = 0;

@@ -321,6 +321,8 @@ public sealed class Inspection
     public bool SwitchCounted { get; set; }
     /// <summary>Release 4 (P22): why a second approval is needed (comma-separated rule ids), null when not.</summary>
     public string? SecondApprovalReasons { get; set; }
+    /// <summary>Release 4 (P15): the accepted supplier self-inspection of the lot that this (incoming) inspection follows.</summary>
+    public Guid? SupplierInspectionId { get; set; }
     public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
     /// <summary>Optimistic concurrency token, replaced on every save.</summary>
     public Guid Version { get; set; } = Guid.NewGuid();

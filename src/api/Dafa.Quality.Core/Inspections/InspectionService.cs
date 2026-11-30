@@ -27,10 +27,13 @@ public sealed class InspectionService
     private readonly Flow.FlowSettingsService _flowSettings;
     private readonly FlowNotifier _flowNotifier;
     private readonly Documents.DocumentResolver _documents;
+    private readonly SelfInspections.SelfInspectionRelief _selfRelief;
 
     public InspectionService(IAppDbContext db, ICurrentUser currentUser, AuditService audit, InspectionNotifier notifier, IClock clock, IFileStore files, SupplierNotifier supplierNotifier,
-        Flow.SwitchingService switching, Flow.FlowSettingsService flowSettings, FlowNotifier flowNotifier, Documents.DocumentResolver documents)
+        Flow.SwitchingService switching, Flow.FlowSettingsService flowSettings, FlowNotifier flowNotifier, Documents.DocumentResolver documents,
+        SelfInspections.SelfInspectionRelief selfRelief)
     {
+        _selfRelief = selfRelief;
         _documents = documents;
         _switching = switching;
         _flowSettings = flowSettings;
@@ -368,6 +371,9 @@ public sealed class InspectionService
             // A new state is saved first, so a retry of the number below cannot lose it.
             await _db.SaveChangesAsync(ct);
         }
+        // Release 4 (P15): an accepted supplier self-inspection of the same order and item links to
+        // this incoming inspection and, by the relief rule, samples it on reduced inspection.
+        var self = type.OrderKind == OrderKind.Purchase ? await _selfRelief.ApplyAsync(inspection, settings, ct) : null;
         ApplyLot(inspection, settings, lot);
         // Release 4 (P05): bound measurements take the limits of the product type's specification,
         // copied now so later changes to the specification do not alter this inspection.
@@ -383,6 +389,23 @@ public sealed class InspectionService
             inspection.Number = await NextNumberAsync(ct);
             _db.Inspections.Add(inspection);
             _audit.Record("Inspection", inspection.Id, "Created", $"Inspection {inspection.Number} started ({inspection.TemplateName} v{inspection.TemplateVersion}).");
+            if (self is not null)
+            {
+                if (attempt > 1)
+                {
+                    // The retry cleared the tracked change: take the self-inspection again.
+                    var again = await _db.SupplierInspections.FirstAsync(x => x.Id == self.Id, ct);
+                    again.UsedByInspectionId = inspection.Id;
+                    again.UpdatedAt = _clock.UtcNow;
+                }
+                else
+                {
+                    self.UpdatedAt = _clock.UtcNow;
+                }
+                var how = self.Relief == ReliefKind.None ? "no relief" : inspection.SamplingSeverity == AqlSeverity.Reduced ? "reduced inspection" : "no relief (tightened or no AQL sampling)";
+                _audit.Record("Inspection", inspection.Id, "Self-inspection linked", $"Inspection {inspection.Number} uses the supplier self-inspection {self.Number}: {how}.");
+                _audit.Record("SupplierInspection", self.Id, "Used", $"Self-inspection {self.Number} used by incoming inspection {inspection.Number}.", null, self.SiteId);
+            }
             try
             {
                 await _db.SaveChangesAsync(ct);
@@ -1013,6 +1036,17 @@ public sealed class InspectionService
             .Select(n => new LinkedRecordDto { Id = n.Id, Number = n.Number, Status = n.Status.ToString(), DefectId = n.DefectId }).ToListAsync(ct);
         var concessions = await _db.Concessions.AsNoTracking().Where(c => c.InspectionId == i.Id).OrderBy(c => c.CreatedAt)
             .Select(c => new LinkedRecordDto { Id = c.Id, Number = c.Number, Status = c.Status.ToString(), DefectId = c.DefectId }).ToListAsync(ct);
+        // Release 4, batch H: the supplier self-inspection the lot used and the complaints that point at it.
+        var selfInspection = i.SupplierInspectionId is Guid selfId
+            ? await _db.SupplierInspections.AsNoTracking().Where(x => x.Id == selfId)
+                .Select(x => new LinkedRecordDto { Id = x.Id, Number = x.Number, Status = x.Relief.ToString() }).FirstOrDefaultAsync(ct)
+            : null;
+        var complaintIds = profile.IsExternal
+            ? new List<Guid>()
+            : await _db.ComplaintInspections.AsNoTracking().Where(x => x.InspectionId == i.Id).Select(x => x.ComplaintId).ToListAsync(ct);
+        var complaints = complaintIds.Count == 0 ? new List<LinkedRecordDto>()
+            : await _db.Complaints.AsNoTracking().Where(c => complaintIds.Contains(c.Id)).OrderBy(c => c.CreatedAt)
+                .Select(c => new LinkedRecordDto { Id = c.Id, Number = c.Number, Status = c.Status.ToString() }).ToListAsync(ct);
         // Release 4 (D1): live while the inspection is open, otherwise the revisions recorded on it.
         var open = i.Status is InspectionStatus.InProgress or InspectionStatus.Returned or InspectionStatus.Draft;
         var instructions = await _documents.InstructionsAsync(i, snapshot.Content, open, ct);
@@ -1116,6 +1150,8 @@ public sealed class InspectionService
             }).ToList(),
             Ncrs = ncrs,
             Concessions = concessions,
+            SelfInspection = selfInspection,
+            Complaints = complaints,
             Can = new InspectionPermissionsDto
             {
                 CanEdit = editable,

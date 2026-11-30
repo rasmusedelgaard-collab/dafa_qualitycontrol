@@ -371,4 +371,40 @@ public sealed class DemoHistoryTests : IClassFixture<HistoryApiFactory>
         var first = list.Items.First(i => i.Status == "Approved");
         Assert.Equal(HttpStatusCode.OK, (await sara.GetAsync($"/api/inspections/{first.Id}")).StatusCode);
     }
+
+    [Fact]
+    public async Task Demo_batch_h_records_are_there()
+    {
+        var sara = await _factory.SignInAsync("Sara Dahl");
+        var complaints = (await sara.GetFromJsonAsync<Paged<ComplaintListItemDto>>("/api/complaints"))!;
+        Assert.Equal(5, complaints.Total);
+        foreach (var c in complaints.Items)
+        {
+            Assert.Equal(HttpStatusCode.OK, (await sara.GetAsync($"/api/complaints/{c.Id}")).StatusCode);
+        }
+        var gallery = (await sara.GetFromJsonAsync<Paged<GalleryPhotoDto>>("/api/gallery"))!;
+        Assert.True(gallery.Total >= 10);
+        var capas = (await sara.GetFromJsonAsync<Paged<CapaListItemDto>>("/api/capas"))!;
+        var eightD = new List<CapaDto>();
+        foreach (var c in capas.Items)
+        {
+            eightD.Add((await sara.GetFromJsonAsync<CapaDto>($"/api/capas/{c.Id}"))!);
+        }
+        Assert.Contains(eightD, c => c.EightD && c.Disciplines.Count == 8);
+        var self = (await sara.GetFromJsonAsync<Paged<SelfInspectionListItemDto>>("/api/self-inspections"))!;
+        Assert.Equal(7, self.Total);
+        var katarzyna = await _factory.SignInAsync("Katarzyna Zielińska");
+        var mine = (await katarzyna.GetFromJsonAsync<Paged<SelfInspectionListItemDto>>("/api/supplier/self-inspections"))!;
+        Assert.Equal(4, mine.Total);
+        foreach (var s in mine.Items)
+        {
+            Assert.Equal(HttpStatusCode.OK, (await katarzyna.GetAsync($"/api/supplier/self-inspections/{s.Id}")).StatusCode);
+        }
+        // The demo suppliers see the photos of their shared inspections only.
+        var tomas = await _factory.SignInAsync("Tomas Petrauskas");
+        var theirs = (await katarzyna.GetFromJsonAsync<Paged<GalleryPhotoDto>>("/api/supplier/gallery"))!.Items
+            .Concat((await tomas.GetFromJsonAsync<Paged<GalleryPhotoDto>>("/api/supplier/gallery"))!.Items).ToList();
+        Assert.NotEmpty(theirs);
+        Assert.All(theirs, p => Assert.Null(p.SiteCode));
+    }
 }

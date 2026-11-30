@@ -125,6 +125,8 @@ public sealed class QualityDashboardDto
     public CapaStatsDto Capas { get; set; } = new();
     /// <summary>Release 4 (P01): re-inspections completed in the period (not in the first-time KPIs).</summary>
     public ReinspectionStatsDto Reinspections { get; set; } = new();
+    /// <summary>Release 4 (P18): customer complaints (supplier filter: the supplier the cause is attributed to).</summary>
+    public ComplaintStatsDto Complaints { get; set; } = new();
 }
 
 public sealed class ReinspectionStatsDto
@@ -245,6 +247,8 @@ public sealed class SupplierScoreDto
     public double? Score { get; set; }
     /// <summary>A, B, C or D; null without a score.</summary>
     public string? Rating { get; set; }
+    /// <summary>Release 4 (P15): the supplier's self-inspections reviewed in the period, shown apart from the score; null when none.</summary>
+    public SelfInspectionScoreDto? SelfInspections { get; set; }
 }
 
 public sealed class SupplierScorecardDto

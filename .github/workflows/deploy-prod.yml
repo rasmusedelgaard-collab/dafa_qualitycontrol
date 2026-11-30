@@ -167,7 +167,9 @@ jobs:
           prod_url="${SITE_URL:-https://$prod_host}"
           prod_url="${prod_url%/}"
           case "$prod_url" in http*) ;; *) prod_url="https://$prod_url" ;; esac
-          previous="$(curl -sS --max-time 20 "$prod_url/build-info.json" 2>/dev/null \
+          # `|| true`: an address that does not answer yet (first deploy, DNS not set) means "none",
+          # not a failed step (set -e with pipefail would otherwise stop here).
+          previous="$( { curl -sS --max-time 20 "$prod_url/build-info.json" 2>/dev/null || true; } \
             | python3 -c 'import json,sys
           try:
               d = json.load(sys.stdin); print(d.get("commit", "") + " (CI run " + d.get("run", "?") + ")")

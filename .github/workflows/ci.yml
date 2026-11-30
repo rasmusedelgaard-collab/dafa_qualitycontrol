@@ -110,6 +110,9 @@ jobs:
             grep -E "has the following vulnerable packages|has no vulnerable packages|>|Critical|High|Moderate|Low" artifacts/logs/vulnerable-packages.txt | head -n 60 || true
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
+          if grep -q "has the following vulnerable packages" artifacts/logs/vulnerable-packages.txt; then
+            echo "::warning title=Vulnerable NuGet packages::See the run summary and docs/SECURITY_REVIEW.md."
+          fi
 
       - name: Build
         id: build

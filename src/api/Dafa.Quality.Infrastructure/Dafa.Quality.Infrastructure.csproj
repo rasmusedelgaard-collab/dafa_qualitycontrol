@@ -19,6 +19,12 @@
     <PackageReference Include="Azure.Storage.Blobs" Version="12.24.0" />
     <!-- PDF reports (MIT). The cross-platform Core build: no GDI/WPF, fonts come from our resolver. -->
     <PackageReference Include="PDFsharp-MigraDoc" Version="6.2.0" />
+    <!-- Security pins for transitive packages (T22, docs/SECURITY_REVIEW.md): the versions that EF Core
+         10.0.0, Microsoft.Data.SqlClient and the test host bring have known advisories. Remove a pin
+         once the package that brings it depends on a fixed version. -->
+    <PackageReference Include="SQLitePCLRaw.bundle_e_sqlite3" Version="2.1.14" />
+    <PackageReference Include="System.Security.Cryptography.Pkcs" Version="10.0.15" />
+    <PackageReference Include="System.Security.Cryptography.Xml" Version="10.0.15" />
   </ItemGroup>
 
   <ItemGroup>

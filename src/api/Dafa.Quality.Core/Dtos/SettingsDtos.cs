@@ -85,6 +85,43 @@ public sealed class ItemQuery
     public int PageSize { get; set; } = 50;
 }
 
+// ----- Customers (round 3, batch B) -----
+
+public sealed class CustomerDto
+{
+    public Guid Id { get; set; }
+    public Guid SiteId { get; set; }
+    public string SiteCode { get; set; } = "";
+    /// <summary>The ERP customer number.</summary>
+    public string Number { get; set; } = "";
+    public string Name { get; set; } = "";
+    public string? Country { get; set; }
+    public bool IsActive { get; set; }
+    /// <summary>Sql, PowerBi or Demo.</summary>
+    public string Source { get; set; } = "Sql";
+    public DateTime? SyncedAt { get; set; }
+}
+
+/// <summary>A customer as a picker shows it.</summary>
+public sealed class CustomerRefDto
+{
+    public Guid Id { get; set; }
+    public Guid SiteId { get; set; }
+    public string Number { get; set; } = "";
+    public string Name { get; set; } = "";
+    public string? Country { get; set; }
+}
+
+public sealed class CustomerQuery
+{
+    public string? Q { get; set; }
+    public Guid? SiteId { get; set; }
+    /// <summary>true = active only, false = inactive only, null = both.</summary>
+    public bool? Active { get; set; }
+    public int Page { get; set; } = 1;
+    public int PageSize { get; set; } = 50;
+}
+
 public sealed class ItemInput
 {
     public string Number { get; set; } = "";
@@ -102,6 +139,7 @@ public sealed class MasterDataSyncDto
     public string Items { get; set; } = "None";
     public string ProductTypes { get; set; } = "None";
     public string Suppliers { get; set; } = "None";
+    public string Customers { get; set; } = "None";
     public int ScheduleHours { get; set; }
     public List<int> ScheduleChoices { get; set; } = new();
     public PowerBiSettingsDto PowerBi { get; set; } = new();
@@ -114,6 +152,7 @@ public sealed class MasterDataSyncInput
     public string Items { get; set; } = "None";
     public string ProductTypes { get; set; } = "None";
     public string Suppliers { get; set; } = "None";
+    public string Customers { get; set; } = "None";
     public int ScheduleHours { get; set; } = 24;
 }
 
@@ -127,6 +166,7 @@ public sealed class PowerBiSettingsDto
     public string ItemsQuery { get; set; } = "";
     public string ProductTypesQuery { get; set; } = "";
     public string SuppliersQuery { get; set; } = "";
+    public string CustomersQuery { get; set; } = "";
     public bool ClientSecretConfigured { get; set; }
     /// <summary>Name of the server setting that holds the secret (for IT).</summary>
     public string ClientSecretSetting { get; set; } = "";
@@ -141,6 +181,7 @@ public sealed class PowerBiSettingsInput
     public string ItemsQuery { get; set; } = "";
     public string ProductTypesQuery { get; set; } = "";
     public string SuppliersQuery { get; set; } = "";
+    public string CustomersQuery { get; set; } = "";
 }
 
 /// <summary>The ERP SQL source is configured on the server only; admins see whether each query is there.</summary>
@@ -150,11 +191,15 @@ public sealed class SqlSourceInfoDto
     public bool ItemsQuery { get; set; }
     public bool ProductTypesQuery { get; set; }
     public bool SuppliersQuery { get; set; }
+    /// <summary>A customer query for every site (MasterData:Sql:CustomersQuery) or for some sites (MasterData:Sql:Sites:&lt;code&gt;:CustomersQuery).</summary>
+    public bool CustomersQuery { get; set; }
+    /// <summary>The site codes with their own customer query.</summary>
+    public List<string> CustomerSites { get; set; } = new();
 }
 
 public sealed class MasterDataStatusDto
 {
-    /// <summary>Items, ProductTypes or Suppliers.</summary>
+    /// <summary>Items, ProductTypes, Suppliers or Customers.</summary>
     public string Entity { get; set; } = "";
     public string Source { get; set; } = "None";
     /// <summary>Why the chosen source cannot run, when it cannot.</summary>
@@ -167,6 +212,8 @@ public sealed class MasterDataStatusDto
     public int Updated { get; set; }
     public int Deactivated { get; set; }
     public int Skipped { get; set; }
+    /// <summary>Customers: complaints the last run linked to a customer by name.</summary>
+    public int Linked { get; set; }
     public string? Error { get; set; }
     public DateTime? NextRunAt { get; set; }
 }

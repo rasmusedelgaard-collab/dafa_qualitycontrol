@@ -73,8 +73,9 @@ public sealed class MasterDataStore
 }
 
 /// <summary>
-/// Copies items, product types and suppliers from the chosen source (ERP SQL or Power BI) into the
-/// app. Upsert by key (item number, product type code, supplier number); nothing is ever deleted:
+/// Copies items, product types, suppliers and customers from the chosen source (ERP SQL or Power BI)
+/// into the app. Upsert by key (item number, product type code, supplier number, site and customer
+/// number); nothing is ever deleted:
 /// rows the source no longer returns are marked inactive. A source that returns no rows changes
 /// nothing (an empty answer is far more likely a broken view than an empty master). Each run is
 /// audited with its counts and its result is kept for Settings › Data sync.
@@ -136,12 +137,21 @@ public sealed class MasterDataSyncService
                 case MasterDataEntity.ProductTypes:
                     await UpsertProductTypesAsync(rows, source2, status, ct);
                     break;
+                case MasterDataEntity.Customers:
+                    await UpsertCustomersAsync(rows, source2, status, ct);
+                    break;
                 default:
                     await UpsertSuppliersAsync(rows, source2, status, ct);
                     break;
             }
+            if (entity == MasterDataEntity.Customers)
+            {
+                // Complaints logged before their customer was synced are linked by name now.
+                await _db.SaveChangesAsync(ct);
+                status.Linked = await CustomerLinks.LinkComplaintsAsync(_db, ct);
+            }
             status.Ok = true;
-            _audit.Record("MasterData", null, "Sync", $"{Label(entity)} from {SourceLabel(kind)}: {status.Read} read, {status.Added} new, {status.Updated} updated, {status.Deactivated} marked inactive{(status.Skipped > 0 ? $", {status.Skipped} skipped without key" : "")}.", Array.Empty<AuditChange>());
+            _audit.Record("MasterData", null, "Sync", $"{Label(entity)} from {SourceLabel(kind)}: {status.Read} read, {status.Added} new, {status.Updated} updated, {status.Deactivated} marked inactive{(status.Skipped > 0 ? $", {status.Skipped} skipped without key" : "")}{(status.Linked > 0 ? $", {status.Linked} complaint(s) linked by name" : "")}.", Array.Empty<AuditChange>());
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
@@ -165,6 +175,7 @@ public sealed class MasterDataSyncService
     {
         MasterDataEntity.Items => "Items",
         MasterDataEntity.ProductTypes => "Product types",
+        MasterDataEntity.Customers => "Customers",
         _ => "Suppliers"
     };
 
@@ -360,6 +371,82 @@ public sealed class MasterDataSyncService
         }
     }
 
+    /// <summary>
+    /// Customers per site: the site comes from a SiteCode column (the site's code or its order source
+    /// key); a per-site SQL query fills it in. Rows of an unknown site are skipped. Only sites the run
+    /// returned rows for are checked for customers that disappeared, so a site whose ERP is not
+    /// connected yet keeps its list.
+    /// </summary>
+    private async Task UpsertCustomersAsync(IReadOnlyList<MasterDataRow> rows, MasterDataSource source, MasterDataRunStatus status, CancellationToken ct)
+    {
+        var sites = await _db.Sites.AsNoTracking().ToListAsync(ct);
+        var siteBy = new Dictionary<string, Guid>(StringComparer.OrdinalIgnoreCase);
+        foreach (var site in sites)
+        {
+            siteBy[site.Code] = site.Id;
+            if (!string.IsNullOrWhiteSpace(site.OrderSourceKey))
+            {
+                siteBy.TryAdd(site.OrderSourceKey.Trim(), site.Id);
+            }
+        }
+        var existing = await _db.Customers.ToListAsync(ct);
+        var byKey = existing.ToDictionary(c => CustomerKey(c.SiteId, c.Number), StringComparer.OrdinalIgnoreCase);
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var sitesSeen = new HashSet<Guid>();
+        var now = _clock.UtcNow;
+        foreach (var row in rows)
+        {
+            status.Read++;
+            var number = Clip(row.Text("CustomerNo", "CustomerNumber", "CustomerId", "Number"), 32);
+            var siteCode = row.Text("SiteCode", "Site", "Company");
+            if (number is null || siteCode is null || !siteBy.TryGetValue(siteCode, out var siteId))
+            {
+                status.Skipped++;
+                continue;
+            }
+            var key = CustomerKey(siteId, number);
+            seen.Add(key);
+            sitesSeen.Add(siteId);
+            var name = Clip(row.Text("CustomerName", "Name"), 200) ?? number;
+            var active = row.Active("IsActive", "Active");
+            var hasCountry = row.Has("Country");
+            var country = Clip(row.Text("Country"), 64);
+            if (!byKey.TryGetValue(key, out var customer))
+            {
+                customer = new Customer { Id = Guid.NewGuid(), SiteId = siteId, Number = number };
+                _db.Customers.Add(customer);
+                byKey[key] = customer;
+                status.Added++;
+            }
+            else if (customer.Name != name || customer.IsActive != active || customer.Source != source || (hasCountry && customer.Country != country))
+            {
+                status.Updated++;
+            }
+            else
+            {
+                customer.SyncedAt = now;
+                continue;
+            }
+            customer.Name = name;
+            if (hasCountry)
+            {
+                customer.Country = country;
+            }
+            customer.IsActive = active;
+            customer.Source = source;
+            customer.SyncedAt = now;
+            customer.UpdatedAt = now;
+        }
+        foreach (var customer in existing.Where(c => c.IsActive && sitesSeen.Contains(c.SiteId) && !seen.Contains(CustomerKey(c.SiteId, c.Number))))
+        {
+            customer.IsActive = false;
+            customer.UpdatedAt = now;
+            status.Deactivated++;
+        }
+    }
+
+    private static string CustomerKey(Guid siteId, string number) => siteId.ToString("N") + "|" + number;
+
     private static string? Clip(string? value, int max)
     {
         if (string.IsNullOrWhiteSpace(value))
@@ -478,6 +565,7 @@ public sealed class MasterDataService
             Items = settings.Items.ToString(),
             ProductTypes = settings.ProductTypes.ToString(),
             Suppliers = settings.Suppliers.ToString(),
+            Customers = settings.Customers.ToString(),
             ScheduleHours = settings.ScheduleHours,
             ScheduleChoices = MasterDataSettings.ScheduleChoices.ToList(),
             PowerBi = new PowerBiSettingsDto
@@ -489,6 +577,7 @@ public sealed class MasterDataService
                 ItemsQuery = pb.ItemsQuery,
                 ProductTypesQuery = pb.ProductTypesQuery,
                 SuppliersQuery = pb.SuppliersQuery,
+                CustomersQuery = pb.CustomersQuery,
                 ClientSecretConfigured = _info.PowerBiSecretConfigured,
                 ClientSecretSetting = PowerBiSecretSetting
             },
@@ -497,7 +586,9 @@ public sealed class MasterDataService
                 ConnectionConfigured = _info.SqlConnectionConfigured,
                 ItemsQuery = _info.SqlQueryConfigured(MasterDataEntity.Items),
                 ProductTypesQuery = _info.SqlQueryConfigured(MasterDataEntity.ProductTypes),
-                SuppliersQuery = _info.SqlQueryConfigured(MasterDataEntity.Suppliers)
+                SuppliersQuery = _info.SqlQueryConfigured(MasterDataEntity.Suppliers),
+                CustomersQuery = _info.SqlQueryConfigured(MasterDataEntity.Customers),
+                CustomerSites = _info.SqlCustomerSites.ToList()
             },
             Status = Enum.GetValues<MasterDataEntity>().Select(entity =>
             {
@@ -517,6 +608,7 @@ public sealed class MasterDataService
                     Updated = s?.Updated ?? 0,
                     Deactivated = s?.Deactivated ?? 0,
                     Skipped = s?.Skipped ?? 0,
+                    Linked = s?.Linked ?? 0,
                     Error = s?.Error,
                     NextRunAt = kind == SyncSourceKind.None ? (DateTime?)null : NextRun(settings, s) is DateTime next ? (next < _clock.UtcNow ? _clock.UtcNow : next) : (DateTime?)null
                 };
@@ -541,15 +633,18 @@ public sealed class MasterDataService
         var items = ParseSource(v, input.Items, "items");
         var productTypes = ParseSource(v, input.ProductTypes, "productTypes");
         var suppliers = ParseSource(v, input.Suppliers, "suppliers");
+        var customers = ParseSource(v, input.Customers, "customers");
         v.Require(MasterDataSettings.ScheduleChoices.Contains(input.ScheduleHours), "scheduleHours", "Choose one of the offered schedules.");
         v.ThrowIfInvalid();
         var settings = await _store.SettingsAsync(ct);
-        var before = $"items {settings.Items}, product types {settings.ProductTypes}, suppliers {settings.Suppliers}, every {settings.ScheduleHours} h";
+        string Describe() => $"items {settings.Items}, product types {settings.ProductTypes}, suppliers {settings.Suppliers}, customers {settings.Customers}, every {settings.ScheduleHours} h";
+        var before = Describe();
         settings.Items = items;
         settings.ProductTypes = productTypes;
         settings.Suppliers = suppliers;
+        settings.Customers = customers;
         settings.ScheduleHours = input.ScheduleHours;
-        var after = $"items {settings.Items}, product types {settings.ProductTypes}, suppliers {settings.Suppliers}, every {settings.ScheduleHours} h";
+        var after = Describe();
         await _store.SaveSettingsAsync(settings, ct);
         _audit.Record("Settings", null, "Data sync", "Data sync set up: " + after + ".", before == after ? Array.Empty<AuditChange>() : new[] { new AuditChange("Data sync", before, after) });
         await _db.SaveChangesAsync(ct);
@@ -577,6 +672,7 @@ public sealed class MasterDataService
         var items = Clean(input.ItemsQuery, "itemsQuery", "The items query", 4000);
         var productTypes = Clean(input.ProductTypesQuery, "productTypesQuery", "The product types query", 4000);
         var suppliers = Clean(input.SuppliersQuery, "suppliersQuery", "The suppliers query", 4000);
+        var customers = Clean(input.CustomersQuery, "customersQuery", "The customers query", 4000);
         v.ThrowIfInvalid();
         var settings = await _store.SettingsAsync(ct);
         settings.PowerBi = new PowerBiSettings
@@ -587,7 +683,8 @@ public sealed class MasterDataService
             DatasetId = dataset,
             ItemsQuery = items,
             ProductTypesQuery = productTypes,
-            SuppliersQuery = suppliers
+            SuppliersQuery = suppliers,
+            CustomersQuery = customers
         };
         await _store.SaveSettingsAsync(settings, ct);
         _audit.Record("Settings", null, "Power BI", $"Power BI connection saved (tenant {Show(tenant)}, client {Show(client)}, workspace {Show(workspace)}, dataset {Show(dataset)}).", Array.Empty<AuditChange>());
@@ -644,7 +741,7 @@ public sealed class MasterDataService
         }
         else
         {
-            throw new InputValidationException("entity", "Entity must be Items, ProductTypes or Suppliers.");
+            throw new InputValidationException("entity", "Entity must be Items, ProductTypes, Suppliers or Customers.");
         }
         if (entities.Count == 0)
         {
@@ -664,6 +761,8 @@ public interface IMasterDataSourceInfo
     bool PowerBiSecretConfigured { get; }
     bool SqlConnectionConfigured { get; }
     bool SqlQueryConfigured(MasterDataEntity entity);
+    /// <summary>Site codes with their own customer query (MasterData:Sql:Sites:&lt;code&gt;:CustomersQuery).</summary>
+    IReadOnlyList<string> SqlCustomerSites { get; }
 }
 
 /// <summary>Settings › Items (admins): the item master with search and paging; typed by hand only while items are not synced.</summary>

@@ -13,6 +13,8 @@ internal static class FlowSteps
 {
     public static readonly Guid IncomingType = new("1b000000-0000-4000-8000-000000000001");
     public static readonly Guid SiteDk = new("5a000000-0000-4000-8000-000000000001");
+    public static readonly Guid SitePl = new("5a000000-0000-4000-8000-000000000002");
+    public static readonly Guid SiteIt = new("5a000000-0000-4000-8000-000000000003");
 
     public static async Task<T> OkAsync<T>(Task<HttpResponseMessage> call)
     {

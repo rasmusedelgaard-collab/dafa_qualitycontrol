@@ -139,6 +139,67 @@ public sealed class ProductionConfigTests : IClassFixture<ApiFactory>, IDisposab
         }
     }
 
+    /// <summary>A database as the previous version left it: without the customer list, the file name of attachments and an index.</summary>
+    private async Task OlderVersionAsync(string name, string? extraSql = null)
+    {
+        await using var db = SqliteDb(name);
+        await Initializer(db, Config(new() { ["Auth:Mode"] = "Dev" })).InitializeAsync();
+        await db.Database.ExecuteSqlRawAsync("DROP TABLE \"Customers\"");
+        await db.Database.ExecuteSqlRawAsync("DROP INDEX \"IX_Complaints_CustomerId\"");
+        await db.Database.ExecuteSqlRawAsync("ALTER TABLE \"ComplaintPhotos\" DROP COLUMN \"FileName\"");
+        if (extraSql is not null)
+        {
+            await db.Database.ExecuteSqlRawAsync(extraSql);
+        }
+        db.Settings.Add(new AppSetting { Id = Guid.NewGuid(), Key = "test.marker", Value = "kept" });
+        (await db.Settings.SingleAsync(s => s.Key == "schema.hash")).Value = "an-older-version";
+        await db.SaveChangesAsync();
+    }
+
+    private static readonly Dictionary<string, string?> TestSite = new() { ["Auth:Mode"] = "Dev", ["Database:RecreateOnModelChange"] = "true" };
+
+    [Fact]
+    public async Task Additive_change_on_the_test_site_is_applied_in_place_and_keeps_the_data()
+    {
+        await OlderVersionAsync("additive");
+        string hash;
+        await using (var db = SqliteDb("additive"))
+        {
+            await Initializer(db, Config(TestSite)).InitializeAsync();
+            hash = (await db.Settings.SingleAsync(s => s.Key == "schema.hash")).Value;
+        }
+        await using (var db = SqliteDb("additive"))
+        {
+            // The data is still there, the new table, column and index exist, and the fingerprint is current.
+            Assert.Equal("kept", (await db.Settings.SingleAsync(s => s.Key == "test.marker")).Value);
+            Assert.Equal(4, await db.Sites.CountAsync());
+            Assert.Equal(0, await db.Customers.CountAsync());
+            Assert.Empty(await db.ComplaintAttachments.Where(a => a.FileName != "").Select(a => a.FileName).ToListAsync());
+            Assert.Single(await db.Database.SqlQueryRaw<string>("SELECT name AS \"Value\" FROM sqlite_master WHERE type = 'index' AND name = 'IX_Complaints_CustomerId'").ToListAsync());
+            Assert.NotEqual("an-older-version", hash);
+            // A second start finds nothing to do.
+            await Initializer(db, Config(TestSite)).InitializeAsync();
+            Assert.Equal("kept", (await db.Settings.SingleAsync(s => s.Key == "test.marker")).Value);
+        }
+    }
+
+    [Fact]
+    public async Task Non_additive_change_on_the_test_site_still_recreates()
+    {
+        // A column the model no longer has cannot be reconciled in place.
+        await OlderVersionAsync("removed", "ALTER TABLE \"Sites\" ADD COLUMN \"Legacy\" TEXT NULL");
+        await using (var db = SqliteDb("removed"))
+        {
+            await Initializer(db, Config(TestSite)).InitializeAsync();
+        }
+        await using (var db = SqliteDb("removed"))
+        {
+            Assert.False(await db.Settings.AnyAsync(s => s.Key == "test.marker"));
+            Assert.Equal(4, await db.Sites.CountAsync());
+            Assert.Equal(0, await db.Customers.CountAsync());
+        }
+    }
+
     [Fact]
     public async Task Migrate_mode_is_refused_with_sqlite()
     {

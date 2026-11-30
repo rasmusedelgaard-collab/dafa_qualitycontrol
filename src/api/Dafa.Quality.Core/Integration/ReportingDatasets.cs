@@ -68,7 +68,8 @@ public static class ReportingDatasets
 
     public static readonly Dataset Complaints = new("complaints", "Customer complaints.", "receivedOn", new[]
     {
-        T("id"), T("number"), T("siteCode"), T("customerName"), T("customerReference"), D("receivedOn"), T("orderNo"), T("itemNo"), T("itemName"),
+        T("id"), T("number"), T("siteCode"), T("customerId", "The customer (customers dataset); empty when the complaint is not linked to the customer list"),
+        T("customerNumber", "ERP customer number"), T("customerName"), T("customerReference"), D("receivedOn"), T("orderNo"), T("itemNo"), T("itemName"),
         T("lotNo"), N("quantity"), T("unit"), T("defectTypeCode"), T("defectTypeName"), T("severity"), T("supplierNumber"), T("supplierName"),
         T("status", "Open, Investigating, Responded (answered), Closed"), B("justified", "Recorded with the answer; empty while undecided"), T("ownerName"),
         D("responseDue"), B("overdue"), N("daysToAnswer"), T("ncrId"), T("capaId"), DT("respondedAt"), DT("closedAt"), DT("createdAt")
@@ -100,7 +101,12 @@ public static class ReportingDatasets
         T("id"), T("number"), T("name"), T("country"), T("registrationNumber"), B("isActive")
     });
 
-    public static readonly IReadOnlyList<Dataset> All = new[] { Inspections, Defects, Capas, Ncrs, Complaints, SelfInspections, SupplierScores, Sites, Suppliers };
+    public static readonly Dataset Customers = new("customers", "The customers of the sites the key may read, from the ERP (a dimension; round 3, batch B).", null, new[]
+    {
+        T("id"), T("siteCode"), T("number", "ERP customer number"), T("name"), T("country"), B("isActive"), DT("syncedAt")
+    });
+
+    public static readonly IReadOnlyList<Dataset> All = new[] { Inspections, Defects, Capas, Ncrs, Complaints, SelfInspections, SupplierScores, Sites, Suppliers, Customers };
 
     public static Dataset? Find(string? name) => All.FirstOrDefault(d => string.Equals(d.Name, name, StringComparison.OrdinalIgnoreCase));
 }

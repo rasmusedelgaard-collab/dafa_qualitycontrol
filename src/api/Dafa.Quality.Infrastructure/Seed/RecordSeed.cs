@@ -186,6 +186,9 @@ public sealed partial class DatabaseInitializer
         Audit("Complaint", c2.Id, SiteDk, mette, c2.CreatedAt.AddHours(5), "Investigation started", $"Investigation of {c2.Number} started");
         var c3 = AddComplaint(SiteDk, "Harbour Marine Ltd.", null, 25, "Labels on two cartons show the wrong item number.",
             Severity.Minor, ComplaintStatus.Responded, jonas, 14, 2);
+        // Round 3, batch B: a name typed before the customer list existed that matches no customer,
+        // so the demo shows a complaint that is "not linked".
+        c3.CustomerName = "Harbour Marine Service ApS";
         c3.Justified = true;
         c3.Response = "Confirmed: the label printer used an old template on one shift. Correct labels sent; the template has been locked.";
         c3.RespondedAt = now.AddDays(-15);
@@ -204,7 +207,7 @@ public sealed partial class DatabaseInitializer
         {
             p++;
             var key = await Png($"complaints/{c.Id:N}", p, ((byte)120, (byte)120, (byte)130));
-            _db.ComplaintPhotos.Add(new ComplaintPhoto { Id = Guid.NewGuid(), ComplaintId = c.Id, FileKey = key, ContentType = "image/png", Size = 0, Caption = p == 1 ? "Returned goods" : "Customer's photo", UploadedAt = c.CreatedAt.AddMinutes(10), UploadedById = c.OwnerId });
+            _db.ComplaintAttachments.Add(new ComplaintAttachment { Id = Guid.NewGuid(), ComplaintId = c.Id, FileKey = key, FileName = $"photo-{p}.png", ContentType = "image/png", Size = 0, Caption = p == 1 ? "Returned goods" : "Customer's photo", UploadedAt = c.CreatedAt.AddMinutes(10), UploadedById = c.OwnerId });
         }
 
         // ----- P15: supplier self-inspections for the two demo supplier users -----

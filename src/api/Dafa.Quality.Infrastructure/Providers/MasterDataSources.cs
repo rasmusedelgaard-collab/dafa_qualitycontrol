@@ -14,9 +14,12 @@ namespace Dafa.Quality.Infrastructure.Providers;
 /// <summary>
 /// Master data from the ERP database, read only (Release 4). Like the order source
 /// (docs/ORDER_SOURCE.md) the connection and the query (or view) per entity are server settings:
-/// MasterData:Sql:ConnectionString, ItemsQuery, ProductTypesQuery, SuppliersQuery,
+/// MasterData:Sql:ConnectionString, ItemsQuery, ProductTypesQuery, SuppliersQuery, CustomersQuery,
 /// CommandTimeoutSeconds. MasterData:Sql:Provider is SqlServer (default) or Sqlite (tests and local
 /// trials only). Columns are read by name, see docs/RUNBOOK.md.
+/// Customers (round 3, batch B) belong to one site's ERP: either one CustomersQuery that returns a
+/// SiteCode column, or one query per site in MasterData:Sql:Sites:&lt;site code&gt;:CustomersQuery,
+/// optionally with that site's own ConnectionString (default: the master data connection).
 /// </summary>
 public sealed class SqlMasterDataSource : IMasterDataSource
 {
@@ -35,10 +38,41 @@ public sealed class SqlMasterDataSource : IMasterDataSource
 
     public bool ConnectionConfigured => !string.IsNullOrWhiteSpace(Section["ConnectionString"]);
 
-    public bool QueryConfigured(MasterDataEntity entity) => !string.IsNullOrWhiteSpace(Section[QueryKey(entity)]);
+    public bool QueryConfigured(MasterDataEntity entity) =>
+        entity == MasterDataEntity.Customers ? CustomerQueries().Count > 0 : !string.IsNullOrWhiteSpace(Section[QueryKey(entity)]);
+
+    /// <summary>Site codes with their own customer query.</summary>
+    public IReadOnlyList<string> CustomerSites => CustomerQueries().Where(q => q.Site is not null).Select(q => q.Site!).ToList();
+
+    /// <summary>The customer queries: the group-wide one (no site) and one per site, each with its connection.</summary>
+    private List<(string? Site, string Connection, string Query)> CustomerQueries()
+    {
+        var list = new List<(string? Site, string Connection, string Query)>();
+        var main = Section["ConnectionString"];
+        var all = Section[QueryKey(MasterDataEntity.Customers)];
+        if (!string.IsNullOrWhiteSpace(main) && !string.IsNullOrWhiteSpace(all))
+        {
+            list.Add((null, main, all));
+        }
+        foreach (var site in Section.GetSection("Sites").GetChildren())
+        {
+            var query = site[QueryKey(MasterDataEntity.Customers)];
+            var connection = string.IsNullOrWhiteSpace(site["ConnectionString"]) ? main : site["ConnectionString"];
+            if (!string.IsNullOrWhiteSpace(query) && !string.IsNullOrWhiteSpace(connection))
+            {
+                list.Add((site.Key, connection, query));
+            }
+        }
+        return list;
+    }
 
     public string? NotConfiguredReason(MasterDataEntity entity, MasterDataSettings settings)
     {
+        if (entity == MasterDataEntity.Customers)
+        {
+            return QueryConfigured(entity) ? null
+                : "The server has no customer query (MasterData:Sql:CustomersQuery, or MasterData:Sql:Sites:<site code>:CustomersQuery per site).";
+        }
         if (!ConnectionConfigured)
         {
             return "The ERP connection is not set up on the server (MasterData:Sql:ConnectionString).";
@@ -46,10 +80,10 @@ public sealed class SqlMasterDataSource : IMasterDataSource
         return QueryConfigured(entity) ? null : $"The server has no query for this (MasterData:Sql:{QueryKey(entity)}).";
     }
 
-    private DbConnection Open()
+    private DbConnection Open(string? connectionString = null)
     {
         var provider = (Section["Provider"] ?? "SqlServer").Trim();
-        var connectionString = Section["ConnectionString"];
+        connectionString ??= Section["ConnectionString"];
         return string.Equals(provider, "Sqlite", StringComparison.OrdinalIgnoreCase)
             ? new SqliteConnection(connectionString)
             : new SqlConnection(connectionString);
@@ -64,15 +98,30 @@ public sealed class SqlMasterDataSource : IMasterDataSource
         {
             throw new InvalidOperationException(reason);
         }
-        await using var connection = Open();
+        var rows = new List<MasterDataRow>();
+        if (entity == MasterDataEntity.Customers)
+        {
+            foreach (var (site, connection, query) in CustomerQueries())
+            {
+                await ReadAsync(connection, query, site, rows, cancellationToken);
+            }
+            return rows;
+        }
+        await ReadAsync(Section["ConnectionString"]!, Section[QueryKey(entity)]!, null, rows, cancellationToken);
+        return rows;
+    }
+
+    /// <summary>Runs one query and adds its rows; <paramref name="site"/> fills SiteCode when the query has none.</summary>
+    private async Task ReadAsync(string connectionString, string query, string? site, List<MasterDataRow> rows, CancellationToken cancellationToken)
+    {
+        await using var connection = Open(connectionString);
         await connection.OpenAsync(cancellationToken);
         await using var command = connection.CreateCommand();
-        command.CommandText = Section[QueryKey(entity)]!;
+        command.CommandText = query;
         command.CommandType = CommandType.Text;
         command.CommandTimeout = Timeout;
         await using var reader = await command.ExecuteReaderAsync(CommandBehavior.SequentialAccess, cancellationToken);
         var names = Enumerable.Range(0, reader.FieldCount).Select(reader.GetName).ToArray();
-        var rows = new List<MasterDataRow>();
         while (await reader.ReadAsync(cancellationToken))
         {
             if (rows.Count > MasterDataSyncService.MaxRows)
@@ -86,9 +135,12 @@ public sealed class SqlMasterDataSource : IMasterDataSource
             {
                 row.Set(names[i], values[i]);
             }
+            if (site is not null && !row.Has("SiteCode"))
+            {
+                row.Set("SiteCode", site);
+            }
             rows.Add(row);
         }
-        return rows;
     }
 
     public async Task<string> TestAsync(MasterDataSettings settings, CancellationToken cancellationToken)
@@ -351,4 +403,5 @@ public sealed class MasterDataSourceInfo : IMasterDataSourceInfo
     public bool PowerBiSecretConfigured => _powerBi.SecretConfigured;
     public bool SqlConnectionConfigured => _sql.ConnectionConfigured;
     public bool SqlQueryConfigured(MasterDataEntity entity) => _sql.QueryConfigured(entity);
+    public IReadOnlyList<string> SqlCustomerSites => _sql.CustomerSites;
 }

@@ -687,7 +687,7 @@ public sealed class RetentionService
         }
     }
 
-    /// <summary>Release 4, batch I: closed complaints with their photos (files first) and inspection links.</summary>
+    /// <summary>Release 4, batch I: closed complaints with their attachments (files first) and inspection links.</summary>
     private async Task DeleteComplaintsAsync(RetentionSettings settings, DateTime now, RetentionCountsDto removed, CancellationToken ct)
     {
         for (var batch = 0; batch < MaxBatches; batch++)
@@ -698,24 +698,24 @@ public sealed class RetentionService
                 break;
             }
             var ids = complaints.Select(c => c.Id).ToList();
-            var photos = await _db.ComplaintPhotos.Where(p => ids.Contains(p.ComplaintId)).ToListAsync(ct);
+            var attachments = await _db.ComplaintAttachments.Where(p => ids.Contains(p.ComplaintId)).ToListAsync(ct);
             var links = await _db.ComplaintInspections.Where(l => ids.Contains(l.ComplaintId)).ToListAsync(ct);
             var skipped = 0;
             foreach (var complaint in complaints)
             {
-                var mine = photos.Where(p => p.ComplaintId == complaint.Id).ToList();
+                var mine = attachments.Where(p => p.ComplaintId == complaint.Id).ToList();
                 if (!await DeleteFilesAsync(mine.Select(p => p.FileKey), "complaint " + complaint.Number, ct))
                 {
                     skipped++;
                     continue;
                 }
-                _db.ComplaintPhotos.RemoveRange(mine);
+                _db.ComplaintAttachments.RemoveRange(mine);
                 _db.ComplaintInspections.RemoveRange(links.Where(l => l.ComplaintId == complaint.Id));
                 _db.Complaints.Remove(complaint);
                 removed.Complaints++;
                 removed.Files += mine.Count;
                 _audit.Record("Complaint", complaint.Id, "Deleted by retention",
-                    $"Customer complaint {complaint.Number} (closed {complaint.ClosedAt:yyyy-MM-dd}) removed after {settings.ComplaintYears} years with {mine.Count} photo(s).",
+                    $"Customer complaint {complaint.Number} (closed {complaint.ClosedAt:yyyy-MM-dd}) removed after {settings.ComplaintYears} years with {mine.Count} attached file(s).",
                     Array.Empty<AuditChange>(), complaint.SiteId);
             }
             await _db.SaveChangesAsync(ct);

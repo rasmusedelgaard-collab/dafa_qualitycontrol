@@ -51,6 +51,15 @@ public sealed class Complaint
     /// <summary>CC-YYYY-NNNNN.</summary>
     public string Number { get; set; } = "";
     public Guid SiteId { get; set; }
+    /// <summary>
+    /// Round 3, batch B: the customer of the site's customer list. Null for a complaint logged
+    /// before customers were synced that could not be matched by name ("not linked"): its
+    /// <see cref="CustomerName"/> is the text typed then.
+    /// </summary>
+    public Guid? CustomerId { get; set; }
+    /// <summary>The ERP customer number, copied from the customer when linked.</summary>
+    public string? CustomerNo { get; set; }
+    /// <summary>The customer's name (from the customer list when linked, else the legacy text).</summary>
     public string CustomerName { get; set; } = "";
     /// <summary>The customer's own complaint number.</summary>
     public string? CustomerReference { get; set; }
@@ -96,12 +105,17 @@ public sealed class ComplaintInspection
     public Guid LinkedById { get; set; }
 }
 
-/// <summary>A photo of a complaint (from the customer or of the returned goods).</summary>
-public sealed class ComplaintPhoto
+/// <summary>
+/// A file attached to a complaint: a photo, a PDF, an Office document, an e-mail (.eml, .msg) or a
+/// text file (round 3, batch B; before that only photos, hence the table name ComplaintPhotos).
+/// </summary>
+public sealed class ComplaintAttachment
 {
     public Guid Id { get; set; }
     public Guid ComplaintId { get; set; }
     public string FileKey { get; set; } = "";
+    /// <summary>The name of the uploaded file (empty for photos added before round 3).</summary>
+    public string FileName { get; set; } = "";
     public string ContentType { get; set; } = "image/jpeg";
     public long Size { get; set; }
     public string? Caption { get; set; }

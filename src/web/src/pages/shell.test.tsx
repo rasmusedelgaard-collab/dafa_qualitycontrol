@@ -123,3 +123,18 @@ describe('sign-in and shell', () => {
     expect(within(dialog).getByText(/mette.holm@example.com/)).toBeInTheDocument();
   });
 });
+
+describe('top bar avatar', () => {
+  it('has an accessible name that contains its visible initials', async () => {
+    const { container } = renderApp('/');
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: /Sara Dahl/ }));
+    await screen.findByRole('heading', { name: 'Hello, Sara' });
+    const avatar = container.querySelector('button.topbar__avatar');
+    expect(avatar).not.toBeNull();
+    const initials = avatar?.textContent?.trim() ?? '';
+    expect(initials).toBe('SD');
+    expect(avatar?.getAttribute('aria-label')).toMatch(/^SD /);
+    expect(avatar?.getAttribute('aria-label')).toContain(initials);
+  });
+});

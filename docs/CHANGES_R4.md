@@ -160,3 +160,12 @@ Source: go/no-go page and approval of the instruction-documents mockup.
 ## Batch E: performance (last)
 
 - [x] E1 Measure and optimise site performance (numbers before and after in `docs/PERFORMANCE.md`).
+
+## Change list round 3, batch B: customers, complaint files, complaints and NCRs on the dashboards (2026-11-30)
+
+- [x] Customers as master data: one list per site, synced from the ERP (one query with a site column or one query per site) or Power BI like items and suppliers; read only under Settings › Customers; demo customers on the test site. A complaint picks its customer from its site's list (searchable); complaints typed before are linked by name when exactly one customer of the site matches, at start-up and after each sync, and the rest show "Not in customer list" until the customer is chosen.
+- [x] Complaint files: several at once or a photo from the camera; PDF, images (JPEG, PNG, WebP, GIF, HEIC), Word, Excel, PowerPoint, e-mails (.eml, .msg) and text (.txt, .csv), recognised by their content, never HTML, SVG or scripts; images show as thumbnails with a viewer, PDFs open in a new tab, every file downloads with its name; removing follows the edit rule.
+- [x] The supplier on the complaint form is a searchable list (number and name).
+- [x] Dashboards: customer and item filters (searchable, like the others), a visible Clear filters button, a suppliers table (sortable, a row opens the supplier) and sections for complaints and NCRs: KPIs with the period before, trend by month, open now by status and age (0–30, 31–90, over 90 days), and the largest customers, suppliers, defect categories or defect types; every figure opens the register with the same filters; one CSV of both. The supplier page shows its NCRs and complaints (tiles and the open ones) with links to the registers; the scorecard has NCR and complaint columns.
+- [x] The complaint and NCR registers keep their filters in the address (drill-down), with customer, "not in customer list", defect category, item and dates on complaints and defect type, item and dates on NCRs.
+- [x] Test site: a change that only adds tables, columns or indexes is applied in place, so the test data survives this deploy; anything else still recreates.

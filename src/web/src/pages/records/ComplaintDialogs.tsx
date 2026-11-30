@@ -1,9 +1,9 @@
-import { useState } from 'react';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useEffect, useState } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import { SEVERITIES, type Complaint, type ComplaintInput, type ComplaintLinkKind, type Id, type Severity } from '../../api/types';
 import { qk, useApi, useLookups, useSites } from '../../app/context';
-import { Button, Field, Modal, NumberValueInput, Segmented, Select, Textarea, TextInput, useToast } from '../../components';
+import { Button, Field, Modal, NumberValueInput, SearchSelect, Segmented, Select, Textarea, TextInput, useToast } from '../../components';
 import { useT, useText, type MessageKey } from '../../i18n';
 import { fieldErrors, isConflict } from '../../lib/errors';
 import { useOwnerOptions } from '../capa/labels';
@@ -35,6 +35,9 @@ export interface ComplaintSource {
 
 interface FormState {
   siteId: Id;
+  /** Round 3, batch B: the customer of the site's customer list ('' while none is chosen). */
+  customerId: Id | '';
+  /** Free text: a site without a customer list, or the text of a complaint not linked yet. */
   customerName: string;
   customerReference: string;
   receivedOn: string;
@@ -52,6 +55,51 @@ interface FormState {
   responseDue: string;
 }
 
+/** The name as CustomerLinks.NameKey compares it: case, full stops, commas and extra spaces ignored. */
+const nameKey = (name: string) => name.trim().toLowerCase().replace(/[.,]/g, '').replace(/\s+/g, ' ');
+
+/**
+ * The customer of a complaint: picked from the site's customer list; free text only for a site
+ * that has no list. A complaint logged before the list keeps its text until a customer is chosen.
+ */
+function CustomerField({ f, set, errors, isNew }: { f: FormState; set: (p: Partial<FormState>) => void; errors: Record<string, string>; isNew: boolean }) {
+  const api = useApi();
+  const t = useT();
+  const customers = useQuery({ queryKey: qk.customers('lookup', f.siteId), queryFn: () => api.lookupCustomers(f.siteId), enabled: !!f.siteId, staleTime: 5 * 60_000 });
+  const list = customers.data ?? [];
+  // A name from an inspection's order: the same customer of the list when the name matches.
+  const match = !f.customerId && f.customerName ? list.find((c) => nameKey(c.name) === nameKey(f.customerName)) : undefined;
+  useEffect(() => {
+    if (match) set({ customerId: match.id, customerName: match.name });
+  }, [match, set]);
+  const error = errors.customerId ?? errors.customerName;
+  if (customers.isSuccess && list.length === 0) {
+    return (
+      <Field label={t('complaint.customer')} error={error}>
+        {(p) => <TextInput {...p} value={f.customerName} onChange={(e) => set({ customerName: e.target.value })} maxLength={200} />}
+      </Field>
+    );
+  }
+  const legacy = !isNew && !f.customerId && f.customerName ? f.customerName : null;
+  return (
+    <Field label={t('complaint.customer')} error={error} hint={legacy ? t('complaint.customerLegacy', { name: legacy }) : undefined}>
+      {(p) => (
+        <SearchSelect
+          {...p}
+          variant="field"
+          label={t('complaint.customer')}
+          searchFrom={0}
+          disabled={customers.isLoading}
+          placeholder={legacy ?? t('complaint.chooseCustomer')}
+          options={list.map((c) => ({ value: c.id, label: c.name, hint: [c.number, c.country].filter(Boolean).join(' · ') }))}
+          value={f.customerId || undefined}
+          onChange={(v) => set({ customerId: v, customerName: list.find((c) => c.id === v)?.name ?? f.customerName })}
+        />
+      )}
+    </Field>
+  );
+}
+
 function ComplaintFields({ f, set, errors, isNew, fromInspection }: { f: FormState; set: (p: Partial<FormState>) => void; errors: Record<string, string>; isNew: boolean; fromInspection: boolean }) {
   const t = useT();
   const text = useText();
@@ -62,13 +110,11 @@ function ComplaintFields({ f, set, errors, isNew, fromInspection }: { f: FormSta
     <>
       {isNew && !fromInspection && sites.length > 1 ? (
         <Field label={t('common.site')} error={errors.siteId}>
-          {(p) => <Select {...p} options={sites.map((s) => ({ value: s.id, label: `${s.code} – ${s.name}` }))} value={f.siteId} onChange={(e) => set({ siteId: e.target.value })} />}
+          {(p) => <Select {...p} options={sites.map((s) => ({ value: s.id, label: `${s.code} – ${s.name}` }))} value={f.siteId} onChange={(e) => set({ siteId: e.target.value, customerId: '', customerName: '' })} />}
         </Field>
       ) : null}
       <div className="form-row">
-        <Field label={t('complaint.customer')} error={errors.customerName}>
-          {(p) => <TextInput {...p} value={f.customerName} onChange={(e) => set({ customerName: e.target.value })} maxLength={200} />}
-        </Field>
+        <CustomerField f={f} set={set} errors={errors} isNew={isNew} />
         <Field label={t('complaint.reference')} error={errors.customerReference} optional>
           {(p) => <TextInput {...p} value={f.customerReference} onChange={(e) => set({ customerReference: e.target.value })} maxLength={100} />}
         </Field>
@@ -118,7 +164,18 @@ function ComplaintFields({ f, set, errors, isNew, fromInspection }: { f: FormSta
         {(p) => <Textarea {...p} rows={4} maxLength={4000} value={f.description} onChange={(e) => set({ description: e.target.value })} />}
       </Field>
       <Field label={t('defect.supplier')} error={errors.supplierId} optional hint={t('complaint.supplierHint')}>
-        {(p) => <Select {...p} placeholder={t('common.none')} options={suppliers.map((s) => ({ value: s.id, label: `${s.name} (${s.number})` }))} value={f.supplierId} onChange={(e) => set({ supplierId: e.target.value })} />}
+        {(p) => (
+          <SearchSelect
+            {...p}
+            variant="field"
+            label={t('defect.supplier')}
+            allLabel={t('common.none')}
+            searchFrom={0}
+            options={suppliers.filter((s) => s.isActive || s.id === f.supplierId).map((s) => ({ value: s.id, label: s.name, hint: s.number }))}
+            value={f.supplierId || undefined}
+            onChange={(v) => set({ supplierId: v })}
+          />
+        )}
       </Field>
       <div className="form-row">
         <Field label={t('capa.owner')} error={errors.ownerId} optional={isNew}>
@@ -133,7 +190,8 @@ function ComplaintFields({ f, set, errors, isNew, fromInspection }: { f: FormSta
 }
 
 const toInput = (f: FormState): ComplaintInput => ({
-  customerName: f.customerName.trim(),
+  customerId: f.customerId || null,
+  customerName: f.customerId ? null : f.customerName.trim(),
   customerReference: f.customerReference.trim() || null,
   receivedOn: f.receivedOn || null,
   orderNo: f.orderNo.trim() || null,
@@ -160,6 +218,7 @@ export function NewComplaintDialog({ source, onClose }: { source?: ComplaintSour
   const { errors, onError } = useFormErrors();
   const [f, setF] = useState<FormState>({
     siteId: source?.siteId ?? sites[0]?.id ?? '',
+    customerId: '',
     customerName: source?.customerName ?? '',
     customerReference: '',
     receivedOn: utcToday(),
@@ -222,6 +281,7 @@ export function EditComplaintDialog({ complaint: c, onDone, onConflict, onClose 
   const { errors, onError } = useFormErrors(onConflict);
   const [f, setF] = useState<FormState>({
     siteId: c.siteId,
+    customerId: c.customerId ?? '',
     customerName: c.customerName,
     customerReference: c.customerReference ?? '',
     receivedOn: c.receivedOn,

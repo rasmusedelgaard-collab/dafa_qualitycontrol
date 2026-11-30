@@ -11,10 +11,10 @@ import { formatNumber } from '../../lib/displayFormat';
 import { isConflict } from '../../lib/errors';
 import { NotFound } from '../NotFound';
 import { RESULT_TONE, STATUS_TONE } from '../inspect/labels';
-import { ComplaintPills } from './ComplaintList';
+import { ComplaintPills, CustomerName } from './ComplaintList';
 import { CloseComplaintDialog, ComplaintNcrDialog, EditComplaintDialog, LinkDialog, RespondDialog } from './ComplaintDialogs';
 import { recordHistoryLabel } from './labels';
-import { RecordPhotos } from './RecordPhotos';
+import { ComplaintFiles } from './ComplaintFiles';
 
 type Dialog = 'edit' | 'respond' | 'close' | 'reopen' | 'link' | 'ncr';
 
@@ -82,7 +82,9 @@ export function ComplaintDetail() {
           <h1 className="h1">{c.number}</h1>
           <ComplaintPills c={c} />
         </div>
-        <p className="capa-title">{c.customerName}</p>
+        <p className="capa-title">
+          <CustomerName c={c} />
+        </p>
         <p className="caption">
           {c.siteCode} · {t('capa.raisedBy', { name: c.createdByName, time: formatDateTime(c.createdAt) })}
         </p>
@@ -171,16 +173,8 @@ export function ComplaintDetail() {
           </Card>
 
           <Card pad>
-            <CardTitle>{t('complaint.photos')}</CardTitle>
-            <RecordPhotos
-              photos={c.photos}
-              url={(p) => api.complaintPhotoUrl(c.id, p)}
-              editable={can.canLink}
-              onAdd={(file) => api.addComplaintPhoto(c.id, file)}
-              onDelete={(p) => api.deleteComplaintPhoto(c.id, p)}
-              onDone={put}
-              testId="complaint-photo-input"
-            />
+            <CardTitle>{t('complaint.files')}</CardTitle>
+            <ComplaintFiles complaint={c} onDone={put} />
           </Card>
 
           <Card pad>

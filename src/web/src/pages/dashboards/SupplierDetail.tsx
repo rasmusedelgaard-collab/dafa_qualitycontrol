@@ -11,8 +11,12 @@ import { formatMoney } from '../../lib/format';
 import { NotFound } from '../NotFound';
 import { CapaCards } from '../capa/CapaCards';
 import { NOT_CLOSED } from '../capa/labels';
+import { NcrCards } from '../flow/NcrCards';
+import { NCR_NOT_CLOSED } from '../flow/labels';
+import { ComplaintCards } from '../records/ComplaintList';
+import { COMPLAINT_NOT_CLOSED } from '../records/labels';
 import { Pareto } from './Dashboards';
-import { dec, money, monthRange, pct, registerLink, useDashboardFilters, useRatingHint } from './dashboardUtils';
+import { dec, money, monthRange, pct, recordLink, registerLink, useDashboardFilters, useRatingHint } from './dashboardUtils';
 import { DashboardHead, KpiTile, StatTile, TrendCard } from './shared';
 import { SupplierSamplingCard } from './SupplierSampling';
 import { RatingPill } from './Suppliers';
@@ -35,6 +39,17 @@ export function SupplierDetail() {
     queryKey: qk.capas('supplier', id, query.siteId),
     queryFn: () => api.getCapas({ supplierId: id, siteId: query.siteId, status: NOT_CLOSED, pageSize: 20 }),
     enabled: allowed && permissions(me).canSeeCapa,
+  });
+  // Round 3, batch B: the supplier's open NCRs and complaints.
+  const ncrs = useQuery({
+    queryKey: qk.ncrs('supplier', id, query.siteId),
+    queryFn: () => api.getNcrs({ supplierId: id, siteId: query.siteId, status: NCR_NOT_CLOSED, pageSize: 10 }),
+    enabled: allowed && permissions(me).canSeeNcr,
+  });
+  const complaints = useQuery({
+    queryKey: qk.complaints('supplier', id, query.siteId),
+    queryFn: () => api.getComplaints({ supplierId: id, siteId: query.siteId, status: COMPLAINT_NOT_CLOSED, pageSize: 10 }),
+    enabled: allowed && permissions(me).canSeeComplaints,
   });
 
   if (!allowed) {
@@ -63,6 +78,8 @@ export function SupplierDetail() {
     setRange(r.from, r.to);
   };
   const capaLink = `/capa?supplier=${id}${query.siteId ? `&site=${query.siteId}` : ''}`;
+  const records = (path: '/complaints' | '/ncr', open = false) => recordLink(path, scoped, {}, open);
+  const perms = permissions(me);
 
   return (
     <div className="page dash">
@@ -102,6 +119,8 @@ export function SupplierDetail() {
               }
             />
             <StatTile label={t('sup.capas')} value={formatNumber(s.openCapas)} hint={t('sup.overdueHint', { n: s.overdueCapas })} tone={s.overdueCapas > 0 ? 'bad' : undefined} />
+            {perms.canSeeNcr ? <StatTile label={t('nav.ncr')} value={formatNumber(s.ncrs)} hint={t('sup.ncrsHint')} to={records('/ncr')} /> : null}
+            {perms.canSeeComplaints ? <StatTile label={t('nav.complaints')} value={formatNumber(s.complaints)} hint={t('sup.complaintsHint')} to={records('/complaints')} /> : null}
           </section>
 
           <p className="caption sup-hint">{hint}</p>
@@ -149,6 +168,52 @@ export function SupplierDetail() {
               <CapaCards caption={t('sup.openCapas')} rows={capas.data!.items} />
             )}
           </Card>
+
+          {perms.canSeeNcr ? (
+            <Card pad className="dash-card">
+              <CardTitle
+                action={
+                  <Link className="link-btn" to={records('/ncr', true)}>
+                    {t('sup.allNcrs')}
+                  </Link>
+                }
+              >
+                {t('sup.openNcrs')}
+              </CardTitle>
+              {ncrs.isLoading ? (
+                <SkeletonRows rows={2} label={t('common.loading')} />
+              ) : ncrs.isError ? (
+                <ErrorState onRetry={() => void ncrs.refetch()} />
+              ) : (ncrs.data?.items.length ?? 0) === 0 ? (
+                <EmptyState compact title={t('sup.noNcrs')} />
+              ) : (
+                <NcrCards caption={t('sup.openNcrs')} rows={ncrs.data!.items} />
+              )}
+            </Card>
+          ) : null}
+
+          {perms.canSeeComplaints ? (
+            <Card pad className="dash-card">
+              <CardTitle
+                action={
+                  <Link className="link-btn" to={records('/complaints', true)}>
+                    {t('sup.allComplaints')}
+                  </Link>
+                }
+              >
+                {t('sup.openComplaints')}
+              </CardTitle>
+              {complaints.isLoading ? (
+                <SkeletonRows rows={2} label={t('common.loading')} />
+              ) : complaints.isError ? (
+                <ErrorState onRetry={() => void complaints.refetch()} />
+              ) : (complaints.data?.items.length ?? 0) === 0 ? (
+                <EmptyState compact title={t('sup.noComplaints')} />
+              ) : (
+                <ComplaintCards caption={t('sup.openComplaints')} rows={complaints.data!.items} />
+              )}
+            </Card>
+          ) : null}
 
           <SupplierSamplingCard supplierId={id} />
         </>

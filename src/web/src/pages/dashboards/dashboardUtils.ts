@@ -35,7 +35,7 @@ export function presetRange(preset: Preset, today = todayIso()): { from: string;
 }
 
 /** Address parameter of each filter. */
-const PARAM = { siteId: 'site', inspectionTypeId: 'type', productTypeId: 'product', supplierId: 'supplier' } as const;
+const PARAM = { siteId: 'site', inspectionTypeId: 'type', productTypeId: 'product', supplierId: 'supplier', customerId: 'customer', itemNo: 'item' } as const;
 export type FilterKey = keyof typeof PARAM;
 
 /** Longest custom period the API accepts (24 months plus a leap day, DashboardService.MaxDays). */
@@ -56,7 +56,8 @@ export function rangeProblem(from: string, to: string): 'order' | 'long' | null 
 
 /**
  * The dashboard filters, kept in the address so the tabs, the supplier pages and a shared link
- * show the same thing: `p` (preset) or `from`/`to` (custom period), and the four filters.
+ * show the same thing: `p` (preset) or `from`/`to` (custom period), and the filters (round 3,
+ * batch B: also the customer and the item).
  */
 export function useDashboardFilters() {
   const [params, setParams] = useSearchParams();
@@ -70,6 +71,8 @@ export function useDashboardFilters() {
     inspectionTypeId: params.get(PARAM.inspectionTypeId) || undefined,
     productTypeId: params.get(PARAM.productTypeId) || undefined,
     supplierId: params.get(PARAM.supplierId) || undefined,
+    customerId: params.get(PARAM.customerId) || undefined,
+    itemNo: params.get(PARAM.itemNo) || undefined,
   };
   const update = (patch: Record<string, string | undefined>) =>
     setParams(
@@ -89,13 +92,13 @@ export function useDashboardFilters() {
     range,
     filters,
     query: { ...range, ...filters } as DashboardQuery,
-    /** Any of the four filters set (the period does not count). */
+    /** Any filter set (the period does not count). */
     filtered: Object.values(filters).some(Boolean),
     setPreset: (p: Preset) => update({ p: p === '90d' ? undefined : p, from: undefined, to: undefined }),
     /** A custom period (both days inclusive); the caller checks it with rangeProblem first. */
     setRange: (f: string, t: string) => update({ from: f, to: t, p: undefined }),
     setFilter: (key: FilterKey, value: string | undefined) => update({ [PARAM[key]]: value }),
-    clearFilters: () => update({ site: undefined, type: undefined, product: undefined, supplier: undefined }),
+    clearFilters: () => update(Object.fromEntries(Object.values(PARAM).map((p) => [p, undefined]))),
   };
 }
 
@@ -117,6 +120,28 @@ export function registerLink(path: '/inspections' | '/defects', query: Dashboard
   for (const [k, v] of Object.entries(extra)) add(k, v);
   const s = sp.toString();
   return s ? `${path}?${s}` : path;
+}
+
+/**
+ * Round 3, batch B: the complaint or NCR register of what a dashboard figure counts. The records
+ * of the period (received / raised), or with `open` those not closed now, whatever their date.
+ */
+export function recordLink(path: '/complaints' | '/ncr', query: DashboardQuery, extra: Record<string, string | undefined> = {}, open = false): string {
+  const sp = new URLSearchParams();
+  const add = (k: string, v: string | undefined) => {
+    if (v) sp.set(k, v);
+  };
+  if (!open) {
+    add('status', 'all');
+    add('from', query.from);
+    add('to', query.to);
+  }
+  add('site', query.siteId);
+  add('supplier', query.supplierId);
+  if (path === '/complaints') add('customer', query.customerId);
+  add('item', query.itemNo);
+  for (const [k, v] of Object.entries(extra)) add(k, v);
+  return `${path}?${sp.toString()}`;
 }
 
 /** The first and last day of a month ("2026-09"), cut to the period. */
@@ -170,7 +195,7 @@ export function useRatingHint(): string {
   return t('sup.formula', { critical: CRITICAL_PENALTY, overdue: OVERDUE_CAPA_PENALTY });
 }
 
-type SortKey = 'score' | 'name' | 'inspections' | 'passRate' | 'per100' | 'critical' | 'copq' | 'capas';
+type SortKey = 'score' | 'name' | 'inspections' | 'passRate' | 'per100' | 'critical' | 'copq' | 'capas' | 'ncrs' | 'complaints';
 const value: Record<SortKey, (s: SupplierScore) => number | string | null> = {
   score: (s) => s.score,
   name: (s) => s.name.toLowerCase(),
@@ -180,6 +205,8 @@ const value: Record<SortKey, (s: SupplierScore) => number | string | null> = {
   critical: (s) => s.critical,
   copq: (s) => s.copq,
   capas: (s) => s.openCapas * 1000 + s.overdueCapas,
+  ncrs: (s) => s.ncrs,
+  complaints: (s) => s.complaints,
 };
 
 /** Sorted by a field; `-field` is descending. Suppliers without a value go last either way. */

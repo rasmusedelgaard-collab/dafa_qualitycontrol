@@ -3615,6 +3615,75 @@ button.audit-card:focus-visible {
 .complaint-link > a {
   font-weight: 600;
 }
+/* Round 3, batch B: customer number and name; files of a complaint. */
+.customer-name {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  min-width: 0;
+}
+.customer-name__no {
+  font-variant-numeric: tabular-nums;
+  color: var(--text-2);
+}
+.complaint-files__list {
+  list-style: none;
+  margin: 0 0 12px;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+.complaint-file {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+.complaint-file__icon {
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+  width: 72px;
+  height: 72px;
+  border-radius: 8px;
+  background: var(--track);
+  color: var(--text-2);
+}
+.complaint-file__body {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-width: 0;
+  gap: 2px;
+}
+.complaint-file__name {
+  font-weight: 600;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.complaint-file__caption {
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.complaint-file__actions {
+  display: flex;
+  flex: 0 0 auto;
+  gap: 4px;
+}
+.complaint-files__add {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+@media (max-width: 480px) {
+  .complaint-file .photo-strip__thumb,
+  .complaint-file__icon {
+    width: 48px;
+    height: 48px;
+  }
+}
 .self-answer {
   margin: 4px 0 0;
   font-weight: 600;

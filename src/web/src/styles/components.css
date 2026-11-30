@@ -594,6 +594,25 @@
   font-size: 13px;
   color: var(--text-2);
 }
+/* Round 3, batch B: the searchable select as a form control (customer, supplier). */
+.ssel--field {
+  display: flex;
+  flex: 1 1 auto;
+  width: 100%;
+}
+.ssel__field {
+  display: flex;
+  align-items: center;
+  text-align: left;
+  cursor: pointer;
+}
+.ssel__field--empty {
+  color: var(--placeholder);
+}
+.ssel--field .ssel__pop {
+  width: 100%;
+  max-width: none;
+}
 .th-inner {
   display: inline-flex;
   align-items: center;

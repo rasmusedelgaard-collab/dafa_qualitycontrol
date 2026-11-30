@@ -1,10 +1,10 @@
 import { useState } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
 import type { NcrListItem, NcrQuery } from '../../api/types';
 import { permissions, qk, useApi, useLookups, useMe, useSites } from '../../app/context';
 import { Button, Card, ChipSelect, EmptyState, ErrorState, Pager, SearchSelect, SkeletonRows, Table, TextInput, usePaging, useToast, type Column } from '../../components';
-import { useT, type MessageKey } from '../../i18n';
+import { useT, useText, type MessageKey } from '../../i18n';
 import { formatDate } from '../../lib/dates';
 import { formatNumber } from '../../lib/displayFormat';
 import { saveBlob } from '../../lib/format';
@@ -12,8 +12,12 @@ import { NewNcrDialog } from './FlowDialogs';
 import { NCR_DISPOSITIONS, NCR_NOT_CLOSED, NCR_STATUSES } from './labels';
 import { NcrCards, NcrPills } from './NcrCards';
 import { useDebouncedValue } from '../../lib/useDebouncedValue';
+import { useUrlFilters, useUrlSearchText } from '../../lib/urlFilters';
 
 const MINE = 'mine';
+
+/** Address parameters of the register's filters (also used by dashboard drill-downs). */
+const FILTER_PARAMS = ['site', 'status', 'supplier', 'disposition', 'review', 'dtype', 'item', 'from', 'to'] as const;
 
 /** Manage › NCR: material on hold, its review and disposition, with filters and CSV. */
 export function NcrList() {
@@ -23,16 +27,24 @@ export function NcrList() {
   const toast = useToast();
   const navigate = useNavigate();
   const sites = useSites();
-  const { suppliers } = useLookups();
+  const text = useText();
+  const { suppliers, defectCategories } = useLookups();
   const perms = permissions(me);
-  const [params] = useSearchParams();
-  const [filters, setFilters] = useState<NcrQuery>(() => ({
-    status: params.get('status') || NCR_NOT_CLOSED,
-    siteId: params.get('site') || undefined,
-    supplierId: params.get('supplier') || undefined,
-    reviewByMe: params.get('review') === '1' || undefined,
-  }));
-  const [q, setQ] = useState(params.get('q') ?? '');
+  const url = useUrlFilters();
+  // Not closed unless the address says otherwise ("all", a status, or a dashboard drill-down with a period).
+  const status = url.get('status');
+  const filters: NcrQuery = {
+    status: status === 'all' ? undefined : (status ?? (url.get('from') ? undefined : NCR_NOT_CLOSED)),
+    siteId: url.get('site'),
+    supplierId: url.get('supplier'),
+    disposition: url.get('disposition'),
+    reviewByMe: url.get('review') === '1' || undefined,
+    defectTypeId: url.get('dtype'),
+    itemNo: url.get('item'),
+    from: url.get('from'),
+    to: url.get('to'),
+  };
+  const [q, setQ] = useUrlSearchText(url.get('q'));
   const [creating, setCreating] = useState(false);
   const search = useDebouncedValue(q.trim());
   const query: NcrQuery = { ...filters, q: search || undefined };
@@ -43,8 +55,10 @@ export function NcrList() {
     enabled: perms.canSeeNcr,
   });
   const exportCsv = useMutation({ mutationFn: () => api.exportNcrs(query), onSuccess: (f) => saveBlob(f.blob, f.fileName), onError: (e) => toast.error(e) });
-  const set = (patch: Partial<NcrQuery>) => setFilters((f) => ({ ...f, ...patch }));
   const all = t('inspect.all');
+  const filtered = FILTER_PARAMS.some((k) => url.get(k));
+  const setStatus = (v: string) => url.set({ status: v || 'all' });
+  const typeOpts = defectCategories.flatMap((c) => c.types.map((x) => ({ value: x.id, label: text(x.name), hint: text(c.name) })));
   const statusOpts = [{ value: NCR_NOT_CLOSED, label: t('ncr.notClosed') }, ...NCR_STATUSES.map((s) => ({ value: s, label: t(`ncr.status.${s}` as MessageKey) }))];
   const dispositionOpts = NCR_DISPOSITIONS.map((d) => ({ value: d, label: t(`disposition.${d}` as MessageKey) }));
   const supplierOpts = suppliers.map((s) => ({ value: s.id, label: s.name, hint: s.number }));
@@ -60,20 +74,20 @@ export function NcrList() {
       </div>
     );
   }
-  const heading = (label: string, options: { value: string; label: string; hint?: string }[], value: string | undefined, onChange: (v: string) => void) => (
-    <SearchSelect variant="icon" label={label} allLabel={all} options={options} value={value} onChange={onChange} />
+  const heading = (label: string, param: string, options: { value: string; label: string; hint?: string }[], value: string | undefined) => (
+    <SearchSelect variant="icon" label={label} allLabel={all} options={options} value={value} onChange={(v) => url.set({ [param]: v || (param === 'status' ? 'all' : undefined) })} />
   );
   const columns: Column<NcrListItem>[] = [
     { key: 'number', header: t('inspect.number'), className: 'nowrap', render: (x) => <strong>{x.number}</strong> },
     { key: 'item', header: t('inspect.item'), className: 'cell-wide', render: (x) => [x.itemNo, x.itemName].filter(Boolean).join(' ') },
-    { key: 'status', header: t('inspect.status'), filter: heading(t('inspect.status'), statusOpts, filters.status, (v) => set({ status: v || undefined })), render: (x) => <NcrPills small ncr={{ status: x.status, disposition: null, waitingForMe: x.waitingForMe }} /> },
-    { key: 'disposition', header: t('ncr.disposition'), filter: heading(t('ncr.disposition'), dispositionOpts, filters.disposition, (v) => set({ disposition: v || undefined })), render: (x) => (x.disposition ? t(`disposition.${x.disposition}` as MessageKey) : '–') },
+    { key: 'status', header: t('inspect.status'), filter: heading(t('inspect.status'), 'status', statusOpts, filters.status), render: (x) => <NcrPills small ncr={{ status: x.status, disposition: null, waitingForMe: x.waitingForMe }} /> },
+    { key: 'disposition', header: t('ncr.disposition'), filter: heading(t('ncr.disposition'), 'disposition', dispositionOpts, filters.disposition), render: (x) => (x.disposition ? t(`disposition.${x.disposition}` as MessageKey) : '–') },
     { key: 'qty', header: t('ncr.quantityHeld'), className: 'num nowrap', render: (x) => `${formatNumber(x.quantity, 2)} ${x.unit}` },
     { key: 'location', header: t('ncr.location'), className: 'col-optional', render: (x) => x.location },
     { key: 'held', header: t('ncr.heldSince'), className: 'nowrap', render: (x) => `${formatDate(x.heldSince)} · ${t('ncr.daysHeld', { n: x.daysHeld })}` },
     { key: 'review', header: t('ncr.review'), className: 'nowrap col-optional', render: (x) => (x.reviewers ? `${x.recommendations} / ${x.reviewers}` : '–') },
-    { key: 'site', header: t('common.site'), filter: sites.length > 1 ? heading(t('common.site'), siteOpts, filters.siteId, (v) => set({ siteId: v || undefined })) : undefined, render: (x) => x.siteCode },
-    { key: 'supplier', header: t('defect.supplier'), filter: heading(t('defect.supplier'), supplierOpts, filters.supplierId, (v) => set({ supplierId: v || undefined })), render: (x) => x.supplierName ?? '–' },
+    { key: 'site', header: t('common.site'), filter: sites.length > 1 ? heading(t('common.site'), 'site', siteOpts, filters.siteId) : undefined, render: (x) => x.siteCode },
+    { key: 'supplier', header: t('defect.supplier'), filter: heading(t('defect.supplier'), 'supplier', supplierOpts, filters.supplierId), render: (x) => x.supplierName ?? '–' },
   ];
 
   return (
@@ -97,11 +111,30 @@ export function NcrList() {
           </Button>
         </div>
         <div className="toolbar">
-          {sites.length > 1 ? <ChipSelect allLabel={all} label={t('common.site')} options={siteOpts} value={filters.siteId} onChange={(v) => set({ siteId: v || undefined })} /> : null}
-          <ChipSelect allLabel={all} label={t('inspect.status')} options={statusOpts} value={filters.status} onChange={(v) => set({ status: v || undefined })} />
-          <ChipSelect allLabel={all} label={t('ncr.disposition')} options={dispositionOpts} value={filters.disposition} onChange={(v) => set({ disposition: v || undefined })} />
-          <ChipSelect allLabel={all} label={t('ncr.review')} options={reviewOpts} value={filters.reviewByMe ? MINE : undefined} onChange={(v) => set({ reviewByMe: v === MINE || undefined })} />
-          <ChipSelect allLabel={all} label={t('defect.supplier')} options={supplierOpts} value={filters.supplierId} onChange={(v) => set({ supplierId: v || undefined })} />
+          {sites.length > 1 ? <ChipSelect allLabel={all} label={t('common.site')} options={siteOpts} value={filters.siteId} onChange={(v) => url.set({ site: v || undefined })} /> : null}
+          <ChipSelect allLabel={all} label={t('inspect.status')} options={statusOpts} value={filters.status} onChange={setStatus} />
+          <ChipSelect allLabel={all} label={t('ncr.disposition')} options={dispositionOpts} value={filters.disposition} onChange={(v) => url.set({ disposition: v || undefined })} />
+          <ChipSelect allLabel={all} label={t('ncr.review')} options={reviewOpts} value={filters.reviewByMe ? MINE : undefined} onChange={(v) => url.set({ review: v === MINE ? '1' : undefined })} />
+          <ChipSelect allLabel={all} label={t('defect.supplier')} options={supplierOpts} value={filters.supplierId} onChange={(v) => url.set({ supplier: v || undefined })} />
+          <ChipSelect allLabel={all} label={t('defect.type')} options={typeOpts} value={filters.defectTypeId} onChange={(v) => url.set({ dtype: v || undefined })} />
+          {filters.itemNo ? (
+            <button type="button" className="chip chip--on" onClick={() => url.set({ item: undefined })} aria-label={t('complaint.removeItemFilter', { item: filters.itemNo })}>
+              {t('inspect.item')}: {filters.itemNo} ×
+            </button>
+          ) : null}
+          <label className="date-filter">
+            <span>{t('inspect.from')}</span>
+            <input type="date" className="input input--sm" value={filters.from ?? ''} onChange={(e) => url.set({ from: e.target.value || undefined })} />
+          </label>
+          <label className="date-filter">
+            <span>{t('inspect.to')}</span>
+            <input type="date" className="input input--sm" value={filters.to ?? ''} onChange={(e) => url.set({ to: e.target.value || undefined })} />
+          </label>
+          {filtered ? (
+            <button type="button" className="link-btn" onClick={() => url.set(Object.fromEntries(FILTER_PARAMS.map((k) => [k, undefined])))}>
+              {t('filter.clearAll')}
+            </button>
+          ) : null}
         </div>
         {list.isLoading ? (
           <SkeletonRows rows={5} label={t('common.loading')} />

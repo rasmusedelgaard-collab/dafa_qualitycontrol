@@ -31,6 +31,9 @@ export function plural(n: number, one: string, many = `${one}s`): string {
 
 export type Tone = 'red' | 'amber' | 'green' | 'blue' | 'gray';
 
+/** Where a master data row came from (admin screens, English; round 3, batch B: demo customers too). */
+export const ORIGIN_LABEL: Record<'Manual' | 'Sql' | 'PowerBi' | 'Demo', string> = { Manual: 'Manual', Sql: 'ERP SQL', PowerBi: 'Power BI', Demo: 'Demo data' };
+
 /** Labels and tones of the statuses and results shown in pills (inspections, CAPA). */
 const STATUS_LABEL: Record<string, string> = {
   Draft: 'Draft',

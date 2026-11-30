@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useParams } from 'react-router-dom';
 import { permissions, qk, useApi, useLookups, useMe } from '../../app/context';
 import { Button, Card, CardTitle, EmptyState, ErrorState, Field, Modal, Pill, Segmented, Select, SkeletonRows, TextInput, Textarea, useToast } from '../../components';
-import { ITEM_TYPES, SEVERITIES, type ItemType, type ResultRule, type SamplingSettings, type Template, type TemplateInput, type TemplateItem, type TemplateScoring, type TemplateSection, type Text } from '../../api/types';
+import { ITEM_TYPES, SEVERITIES, type ItemType, type ResultRule, type SamplingSettings, type Template, type TemplateInput, type HowToCheckRef, type TemplateItem, type TemplateScoring, type TemplateSection, type Text } from '../../api/types';
 import { isScored, normalizeContent, usesScore } from '../../lib/checklist';
 import { RulesEditor } from './RulesEditor';
 import { AQL_VALUES } from '../../lib/aql';
@@ -633,6 +633,27 @@ function useSpecKeys() {
   return useQuery({ queryKey: qk.admin('spec-keys'), queryFn: () => api.getSpecKeys(), staleTime: 60_000 }).data ?? [];
 }
 
+/** Release 4 (D1): "How to check" points the inspector to a page of an instruction document. */
+function HowToCheckField({ value, onChange, readOnly, error }: { value: HowToCheckRef | null; onChange: (v: HowToCheckRef | null) => void; readOnly: boolean; error?: string }) {
+  const api = useApi();
+  const library = useQuery({ queryKey: qk.documents('pick'), queryFn: () => api.getDocuments({ status: 'NotRetired', pageSize: 500 }), staleTime: 60_000 });
+  const docs = library.data?.items ?? [];
+  const options = docs.map((d) => ({ value: d.id, label: `${d.number} · ${d.title}` }));
+  if (value && !docs.some((d) => d.id === value.documentId)) options.push({ value: value.documentId, label: library.isLoading ? 'Loading…' : 'A retired or unknown document' });
+  return (
+    <div className="form-grid">
+      <Field label="How to check (optional)" error={error} hint="Shows a link to this page of the document next to the question.">
+        {(p) => <Select {...p} disabled={readOnly} placeholder="No document" options={options} value={value?.documentId ?? ''} onChange={(ev) => onChange(ev.target.value ? { documentId: ev.target.value, page: value?.page ?? 1 } : null)} />}
+      </Field>
+      {value ? (
+        <Field label="Page">
+          {(p) => <TextInput {...p} type="number" inputMode="numeric" min={1} max={999} readOnly={readOnly} value={String(value.page)} onChange={(ev) => onChange({ ...value, page: Math.max(1, Math.min(999, Math.round(Number(ev.target.value) || 1))) })} />}
+        </Field>
+      ) : null}
+    </div>
+  );
+}
+
 function ItemEditor({ item, base, errors, readOnly, first, last, scored, laterItems, laterSections, onChange, onMove, onRemove }: { item: TemplateItem; base: string; errors: Errors; readOnly: boolean; first: boolean; last: boolean; scored: boolean; laterItems: TemplateItem[]; laterSections: TemplateSection[]; onChange: (i: TemplateItem) => void; onMove: (d: number) => void; onRemove: () => void }) {
   const set = (patch: Partial<TemplateItem>) => onChange({ ...item, ...patch });
   const choosing = item.type === 'SingleChoice' || item.type === 'MultiChoice';
@@ -756,6 +777,7 @@ function ItemEditor({ item, base, errors, readOnly, first, last, scored, laterIt
           </div>
         ) : null}
         <TextField label="Help for the inspector (optional)" value={item.help} readOnly={readOnly} multiline onChange={(help) => set({ help })} />
+        <HowToCheckField value={item.howToCheck ?? null} readOnly={readOnly} error={e('howToCheck')} onChange={(howToCheck) => set({ howToCheck })} />
         <div className="check-row">
           {item.type === 'Info' ? null : (
             <label className="check">

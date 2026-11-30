@@ -10,6 +10,7 @@ import { notifyApproved, notifyFailed, notifyReturned, notifyRule, notifySubmitt
 import { applySpecifications } from './specifications';
 import { canReinspect, countLot, firstApproval, inspectionFlow, isSecondApprover, notifyFlow, secondApprovalReasons, secondApprovers, stateFor } from './flow';
 import { translate } from '../../i18n';
+import { instructionMissing, instructionsOf, recordInstructions } from './documents';
 
 /** What the mock stores: the inspection without derived fields. */
 export interface MockInspection {
@@ -84,9 +85,11 @@ export function assess(i: MockInspection) {
 export const counts = (i: MockInspection): SeverityCount[] => assess(i).counts;
 export const result = (i: MockInspection): InspectionResult => assess(i).result;
 
-export function missing(i: MockInspection): string[] {
+export function missing(i: MockInspection, db?: MockDb): string[] {
   const a = assess(i);
-  return missingOf(i.content, a.state, a.facts, new Set(i.photos.map((p) => p.itemId).filter((x): x is string => !!x)));
+  const lines = missingOf(i.content, a.state, a.facts, new Set(i.photos.map((p) => p.itemId).filter((x): x is string => !!x)));
+  // Release 4 (D1): work instructions the inspector has not confirmed (while the inspection is open).
+  return db && (i.status === 'InProgress' || i.status === 'Returned' || i.status === 'Draft') ? [...lines, ...instructionMissing(instructionsOf(db, i))] : lines;
 }
 
 const label = (r: InspectionResult) => (r === 'ConditionalPass' ? 'Conditional pass' : r);
@@ -127,7 +130,8 @@ export function toDto(db: MockDb, i: MockInspection, u: MockUser): Inspection {
     photos: photos.map(({ dataUrl: _d, annotatedDataUrl: _a, ...p }) => (void _d, void _a, p)),
     signatures: signatures.map(({ dataUrl: _d, ...s }) => (void _d, s)),
     counts: a.counts,
-    missing: missing(i),
+    missing: missing(i, db),
+    instructions: instructionsOf(db, i),
     score: a.score,
     specification: i.specification ?? null,
     hiddenItemIds: [...a.state.hiddenItems],
@@ -377,6 +381,8 @@ export function inspectionsApi(ctx: MockContext): InspectionsApi {
       };
       db.inspections.push(i);
       ctx.audit('Inspection', i.id, 'Created', `Inspection ${i.number} started (${i.templateName} v${i.templateVersion}).`);
+      const recorded = recordInstructions(db, i);
+      if (recorded) ctx.audit('Inspection', i.id, 'Instructions recorded', `Instructions that apply to ${i.number}: ${recorded}.`);
       return toDto(db, i, u);
     },
 
@@ -456,7 +462,7 @@ export function inspectionsApi(ctx: MockContext): InspectionsApi {
       const i = find(id, u);
       forbid(isEditable(i, u), 'This inspection cannot be submitted now.');
       checkVersion(i, version);
-      const m = missing(i);
+      const m = missing(i, db);
       if (m.length) fail(400, 'Validation failed', 'Some fields are missing or invalid.', { answers: m });
       const type = db.inspectionTypes.find((t) => t.id === i.inspectionTypeId);
       i.submittedAt = nowIso();
@@ -473,6 +479,8 @@ export function inspectionsApi(ctx: MockContext): InspectionsApi {
       }
       i.secondApprovalReasons = [];
       touch(i);
+      const updated = recordInstructions(db, i);
+      if (updated) ctx.audit('Inspection', i.id, 'Instructions updated', `Instructions that applied when ${i.number} was submitted: ${updated}.`);
       ctx.audit('Inspection', i.id, 'Submitted', `Inspection ${i.number} submitted, result ${label(i.result)}.`);
       return toDto(db, i, u);
     },
@@ -562,6 +570,7 @@ export function inspectionsApi(ctx: MockContext): InspectionsApi {
       const i = find(id, u);
       forbid(isEditable(i, u) && !i.submittedAt, 'Only an inspection that was never submitted can be deleted.');
       db.inspections = db.inspections.filter((x) => x.id !== id);
+      db.docs.inspectionDocs = db.docs.inspectionDocs.filter((x) => x.inspectionId !== id);
       ctx.audit('Inspection', id, 'Deleted', `Inspection ${i.number} deleted before submission.`);
     },
   };
@@ -629,6 +638,7 @@ export function startReinspection(ctx: MockContext, original: MockInspection, u:
   };
   i.computedResult = result(i);
   db.inspections.push(i);
+  recordInstructions(db, i);
   ctx.audit('Inspection', i.id, 'Re-inspection started', `Re-inspection ${i.number} of ${root.number} started (${i.templateName} v${i.templateVersion}).`);
   ctx.audit('Inspection', root.id, 'Re-inspection started', `Re-inspection ${i.number} started after rework or sorting.`);
   return i;

@@ -48,6 +48,23 @@ Status is ticked in this file by the builder of each batch.
 - [x] P22 Multi-level approvals and concessions: Settings › Approvals rules; a second approver by rule; status "Waiting for second approval"; both approvals in the history and the PDF; concessions with the same approval mechanism and their own register; notifications.
 - [x] P14 NCR with hold review: Open → In review → Decided → Closed; review board per site; final disposition (use as is needs an approved concession, rework and sorting offer a re-inspection); optional CAPA; register under Manage with filters and CSV; notifications; the supplier sees an NCR only when it is shared; My work shows NCRs waiting for my review.
 
+## Batch G: instruction documents (2026-11-30)
+
+- [x] D1 Instruction documents with version control, as in the approved mockup:
+  - [x] Library (Settings › Documents): KPIs (approved, waiting for approval, review due, read by inspectors), search and filters (linked to, status, owner, site, waiting for me), 50 rows per page, CSV export. QC managers and Management reach it without the rest of Settings.
+  - [x] Numbers `DOC-<site>-####`, revisions A, B, C…; kinds work instruction, photo guide, drawing, other; a site or group document, also used at other sites.
+  - [x] Files: PDF, Word (docx), Excel (xlsx), JPG, PNG, HEIC, recognised by their content; Office files are downloaded, PDFs and images open in the browser. An English master file is required; Danish, Polish, Italian and Chinese copies are optional, with English as fallback. Stored in the file store under `documents/`.
+  - [x] Workflow: draft → in review → approved → effective (on approval or a chosen date) → superseded; one approver (the site's QC manager, or an administrator or group QC for every site), nobody approves their own upload; send back with a comment; drafts can be deleted.
+  - [x] Detail page: workflow stepper, approvals, versions, compare (change notes between two revisions), links, readers with reminder and CSV, details, history (every action audited).
+  - [x] Upload dialog: files with a language each, revision, effective date, kind of change (content: read again; correction: reads still count) and change note.
+  - [x] Links to product types (per inspection type), inspection types and items; an item lists what it inherits and can hide an inherited document. Shown on the product type, inspection type and item editors with Link existing and Upload new.
+  - [x] Inspection: an **Instructions** card with the documents that apply, the change note of a new revision and **I have read this** for work instructions; an unread work instruction blocks submit (not start) and is listed under what is missing. The revisions that applied are recorded at start and at submit.
+  - [x] "How to check" on a checklist item points to a document and page.
+  - [x] Periodic review every 24 months with a reminder to the owner 30 days before; notifications for approval waiting, decided, read requested and review due (per-user preferences).
+  - [x] Suppliers see only current revisions of documents shared with them (Documents in the supplier portal); sharing is off by default.
+  - [x] Superseded revisions are removed by data retention after 10 years when no inspection refers to them.
+  - [x] Mock and demo data (nine documents in every state, readers, how-to-check links).
+
 ## Approved additions: full list, defaults and build order
 
 Source: go/no-go page and approval of the instruction-documents mockup.

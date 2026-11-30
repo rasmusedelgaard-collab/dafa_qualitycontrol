@@ -44,6 +44,7 @@ const SupplierCapaList = lazyPage(() => import('./pages/supplier/SupplierCapas')
 const SupplierCapaDetail = lazyPage(() => import('./pages/supplier/SupplierCapas').then((m) => m.SupplierCapaDetail));
 const SupplierNcrList = lazyPage(() => import('./pages/supplier/SupplierNcrs').then((m) => m.SupplierNcrList));
 const SupplierNcrDetail = lazyPage(() => import('./pages/supplier/SupplierNcrs').then((m) => m.SupplierNcrDetail));
+const SupplierDocumentList = lazyPage(() => import('./pages/supplier/SupplierDocuments').then((m) => m.SupplierDocumentList));
 
 /**
  * A supplier user gets the supplier pages on the same addresses as DAFA users (/inspections/:id,
@@ -63,6 +64,7 @@ function SupplierRoutes() {
         <Route path="/capa/:id" element={<SupplierCapaDetail />} />
         <Route path="/ncr" element={<SupplierNcrList />} />
         <Route path="/ncr/:id" element={<SupplierNcrDetail />} />
+        <Route path="/documents" element={<SupplierDocumentList />} />
         <Route path="*" element={<NotFound />} />
       </Route>
     </Routes>
@@ -128,6 +130,7 @@ function SignedOutApp() {
                   <Route path="/profile" element={<Profile />} />
                   <Route path="/settings" element={<Settings />} />
                   <Route path="/settings/:section" element={<Settings />} />
+                  <Route path="/settings/documents/:id" element={<Settings />} />
                   <Route path="/inspect/new" element={<NewInspection />} />
                   <Route path="/inspections" element={<InspectionList />} />
                   <Route path="/inspections/:id" element={<InspectionRun />} />

@@ -11,6 +11,7 @@ import { saveBlob } from '../../lib/format';
 import { formatDate, formatDateTime } from '../../lib/dates';
 import { formatNumber } from '../../lib/displayFormat';
 import { isConflict } from '../../lib/errors';
+import { HowToCheck, InstructionsCard } from './InstructionsCard';
 import { NotFound } from '../NotFound';
 import { ApiError } from '../../api/api';
 import { missingLines, RESULT_TONE, STATUS_TONE, useDefectLabel, type DefectTarget } from './labels';
@@ -159,6 +160,8 @@ export function InspectionRun() {
           <span style={{ width: `${items.length ? (done / items.length) * 100 : 0}%` }} />
         </div>
       </Card>
+
+      <InstructionsCard inspection={i} onRead={() => void query.refetch()} />
 
       <ScoreCard inspection={i} />
 
@@ -533,6 +536,7 @@ function ItemRow({ inspection, item, answer, editable, onSave, onChange, onDefec
         ) : null}
       </div>
       {help ? <p className="caption">{help}</p> : null}
+      {item.howToCheck ? <HowToCheck inspection={inspection} documentId={item.howToCheck.documentId} page={item.howToCheck.page} /> : null}
       {limits ? (
         <p className="caption">
           {t('inspect.limits')}: {limits}

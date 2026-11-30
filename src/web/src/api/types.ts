@@ -195,6 +195,8 @@ export interface RetentionCounts {
   outboxMessages: number;
   invitations: number;
   auditEvents: number;
+  /** Release 4 (D1): superseded document revisions past 10 years that no inspection uses. */
+  documentRevisions: number;
   total: number;
 }
 
@@ -564,6 +566,13 @@ export interface TemplateItem {
   /** Points towards the score (Release 4, P13). */
   points?: number;
   rules?: ItemRule[];
+  /** Release 4 (D1): "How to check" points to a page of an instruction document. */
+  howToCheck?: HowToCheckRef | null;
+}
+
+export interface HowToCheckRef {
+  documentId: Id;
+  page: number;
 }
 
 export interface TemplateSection {
@@ -816,6 +825,8 @@ export interface Inspection {
   approvals?: Approval[];
   ncrs?: LinkedRecord[];
   concessions?: LinkedRecord[];
+  /** Release 4 (D1): instructions that apply, with the inspector's read state. */
+  instructions?: InspectionInstruction[];
   can: {
     canEdit: boolean;
     canSubmit: boolean;
@@ -863,6 +874,8 @@ export interface ApprovalSummary {
   secondApprovals: number;
   concessions: number;
   ncrReviews: number;
+  /** Release 4 (D1): document revisions waiting for the user's approval. */
+  documents?: number;
   total: number;
 }
 
@@ -2076,7 +2089,11 @@ export type NotificationType =
   | 'concessionWaiting'
   | 'concessionDecided'
   | 'ncrReview'
-  | 'ncrDecided';
+  | 'ncrDecided'
+  | 'documentApproval'
+  | 'documentDecided'
+  | 'documentRead'
+  | 'documentReview';
 
 export interface NotificationPreference {
   type: NotificationType;
@@ -2175,3 +2192,279 @@ export interface Usage {
 }
 
 export type UsageKind = 'product-types' | 'defect-categories' | 'defect-types';
+
+// ----- Release 4, batch G (D1): instruction documents with version control -----
+
+export type DocumentKind = 'WorkInstruction' | 'PhotoGuide' | 'Drawing' | 'Other';
+export type RevisionStatus = 'Draft' | 'InReview' | 'Approved' | 'Superseded';
+export type RevisionChangeKind = 'Content' | 'Correction';
+export type DocumentLanguage = 'en' | 'da' | 'pl' | 'it' | 'zh';
+export type DocumentTarget = 'ProductType' | 'InspectionType' | 'Item';
+/** Library status of a document. */
+export type DocumentStatus = 'Approved' | 'ReviewDue' | 'InReview' | 'Draft' | 'Retired';
+export type DocumentFileType = 'pdf' | 'docx' | 'xlsx' | 'jpg' | 'png' | 'heic';
+
+export interface DocumentQuery {
+  q?: string;
+  linked?: DocumentTarget | '';
+  /** NotRetired (default), Approved, InReview, Draft, ReviewDue, Retired or All. */
+  status?: string;
+  ownerId?: Id;
+  /** A site id, or "group". */
+  site?: string;
+  waitingForMe?: boolean;
+  page?: number;
+  pageSize?: number;
+}
+
+export interface DocumentLinkSummary {
+  target: DocumentTarget;
+  targetId: Id;
+  label: string;
+  hidden: boolean;
+}
+
+export interface DocumentListItem {
+  id: Id;
+  number: string;
+  title: string;
+  kind: DocumentKind;
+  siteId: Id | null;
+  siteCode: string;
+  ownerId: Id;
+  ownerName: string;
+  status: DocumentStatus;
+  currentRevision: string | null;
+  currentRevisionId: Id | null;
+  effectiveAt: string | null;
+  pendingRevision: string | null;
+  pendingStatus: RevisionStatus | null;
+  pendingEffectiveAt: string | null;
+  fileType: DocumentFileType | null;
+  pageCount: number | null;
+  links: DocumentLinkSummary[];
+  requiresRead: boolean;
+  readCount: number;
+  readerCount: number;
+  newRevision: boolean;
+  nextReviewDate: string | null;
+  shareWithSupplier: boolean;
+  waitingForMe: boolean;
+  retiredAt: string | null;
+}
+
+export interface DocumentSummary {
+  approved: number;
+  approvedSites: number;
+  waitingForApproval: number;
+  waitingForMe: number;
+  reviewDue: number;
+  readPercent: number | null;
+}
+
+export interface DocumentFile {
+  id: Id;
+  language: DocumentLanguage;
+  fileName: string;
+  contentType: string;
+  fileType: DocumentFileType;
+  size: number;
+  uploadedAt: string;
+}
+
+export interface DocumentRevision {
+  id: Id;
+  revision: string;
+  sequence: number;
+  status: RevisionStatus;
+  changeKind: RevisionChangeKind;
+  changeNote: string;
+  plannedEffective: string | null;
+  effectiveAt: string | null;
+  supersededAt: string | null;
+  pageCount: number | null;
+  createdAt: string;
+  createdByName: string;
+  createdById: Id;
+  submittedAt: string | null;
+  approvedAt: string | null;
+  approvedByName: string | null;
+  returnComment: string | null;
+  files: DocumentFile[];
+  inspectionCount: number;
+}
+
+export interface DocumentApprover {
+  userId: Id;
+  name: string;
+  jobTitle: string | null;
+  status: 'Waiting' | 'Approved' | 'Returned';
+  at: string | null;
+  comment: string | null;
+}
+
+export interface DocumentLink {
+  id: Id;
+  target: DocumentTarget;
+  targetId: Id;
+  code: string;
+  label: string;
+  inspectionTypeIds: Id[];
+  hidden: boolean;
+}
+
+export interface DocumentChecklistLink {
+  templateId: Id;
+  templateName: string;
+  templateVersion: number;
+  itemText: string;
+  page: number;
+}
+
+export interface DocumentReader {
+  userId: Id;
+  name: string;
+  siteCodes: string;
+  productionUser: boolean;
+  read: boolean;
+  readAt: string | null;
+  readRevision: string | null;
+  newUser: boolean;
+}
+
+export interface DocumentHistoryEntry {
+  at: string;
+  userName: string;
+  action: string;
+  text: string;
+}
+
+export interface DocumentPermissions {
+  canEdit: boolean;
+  canNewRevision: boolean;
+  canEditDraft: boolean;
+  canSubmit: boolean;
+  canApprove: boolean;
+  canReturn: boolean;
+  canDeleteDraft: boolean;
+  canRetire: boolean;
+  canRecordReview: boolean;
+  canRemind: boolean;
+  canOpenOlder: boolean;
+}
+
+export interface InstructionDocument {
+  id: Id;
+  number: string;
+  title: string;
+  kind: DocumentKind;
+  siteId: Id | null;
+  siteCode: string;
+  usedAtSiteIds: Id[];
+  siteCodes: string[];
+  ownerId: Id;
+  ownerName: string;
+  shareWithSupplier: boolean;
+  reviewMonths: number;
+  nextReviewDate: string | null;
+  retiredAt: string | null;
+  retiredReason: string | null;
+  requiresRead: boolean;
+  status: DocumentStatus;
+  currentRevisionId: Id | null;
+  pendingRevisionId: Id | null;
+  revisions: DocumentRevision[];
+  approvers: DocumentApprover[];
+  links: DocumentLink[];
+  itemsViaProductTypes: number;
+  checklistLinks: DocumentChecklistLink[];
+  readers: DocumentReader[];
+  readCount: number;
+  history: DocumentHistoryEntry[];
+  can: DocumentPermissions;
+  version: Id;
+}
+
+export interface DocumentLinkInput {
+  target: DocumentTarget;
+  targetId: Id;
+  inspectionTypeIds?: Id[];
+  hidden?: boolean;
+}
+
+export interface CreateDocumentInput {
+  title: string;
+  kind: DocumentKind;
+  /** null = group document. */
+  siteId: Id | null;
+  usedAtSiteIds?: Id[];
+  ownerId?: Id | null;
+  shareWithSupplier: boolean;
+  links?: DocumentLinkInput[];
+}
+
+export interface UpdateDocumentInput {
+  version: Id;
+  title: string;
+  kind: DocumentKind;
+  usedAtSiteIds: Id[];
+  ownerId: Id;
+  shareWithSupplier: boolean;
+  reviewMonths: number;
+}
+
+export interface RevisionInput {
+  revision?: string | null;
+  changeKind: RevisionChangeKind;
+  changeNote?: string | null;
+  /** yyyy-mm-dd; null = effective as soon as approved. */
+  plannedEffective?: string | null;
+}
+
+export interface LinkedDocument {
+  documentId: Id;
+  linkId: Id | null;
+  number: string;
+  title: string;
+  kind: DocumentKind;
+  fileType: DocumentFileType | null;
+  revision: string | null;
+  status: DocumentStatus;
+  inspectionTypeIds: Id[];
+  requiresRead: boolean;
+  hidden: boolean;
+  source: 'Direct' | 'ProductType' | 'InspectionType';
+  sourceLabel: string | null;
+}
+
+export interface InspectionInstruction {
+  documentId: Id;
+  number: string;
+  title: string;
+  kind: DocumentKind;
+  revisionId: Id;
+  revision: string;
+  effectiveAt: string | null;
+  changeNote: string;
+  pageCount: number | null;
+  fileType: DocumentFileType | null;
+  languages: DocumentLanguage[];
+  requiresRead: boolean;
+  readAt: string | null;
+  readRevision: string | null;
+  updated: boolean;
+  superseded: boolean;
+}
+
+export interface SupplierDocument {
+  id: Id;
+  number: string;
+  title: string;
+  kind: DocumentKind;
+  revisionId: Id;
+  revision: string;
+  effectiveAt: string | null;
+  fileType: DocumentFileType | null;
+  languages: DocumentLanguage[];
+  linkedTo: string[];
+}

@@ -518,6 +518,15 @@ changed in the app (Settings), not app settings. So are (Release 4) the logo, th
 system notification recipients, the sync source per list and schedule, and the Power BI tenant,
 client, workspace and dataset ids and queries (not the secret).
 
+**Instruction documents** (Release 4 batch G) are stored in the same storage account and container
+as photos, under `documents/<document id>/`; the database keeps only the key, type, size and
+language. The largest upload (Settings › General) also limits document files, so a 20 MB PDF needs
+that setting at 20 MB or more (at most 25 MB). Files are served by the API with their own content
+type, inline only for PDFs and images, and `Cache-Control: private, no-store`; there is no public
+blob access. The hourly *Document reviews* job brings scheduled revisions into force and reminds
+owners 30 days before a periodic review; superseded revisions are removed by the retention run after
+10 years when no inspection refers to them.
+
 ## 7. Data from the test site
 
 The test site holds **demo data only** (fictional users, orders, inspections and suppliers). It is

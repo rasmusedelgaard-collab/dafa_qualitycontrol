@@ -8,6 +8,7 @@ import { LANGUAGES, SEVERITIES, type DefectCategory, type DefectType, type FxRat
 import { fieldErrors } from '../../lib/errors';
 import { useText } from '../../i18n';
 import { SyncNotice } from './MasterDataSections';
+import { LinkedDocuments } from './LinkedDocuments';
 import { SpecificationsCard } from './SpecificationsCard';
 
 // ----- Shared pieces -----
@@ -278,6 +279,7 @@ function InspectionTypeEditor({ item, onClose }: { item: InspectionType | null; 
       <Check label="QC manager sign-off required" checked={requiresApproval} onChange={setApproval} />
       <Check label="Active" checked={isActive} onChange={setActive} />
       <SortField value={sortOrder} onChange={setSort} />
+      {item ? <LinkedDocuments target="InspectionType" targetId={item.id} name={item.name.en} /> : null}
     </Modal>
   );
 }
@@ -341,6 +343,7 @@ function ProductTypeEditor({ item, synced, onClose }: { item: ProductType | null
       <TextFields label="Name" value={name} onChange={setName} errors={errors} />
       <Check label="Active" checked={isActive} onChange={setActive} />
       <SortField value={sortOrder} onChange={setSort} />
+      {item ? <LinkedDocuments target="ProductType" targetId={item.id} name={item.name.en} /> : null}
       {item ? <DeleteRow kind="product-types" id={item.id} what="Product type" onDeleted={onClose} /> : null}
     </Modal>
   );

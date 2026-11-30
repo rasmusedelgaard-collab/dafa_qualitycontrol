@@ -29,6 +29,7 @@ const KINDS: { key: keyof RetentionCounts; label: string; hint?: string }[] = [
   { key: 'outboxMessages', label: 'E-mails in the outbox' },
   { key: 'invitations', label: 'Supplier invitations' },
   { key: 'auditEvents', label: 'Audit log entries' },
+  { key: 'documentRevisions', label: 'Superseded document revisions', hint: 'after 10 years, when no inspection uses them' },
 ];
 
 type Form = Omit<RetentionInput, 'types'> & { types: Record<Id, { years: number | null; action: RetentionAction }> };

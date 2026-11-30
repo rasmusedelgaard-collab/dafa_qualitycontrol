@@ -21,6 +21,7 @@ import { RETENTION_JOB, retentionApi, runRetention } from './retention';
 import { searchApi } from './search';
 import { mockLogoUrl, settingsApi } from './settings';
 import { flowApi, seedFlowDemo } from './flow';
+import { documentFileUrl, documentsApi, runDocumentReviews, seedDocumentsDemo, supplierDocumentUrl } from './documents';
 
 export interface MockOptions {
   latencyMs?: number;
@@ -80,6 +81,7 @@ export function createMockApi(options: MockOptions = {}): Api & { ctx: MockConte
     linkDemoCapa(db);
     seedSupplierDemo(db);
     seedFlowDemo(db);
+    seedDocumentsDemo(db);
   }
   supplierNameOf = (user) => (user.isExternal ? (db.suppliers.find((s) => s.id === user.supplierId)?.name ?? null) : null);
   const latency = options.latencyMs ?? 0;
@@ -176,6 +178,9 @@ export function createMockApi(options: MockOptions = {}): Api & { ctx: MockConte
     ...wrap(dashboardsApi(ctx), {}),
     ...wrap(capas, {}),
     ...wrap(flowApi(ctx), { allow: ['getSupplierNcrs', 'getSupplierNcr'] }),
+    ...wrap(documentsApi(ctx), { allow: ['getSupplierDocuments'] }),
+    documentFileUrl: (id, revisionId, language) => documentFileUrl(db, db.users.find((x) => x.id === currentId && x.active), id, revisionId, language),
+    supplierDocumentUrl: (id, language) => supplierDocumentUrl(db, db.users.find((x) => x.id === currentId && x.active), id, language),
     ...wrap(usersApi(ctx), {}),
     ...wrap(auditApi(ctx), {}),
     ...wrap(retentionApi(ctx), {}),
@@ -303,6 +308,7 @@ export function createMockApi(options: MockOptions = {}): Api & { ctx: MockConte
           { name: 'Send e-mails', result: 'Test mode: e-mails stay in the outbox.' },
           { name: 'Sync master data', result: synced.length === 0 ? 'No sync source is chosen.' : 'The demo has no ERP or Power BI to reach.' },
           { name: 'CAPA reminders', result: runCapaReminders(db) },
+          { name: 'Document reviews', result: runDocumentReviews(db) },
           { name: RETENTION_JOB, result: runRetention(db, { id: u.id, name: u.name }).message },
         ];
         ctx.audit('System', null, 'Jobs run', `Background jobs run by hand: ${results.map((r) => `${r.name}: ${r.result}`).join(' ')}`);

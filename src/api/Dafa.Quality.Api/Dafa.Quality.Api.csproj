@@ -10,6 +10,12 @@
   <ItemGroup>
     <!-- Only used by Auth/EntraAuthExtensions.cs (Auth:Mode=Entra). -->
     <PackageReference Include="Microsoft.Identity.Web" Version="3.14.1" />
+    <!-- Production (Azure) only, each switched on by configuration: Data Protection keys in Blob
+         Storage wrapped by Key Vault (DataProtection:BlobUri, DataProtection:KeyVaultKeyId) and
+         telemetry to Application Insights (APPLICATIONINSIGHTS_CONNECTION_STRING). -->
+    <PackageReference Include="Azure.Extensions.AspNetCore.DataProtection.Blobs" Version="1.3.4" />
+    <PackageReference Include="Azure.Extensions.AspNetCore.DataProtection.Keys" Version="1.2.4" />
+    <PackageReference Include="Azure.Monitor.OpenTelemetry.AspNetCore" Version="1.3.0" />
   </ItemGroup>
 
   <ItemGroup>

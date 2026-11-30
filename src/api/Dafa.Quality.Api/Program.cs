@@ -6,7 +6,9 @@ using Dafa.Quality.Core.Abstractions;
 using Dafa.Quality.Infrastructure;
 using Dafa.Quality.Infrastructure.Seed;
 using Microsoft.AspNetCore.Authentication;
+using Azure.Monitor.OpenTelemetry.AspNetCore;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.AspNetCore.Http.Features;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -59,7 +61,16 @@ builder.Services.AddAuthorization(options =>
 });
 
 builder.Services.AddProblemDetails();
-builder.Services.AddHealthChecks();
+// /healthz: the process answers (App Service health check, deploy check). /healthz/ready: the
+// database answers too (availability test in Azure). Neither shows any detail.
+builder.Services.AddHealthChecks().AddCheck<DatabaseHealthCheck>("database", tags: new[] { "ready" });
+
+// Production telemetry: requests, dependencies, exceptions and logs to Application Insights, only
+// when App Service provides the connection string (never on the test site or in tests).
+if (!string.IsNullOrWhiteSpace(configuration["APPLICATIONINSIGHTS_CONNECTION_STRING"]))
+{
+    builder.Services.AddOpenTelemetry().UseAzureMonitor();
+}
 builder.Services
     .AddControllers(options =>
     {
@@ -134,7 +145,8 @@ app.UseMiddleware<AppUserGateMiddleware>();
 app.UseMiddleware<SupplierBoundaryMiddleware>();
 app.UseAuthorization();
 
-app.MapHealthChecks("/healthz").AllowAnonymous();
+app.MapHealthChecks("/healthz", new HealthCheckOptions { Predicate = _ => false }).AllowAnonymous();
+app.MapHealthChecks("/healthz/ready", new HealthCheckOptions { Predicate = check => check.Tags.Contains("ready") }).AllowAnonymous();
 app.MapControllers();
 // Unknown API routes are 404, everything else falls back to the SPA.
 app.MapFallback("/api/{**path}", () => Results.Problem(statusCode: StatusCodes.Status404NotFound, title: "Not found")).AllowAnonymous();

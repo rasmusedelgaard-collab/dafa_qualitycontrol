@@ -3,6 +3,8 @@ name: CI
 # Builds and tests the SPA and the API, then produces the deployable publish folder.
 # The "Deploy test" workflow (deploy-test.yml) consumes the `api-publish` artifact of this
 # workflow and refers to it by the name "CI" - keep the name and artifact names in sync.
+# The "Deploy production" workflow (deploy-prod.yml) consumes `api-publish-linux`, the same
+# commit published for Linux App Service on Azure (linux-x64, framework-dependent).
 
 on:
   push:
@@ -169,7 +171,8 @@ jobs:
           az bicep install
           az bicep build --file infra/main.bicep --stdout > /dev/null
           az bicep build-params --file infra/main.example.bicepparam --stdout > /dev/null
-          echo "Bicep template and example parameters compile." >> "$GITHUB_STEP_SUMMARY"
+          az bicep lint --file infra/main.bicep
+          echo "Bicep template and example parameters compile; linter run (warnings appear above)." >> "$GITHUB_STEP_SUMMARY"
 
   package:
     name: package (publish API + SPA)
@@ -252,3 +255,30 @@ jobs:
           if-no-files-found: error
           include-hidden-files: true
           retention-days: 30
+
+      # Azure production (Linux App Service, .NET 10 runtime on the host). A separate publish because
+      # the test-site package is Windows-specific (SQL client and SQLite native parts).
+      - name: Publish for Azure (linux-x64)
+        id: publish_linux
+        run: |
+          set -euo pipefail
+          dotnet publish "$API_PROJECT" --configuration Release \
+            --runtime linux-x64 --self-contained false \
+            -p:TreatWarningsAsErrors=false \
+            --output artifacts/publish-linux \
+            "-flp:LogFile=artifacts/logs/publish-linux-errors.log;ErrorsOnly"
+          cd artifacts/publish-linux
+          for f in Dafa.Quality.Api.dll wwwroot/index.html; do
+            if [ ! -f "$f" ]; then echo "::error::Linux publish output is missing $f"; exit 1; fi
+          done
+          cp ../publish/wwwroot/build-info.json wwwroot/build-info.json
+          echo "- Azure package (linux-x64): $(find . -type f | wc -l) files, $(du -sh . | cut -f1)" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload Azure publish folder
+        uses: actions/upload-artifact@v7
+        with:
+          name: api-publish-linux
+          path: artifacts/publish-linux
+          if-no-files-found: error
+          include-hidden-files: true
+          retention-days: 90

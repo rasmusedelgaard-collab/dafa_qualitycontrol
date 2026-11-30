@@ -2,6 +2,9 @@ using System.Security.Claims;
 using Dafa.Quality.Api.Auth;
 using Dafa.Quality.Core.Common;
 using Dafa.Quality.Core.Services;
+using Dafa.Quality.Infrastructure.Data;
+using Dafa.Quality.Infrastructure.Providers;
+using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -189,16 +192,57 @@ public sealed class JobsHostedService : BackgroundService
     }
 }
 
+/// <summary>Readiness: the application database answers. No detail leaves the app.</summary>
+public sealed class DatabaseHealthCheck : IHealthCheck
+{
+    private readonly AppDbContext _db;
+
+    public DatabaseHealthCheck(AppDbContext db)
+    {
+        _db = db;
+    }
+
+    public async Task<HealthCheckResult> CheckHealthAsync(HealthCheckContext context, CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            return await _db.Database.CanConnectAsync(cancellationToken)
+                ? HealthCheckResult.Healthy()
+                : HealthCheckResult.Unhealthy("The database cannot be reached.");
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            return HealthCheckResult.Unhealthy("The database cannot be reached.", ex);
+        }
+    }
+}
+
 public static class DataProtectionSetup
 {
     /// <summary>
-    /// Persists the Data Protection keys (which sign the session cookie) to DataProtection:KeysPath
-    /// (default App_Data/keys under the content root) so a redeploy or restart does not sign users out.
+    /// Persists the Data Protection keys (which sign the session cookie) so a redeploy or restart does
+    /// not sign users out. Production (Azure): DataProtection:BlobUri (a blob in the private storage
+    /// account, reached with the managed identity) so every instance and both deployment slots share
+    /// the keys, optionally wrapped with the Key Vault key DataProtection:KeyVaultKeyId. Otherwise the
+    /// folder DataProtection:KeysPath (default App_Data/keys under the content root).
     /// Returns a warning text when the folder cannot be used; keys are then kept in memory only.
     /// </summary>
     public static string? AddDafaDataProtection(this IServiceCollection services, IConfiguration configuration, IHostEnvironment environment)
     {
         var builder = services.AddDataProtection().SetApplicationName("Dafa.Quality");
+
+        var blobUri = configuration["DataProtection:BlobUri"];
+        if (!string.IsNullOrWhiteSpace(blobUri))
+        {
+            var credential = AzureCredentials.Create(configuration);
+            builder.PersistKeysToAzureBlobStorage(new Uri(blobUri.Trim()), credential);
+            var keyId = configuration["DataProtection:KeyVaultKeyId"];
+            if (!string.IsNullOrWhiteSpace(keyId))
+            {
+                builder.ProtectKeysWithAzureKeyVault(new Uri(keyId.Trim()), credential);
+            }
+            return null;
+        }
 
         var path = configuration["DataProtection:KeysPath"];
         if (string.IsNullOrWhiteSpace(path))

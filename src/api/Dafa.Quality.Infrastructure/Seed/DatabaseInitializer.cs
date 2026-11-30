@@ -12,6 +12,12 @@ namespace Dafa.Quality.Infrastructure.Seed;
 /// Creates the schema (EnsureCreated) and seeds reference data. Demo data (users, orders,
 /// inspections) only when Seed:DemoData=true and Auth:Mode=Dev.
 /// </summary>
+public static class SchemaModes
+{
+    public const string EnsureCreated = "EnsureCreated";
+    public const string Migrate = "Migrate";
+}
+
 public sealed partial class DatabaseInitializer
 {
     private readonly AppDbContext _db;
@@ -41,14 +47,68 @@ public sealed partial class DatabaseInitializer
 
     private const string SchemaKey = "schema.hash";
 
+    /// <summary>Database:Schema = EnsureCreated (default; test site and local) or Migrate (production).</summary>
+    public string SchemaMode
+    {
+        get
+        {
+            var value = (_configuration["Database:Schema"] ?? "").Trim();
+            if (value.Length == 0 || string.Equals(value, SchemaModes.EnsureCreated, StringComparison.OrdinalIgnoreCase))
+            {
+                return SchemaModes.EnsureCreated;
+            }
+            if (string.Equals(value, SchemaModes.Migrate, StringComparison.OrdinalIgnoreCase))
+            {
+                return SchemaModes.Migrate;
+            }
+            throw new InvalidOperationException("Database:Schema must be EnsureCreated or Migrate (found '" + value + "').");
+        }
+    }
+
     /// <summary>
-    /// Creates the schema. The build is still adding tables, and EnsureCreated never changes an
-    /// existing database, so the schema's fingerprint (hash of the create script) is stored. When it
-    /// differs and Database:RecreateOnModelChange=true (TEST SITE ONLY: all data is lost), every
-    /// table is dropped and created again. Otherwise a mismatch is logged as an error.
+    /// The only place where tables may be dropped is the test site: Auth:Mode=Dev (demo users behind
+    /// an access code). With any other sign-in mode the app treats the database as real data.
+    /// </summary>
+    public bool IsTestSite => string.Equals((_configuration["Auth:Mode"] ?? "").Trim(), "Dev", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// Checks the schema settings before anything touches the database. Refuses to start when
+    /// Database:RecreateOnModelChange is set outside the test site, so production data can never be
+    /// dropped by a configuration mistake.
+    /// </summary>
+    public void EnsureSafeConfiguration()
+    {
+        var recreate = _configuration.GetValue("Database:RecreateOnModelChange", false);
+        if (recreate && !IsTestSite)
+        {
+            throw new InvalidOperationException("Database:RecreateOnModelChange=true is only allowed on the test site (Auth:Mode=Dev). "
+                + "It would drop every table. Remove the setting; production uses Database:Schema=Migrate (docs/RUNBOOK.md).");
+        }
+        if (recreate && SchemaMode == SchemaModes.Migrate)
+        {
+            throw new InvalidOperationException("Database:RecreateOnModelChange cannot be combined with Database:Schema=Migrate.");
+        }
+    }
+
+    /// <summary>
+    /// Creates or upgrades the schema.
+    /// Migrate: applies the EF Core migrations of this build (production). Refuses to start when the
+    /// build has none, rather than creating a schema that later versions cannot upgrade.
+    /// EnsureCreated: creates the tables when the database is empty. The build was still adding
+    /// tables, and EnsureCreated never changes an existing database, so the schema's fingerprint
+    /// (hash of the create script) is stored. When it differs and Database:RecreateOnModelChange=true
+    /// (TEST SITE ONLY: all data is lost), every table is dropped and created again. On a mismatch
+    /// outside the test site the app refuses to start; it never drops anything there.
     /// </summary>
     private async Task EnsureSchemaAsync(CancellationToken cancellationToken)
     {
+        EnsureSafeConfiguration();
+        if (SchemaMode == SchemaModes.Migrate)
+        {
+            await MigrateAsync(cancellationToken);
+            return;
+        }
+
         var script = _db.Database.GenerateCreateScript();
         var hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(script)));
         var created = await _db.Database.EnsureCreatedAsync(cancellationToken);
@@ -69,6 +129,12 @@ public sealed partial class DatabaseInitializer
             }
             if (!_configuration.GetValue("Database:RecreateOnModelChange", false))
             {
+                if (!IsTestSite)
+                {
+                    throw new InvalidOperationException("The database schema does not match this version of the app. "
+                        + "The app does not change or drop an existing database outside the test site. "
+                        + "Use Database:Schema=Migrate with EF Core migrations (docs/RUNBOOK.md, \"Database schema\").");
+                }
                 _logger.LogError("The database schema does not match this version of the app. Upgrade the database before using it.");
                 return;
             }
@@ -88,8 +154,32 @@ public sealed partial class DatabaseInitializer
         await _db.SaveChangesAsync(cancellationToken);
     }
 
+    private async Task MigrateAsync(CancellationToken cancellationToken)
+    {
+        if (_db.ProviderName != "SqlServer")
+        {
+            throw new InvalidOperationException("Database:Schema=Migrate is for SQL Server (the migrations are generated for it). Use EnsureCreated with Sqlite.");
+        }
+        if (!_db.Database.GetMigrations().Any())
+        {
+            throw new InvalidOperationException("Database:Schema=Migrate, but this build contains no EF Core migrations. "
+                + "Create the initial migration first (docs/RUNBOOK.md, \"Database schema\"). Nothing was changed in the database.");
+        }
+        var pending = (await _db.Database.GetPendingMigrationsAsync(cancellationToken)).ToList();
+        if (pending.Count > 0)
+        {
+            _logger.LogWarning("Applying {Count} database migration(s): {Migrations}", pending.Count, string.Join(", ", pending));
+            await _db.Database.MigrateAsync(cancellationToken);
+        }
+    }
+
     private async Task DropAllTablesAsync(CancellationToken cancellationToken)
     {
+        // Second line of defence: never drop outside the test site, whatever the caller decided.
+        if (!IsTestSite)
+        {
+            throw new InvalidOperationException("Refusing to drop tables outside the test site (Auth:Mode=Dev).");
+        }
         if (_db.ProviderName == "Sqlite")
         {
             await _db.Database.EnsureDeletedAsync(cancellationToken);

@@ -2,6 +2,7 @@ using Dafa.Quality.Core.Abstractions;
 using Dafa.Quality.Core.Common;
 using Dafa.Quality.Core.Domain;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 
 namespace Dafa.Quality.Core.Services;
 
@@ -270,12 +271,14 @@ public sealed class JobRunner
     private readonly IEnumerable<IJob> _jobs;
     private readonly IAppDbContext _db;
     private readonly IClock _clock;
+    private readonly ILogger<JobRunner> _logger;
 
-    public JobRunner(IEnumerable<IJob> jobs, IAppDbContext db, IClock clock)
+    public JobRunner(IEnumerable<IJob> jobs, IAppDbContext db, IClock clock, ILogger<JobRunner> logger)
     {
         _jobs = jobs;
         _db = db;
         _clock = clock;
+        _logger = logger;
     }
 
     public IReadOnlyList<string> JobNames => _jobs.Select(j => j.Name).ToList();
@@ -323,6 +326,10 @@ public sealed class JobRunner
         {
             _db.DiscardChanges();
             result = "Failed: " + ex.Message;
+            // Fixed message start, logged without the exception so it stays a trace: the Azure alert
+            // "job failed" searches for it (infra/main.bicep). The stack trace follows separately.
+            _logger.LogError("Background job failed: {Job}. {Error}", job.Name, ex.Message);
+            _logger.LogWarning(ex, "Details of the failed background job {Job}", job.Name);
         }
         var state = await _db.JobStates.FirstOrDefaultAsync(s => s.Name == job.Name, cancellationToken);
         if (state is null)
@@ -342,15 +349,20 @@ public sealed record JobResult(string Name, string Result);
 /// <summary>Sends queued e-mails through the configured sender.</summary>
 public sealed class OutboxDispatchJob : IJob
 {
+    /// <summary>Attempts per message before it is left as failed (shown in Settings › System › E-mail outbox).</summary>
+    public const int MaxAttempts = 5;
+
     private readonly IAppDbContext _db;
     private readonly IEmailSender _sender;
     private readonly IClock _clock;
+    private readonly ILogger<OutboxDispatchJob> _logger;
 
-    public OutboxDispatchJob(IAppDbContext db, IEmailSender sender, IClock clock)
+    public OutboxDispatchJob(IAppDbContext db, IEmailSender sender, IClock clock, ILogger<OutboxDispatchJob> logger)
     {
         _db = db;
         _sender = sender;
         _clock = clock;
+        _logger = logger;
     }
 
     public string Name => "Send e-mails";
@@ -362,7 +374,7 @@ public sealed class OutboxDispatchJob : IJob
         {
             return "Test mode: e-mails stay in the outbox.";
         }
-        var pending = await _db.Outbox.Where(m => m.SentAt == null && m.Attempts < 5)
+        var pending = await _db.Outbox.Where(m => m.SentAt == null && m.Attempts < MaxAttempts)
             .OrderBy(m => m.CreatedAt).Take(100).ToListAsync(cancellationToken);
         var sent = 0;
         foreach (var message in pending)
@@ -377,7 +389,14 @@ public sealed class OutboxDispatchJob : IJob
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
-                message.LastError = ex.Message;
+                message.LastError = ex.Message.Length > 1000 ? ex.Message.Substring(0, 1000) : ex.Message;
+                // Fixed message start, logged without the exception so it stays a trace: the Azure alert
+                // "e-mail failed" searches for it (infra/main.bicep). The recipient's address is not logged.
+                _logger.LogWarning(ex, "E-mail sending failed: message {MessageId}, attempt {Attempts}", message.Id, message.Attempts);
+                if (message.Attempts >= MaxAttempts)
+                {
+                    _logger.LogError("E-mail sending gave up: message {MessageId} after {Attempts} attempts. {Error}", message.Id, message.Attempts, message.LastError);
+                }
             }
         }
         await _db.SaveChangesAsync(cancellationToken);

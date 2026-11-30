@@ -1,0 +1,272 @@
+name: Deploy production
+
+# Deploys DAFA Quality to the Azure App Service created by infra/main.bicep.
+# Step-by-step set-up, rollback and troubleshooting: docs/RUNBOOK.md.
+#
+# - Manual only (Actions > Deploy production > Run workflow, branch main). Never runs on a push.
+# - Runs in the GitHub environment `production`: set required reviewers there so every deploy
+#   waits for an approval.
+# - Signs in to Azure with OpenID Connect (federated credential); there is no stored password or
+#   client secret.
+# - Deploys exactly what CI built: the `api-publish-linux` artifact of a successful CI run on main
+#   (the latest one, or the run ID given). Nothing is rebuilt here.
+# - With a staging slot: deploy to staging, check it, swap into production, check again and swap
+#   back automatically if production is not healthy.
+#
+# INERT UNTIL CONFIGURED: while the variables below are missing from the `production` environment
+# (or the repository), the run only writes "Deploy skipped" in its summary and changes nothing.
+#   AZURE_CLIENT_ID        client id of the deploying app registration / managed identity
+#   AZURE_TENANT_ID        DAFA's Entra tenant id
+#   AZURE_SUBSCRIPTION_ID  subscription that holds the resource group
+#   AZURE_RESOURCE_GROUP   resource group of the bicep deployment
+#   AZURE_WEBAPP_NAME      output webAppName of the bicep deployment
+#   AZURE_STAGING_SLOT     optional: "staging" when enableStagingSlot=true, empty = no slot
+#   PRODUCTION_SITE_URL    optional: public address (custom domain); default the azurewebsites.net name
+
+on:
+  workflow_dispatch:
+    inputs:
+      ci_run_id:
+        description: 'CI run ID to deploy (empty = latest successful CI run on main). Rollback: enter the run ID of the version to go back to.'
+        required: false
+        type: string
+      swap:
+        description: 'With a staging slot: swap into production after the staging check (untick to leave the new version in staging only)'
+        required: false
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+  actions: read
+  id-token: write
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: deploy to Azure (production)
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    environment:
+      name: production
+      url: ${{ steps.result.outputs.url }}
+    env:
+      AZURE_CLIENT_ID: ${{ vars.AZURE_CLIENT_ID }}
+      AZURE_TENANT_ID: ${{ vars.AZURE_TENANT_ID }}
+      AZURE_SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      RESOURCE_GROUP: ${{ vars.AZURE_RESOURCE_GROUP }}
+      WEBAPP_NAME: ${{ vars.AZURE_WEBAPP_NAME }}
+      STAGING_SLOT: ${{ vars.AZURE_STAGING_SLOT }}
+      SITE_URL: ${{ vars.PRODUCTION_SITE_URL }}
+    steps:
+      - name: Check configuration
+        id: config
+        run: |
+          missing=()
+          for name in AZURE_CLIENT_ID AZURE_TENANT_ID AZURE_SUBSCRIPTION_ID RESOURCE_GROUP WEBAPP_NAME; do
+            if [ -z "${!name// /}" ]; then missing+=("$name"); fi
+          done
+          if [ "${#missing[@]}" -gt 0 ]; then
+            {
+              echo "## Deploy skipped"
+              echo
+              echo "Production is not configured yet, so nothing was deployed. Missing variables in the GitHub environment \`production\`:"
+              echo
+              for m in "${missing[@]}"; do
+                case "$m" in
+                  RESOURCE_GROUP) echo "- \`AZURE_RESOURCE_GROUP\`" ;;
+                  WEBAPP_NAME) echo "- \`AZURE_WEBAPP_NAME\`" ;;
+                  *) echo "- \`$m\`" ;;
+                esac
+              done
+              echo
+              echo "Set-up: \`docs/RUNBOOK.md\`, step \"GitHub environment and OIDC\"."
+            } >> "$GITHUB_STEP_SUMMARY"
+            echo "::notice title=Deploy skipped::Production is not configured (see the run summary and docs/RUNBOOK.md)."
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if [ "$GITHUB_REF" != "refs/heads/main" ]; then
+            echo "::error::Run this workflow from the main branch (it was started from $GITHUB_REF)."
+            exit 1
+          fi
+          echo "configured=true" >> "$GITHUB_OUTPUT"
+
+      - name: Check out the deployment scripts
+        if: steps.config.outputs.configured == 'true'
+        uses: actions/checkout@v7
+        with:
+          sparse-checkout: .github/scripts
+
+      - name: Find the CI run to deploy
+        id: run
+        if: steps.config.outputs.configured == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          INPUT_RUN_ID: ${{ inputs.ci_run_id }}
+        run: |
+          set -euo pipefail
+          if [ -n "${INPUT_RUN_ID// /}" ]; then
+            if ! [[ "$INPUT_RUN_ID" =~ ^[0-9]+$ ]]; then echo "::error::ci_run_id must be a number."; exit 1; fi
+            info="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$INPUT_RUN_ID" \
+              --jq '[.id, .head_sha, .head_branch, .conclusion, .path, .event] | @tsv')"
+            IFS=$'\t' read -r run_id sha branch conclusion path event <<< "$info"
+            if [ "$path" != ".github/workflows/ci.yml" ]; then echo "::error::Run $run_id is not a CI run ($path)."; exit 1; fi
+            if [ "$branch" != "main" ] || [ "$event" != "push" ]; then echo "::error::Run $run_id is not a CI run of a push to main ($event on $branch)."; exit 1; fi
+            if [ "$conclusion" != "success" ]; then echo "::error::CI run $run_id did not succeed ($conclusion)."; exit 1; fi
+          else
+            info="$(gh run list --repo "$GITHUB_REPOSITORY" --workflow ci.yml --branch main --event push \
+              --status success --limit 1 --json databaseId,headSha --jq '.[0] | [.databaseId, .headSha] | @tsv')"
+            if [ -z "$info" ]; then echo "::error::No successful CI run on main found."; exit 1; fi
+            IFS=$'\t' read -r run_id sha <<< "$info"
+          fi
+          echo "Deploying CI run $run_id (commit $sha)."
+          echo "id=$run_id" >> "$GITHUB_OUTPUT"
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+
+      - name: Download the Azure package
+        if: steps.config.outputs.configured == 'true'
+        uses: actions/download-artifact@v8
+        with:
+          name: api-publish-linux
+          path: package
+          run-id: ${{ steps.run.outputs.id }}
+          github-token: ${{ github.token }}
+
+      - name: Verify and zip the package
+        if: steps.config.outputs.configured == 'true'
+        env:
+          SHA: ${{ steps.run.outputs.sha }}
+        run: |
+          set -euo pipefail
+          for f in Dafa.Quality.Api.dll wwwroot/index.html wwwroot/build-info.json; do
+            if [ ! -f "package/$f" ]; then echo "::error::The package is missing $f."; exit 1; fi
+          done
+          commit="$(python3 -c 'import json; print(json.load(open("package/wwwroot/build-info.json"))["commit"])')"
+          if [ "$commit" != "$SHA" ]; then echo "::error::Package commit $commit does not match the CI run's commit $SHA."; exit 1; fi
+          (cd package && zip -qr ../app.zip .)
+          echo "Package: $(du -h app.zip | cut -f1), commit $commit"
+
+      - name: Sign in to Azure (OIDC)
+        if: steps.config.outputs.configured == 'true'
+        uses: azure/login@v2
+        with:
+          client-id: ${{ env.AZURE_CLIENT_ID }}
+          tenant-id: ${{ env.AZURE_TENANT_ID }}
+          subscription-id: ${{ env.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Find the addresses and the current version
+        id: target
+        if: steps.config.outputs.configured == 'true'
+        run: |
+          set -euo pipefail
+          prod_host="$(az webapp show -g "$RESOURCE_GROUP" -n "$WEBAPP_NAME" --query defaultHostName -o tsv)"
+          prod_url="${SITE_URL:-https://$prod_host}"
+          prod_url="${prod_url%/}"
+          case "$prod_url" in http*) ;; *) prod_url="https://$prod_url" ;; esac
+          previous="$(curl -sS --max-time 20 "$prod_url/build-info.json" 2>/dev/null \
+            | python3 -c 'import json,sys
+          try:
+              d = json.load(sys.stdin); print(d.get("commit", "") + " (CI run " + d.get("run", "?") + ")")
+          except Exception:
+              print("none")')"
+          echo "Production now runs: $previous"
+          echo "prod_url=$prod_url" >> "$GITHUB_OUTPUT"
+          echo "previous=$previous" >> "$GITHUB_OUTPUT"
+          slot="${STAGING_SLOT// /}"
+          if [ -n "$slot" ]; then
+            slot_host="$(az webapp show -g "$RESOURCE_GROUP" -n "$WEBAPP_NAME" --slot "$slot" --query defaultHostName -o tsv)"
+            echo "slot=$slot" >> "$GITHUB_OUTPUT"
+            echo "deploy_url=https://$slot_host" >> "$GITHUB_OUTPUT"
+          else
+            echo "slot=" >> "$GITHUB_OUTPUT"
+            echo "deploy_url=$prod_url" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Deploy
+        if: steps.config.outputs.configured == 'true'
+        env:
+          SLOT: ${{ steps.target.outputs.slot }}
+        run: |
+          set -euo pipefail
+          args=(--resource-group "$RESOURCE_GROUP" --name "$WEBAPP_NAME" --src-path app.zip --type zip --clean true --restart true)
+          if [ -n "$SLOT" ]; then args+=(--slot "$SLOT"); fi
+          echo "Deploying to ${SLOT:-production} ..."
+          az webapp deploy "${args[@]}"
+
+      - name: Check the deployed version
+        if: steps.config.outputs.configured == 'true'
+        env:
+          DEPLOY_URL: ${{ steps.target.outputs.deploy_url }}
+          SHA: ${{ steps.run.outputs.sha }}
+        # The first start after a schema change runs the database migrations: allow 10 minutes.
+        run: bash .github/scripts/check_deployment.sh "$DEPLOY_URL" "$SHA" 600
+
+      - name: Swap staging into production
+        id: swap
+        if: steps.config.outputs.configured == 'true' && steps.target.outputs.slot != '' && inputs.swap
+        env:
+          SLOT: ${{ steps.target.outputs.slot }}
+        run: |
+          set -euo pipefail
+          az webapp deployment slot swap -g "$RESOURCE_GROUP" -n "$WEBAPP_NAME" --slot "$SLOT" --target-slot production
+          echo "swapped=true" >> "$GITHUB_OUTPUT"
+
+      - name: Check production
+        id: prodcheck
+        if: steps.config.outputs.configured == 'true' && (steps.target.outputs.slot == '' || steps.swap.outputs.swapped == 'true')
+        env:
+          PROD_URL: ${{ steps.target.outputs.prod_url }}
+          SHA: ${{ steps.run.outputs.sha }}
+        run: bash .github/scripts/check_deployment.sh "$PROD_URL" "$SHA" 300
+
+      - name: Swap back (production not healthy)
+        if: failure() && steps.swap.outputs.swapped == 'true'
+        env:
+          SLOT: ${{ steps.target.outputs.slot }}
+        run: |
+          echo "::error::Production was not healthy after the swap: swapping the previous version back."
+          az webapp deployment slot swap -g "$RESOURCE_GROUP" -n "$WEBAPP_NAME" --slot "$SLOT" --target-slot production
+          {
+            echo "## Rolled back"
+            echo
+            echo "Production did not pass the health check after the swap, so the previous version was swapped back."
+            echo "The new version is in the \`$SLOT\` slot for diagnosis. See docs/RUNBOOK.md, \"Rollback\"."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Summary
+        id: result
+        if: always() && steps.config.outputs.configured == 'true'
+        env:
+          RUN_ID: ${{ steps.run.outputs.id }}
+          SHA: ${{ steps.run.outputs.sha }}
+          SLOT: ${{ steps.target.outputs.slot }}
+          PROD_URL: ${{ steps.target.outputs.prod_url }}
+          DEPLOY_URL: ${{ steps.target.outputs.deploy_url }}
+          PREVIOUS: ${{ steps.target.outputs.previous }}
+          SWAPPED: ${{ steps.swap.outputs.swapped }}
+          PROD_OK: ${{ steps.prodcheck.outcome }}
+        run: |
+          echo "url=${PROD_URL}" >> "$GITHUB_OUTPUT"
+          {
+            echo "## Deploy production"
+            echo
+            echo "| | |"
+            echo "|---|---|"
+            echo "| CI run | \`${RUN_ID:-?}\` |"
+            echo "| Commit | \`${SHA:-?}\` |"
+            echo "| Before | ${PREVIOUS:-unknown} |"
+            echo "| Target | ${SLOT:-production} (${DEPLOY_URL:-?}) |"
+            echo "| Swapped into production | ${SWAPPED:-no} |"
+            echo "| Production check | ${PROD_OK:-not run} |"
+            echo
+            echo "Rollback: run this workflow again with the CI run ID of the previous version"
+            if [ -n "$SLOT" ]; then
+              echo "or, right after a swap, swap the \`$SLOT\` slot back (docs/RUNBOOK.md, \"Rollback\")."
+            else
+              echo "(docs/RUNBOOK.md, \"Rollback\")."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"

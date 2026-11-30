@@ -361,11 +361,22 @@ public sealed class JobRunner
 
 public sealed record JobResult(string Name, string Result);
 
-/// <summary>Sends queued e-mails through the configured sender.</summary>
+/// <summary>
+/// Sends queued e-mails through the configured sender. Release 4 (P03): a failed e-mail waits
+/// longer before each next attempt (<see cref="RetryDelays"/>, or Graph's Retry-After when longer);
+/// an e-mail the sender refuses for good is not tried again. An administrator can send failed
+/// e-mails again from Settings › E-mail outbox.
+/// </summary>
 public sealed class OutboxDispatchJob : IJob
 {
     /// <summary>Attempts per message before it is left as failed (shown in Settings › E-mail outbox).</summary>
     public const int MaxAttempts = 5;
+
+    /// <summary>The wait after the 1st, 2nd, 3rd and 4th failed attempt: about five hours in all.</summary>
+    public static readonly IReadOnlyList<TimeSpan> RetryDelays = new[]
+    {
+        TimeSpan.FromMinutes(5), TimeSpan.FromMinutes(15), TimeSpan.FromMinutes(60), TimeSpan.FromMinutes(240)
+    };
 
     private readonly IAppDbContext _db;
     private readonly IEmailSender _sender;
@@ -380,8 +391,43 @@ public sealed class OutboxDispatchJob : IJob
         _logger = logger;
     }
 
-    public string Name => "Send e-mails";
+    public string Name => JobName;
+    public const string JobName = "Send e-mails";
     public TimeSpan Interval => TimeSpan.FromMinutes(5);
+
+    /// <summary>Sent, Waiting (not tried yet), Retrying (failed, will be tried again) or Failed (given up).</summary>
+    public static string StatusOf(OutboxMessage m) =>
+        m.SentAt is not null ? "Sent" : m.Attempts >= MaxAttempts ? "Failed" : m.Attempts > 0 ? "Retrying" : "Waiting";
+
+    /// <summary>Records one attempt's outcome on the message (the caller saves).</summary>
+    public static void Record(OutboxMessage message, Exception? error, DateTime now)
+    {
+        if (error is null)
+        {
+            message.SentAt = now;
+            message.LastError = null;
+            message.NextAttemptAt = null;
+            return;
+        }
+        message.LastError = error.Message.Length > 1000 ? error.Message.Substring(0, 1000) : error.Message;
+        if (error is EmailSendException { Permanent: true })
+        {
+            message.Attempts = Math.Max(message.Attempts, MaxAttempts);
+            message.NextAttemptAt = null;
+            return;
+        }
+        if (message.Attempts >= MaxAttempts)
+        {
+            message.NextAttemptAt = null;
+            return;
+        }
+        var delay = RetryDelays[Math.Clamp(message.Attempts - 1, 0, RetryDelays.Count - 1)];
+        if (error is EmailSendException { RetryAfter: TimeSpan retryAfter } && retryAfter > delay)
+        {
+            delay = retryAfter;
+        }
+        message.NextAttemptAt = now.Add(delay);
+    }
 
     public async Task<string> RunAsync(CancellationToken cancellationToken)
     {
@@ -389,7 +435,8 @@ public sealed class OutboxDispatchJob : IJob
         {
             return "Test mode: e-mails stay in the outbox.";
         }
-        var pending = await _db.Outbox.Where(m => m.SentAt == null && m.Attempts < MaxAttempts)
+        var now = _clock.UtcNow;
+        var pending = await _db.Outbox.Where(m => m.SentAt == null && m.Attempts < MaxAttempts && (m.NextAttemptAt == null || m.NextAttemptAt <= now))
             .OrderBy(m => m.CreatedAt).Take(100).ToListAsync(cancellationToken);
         var sent = 0;
         foreach (var message in pending)
@@ -398,13 +445,12 @@ public sealed class OutboxDispatchJob : IJob
             try
             {
                 await _sender.SendAsync(message, cancellationToken);
-                message.SentAt = _clock.UtcNow;
-                message.LastError = null;
+                Record(message, null, _clock.UtcNow);
                 sent++;
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
-                message.LastError = ex.Message.Length > 1000 ? ex.Message.Substring(0, 1000) : ex.Message;
+                Record(message, ex, _clock.UtcNow);
                 // Fixed message start, logged without the exception so it stays a trace: the Azure alert
                 // "e-mail failed" searches for it (infra/main.bicep). The recipient's address is not logged.
                 _logger.LogWarning(ex, "E-mail sending failed: message {MessageId}, attempt {Attempts}", message.Id, message.Attempts);

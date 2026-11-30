@@ -104,6 +104,10 @@ public sealed class OutboxMessageDto
     public string? HtmlBody { get; set; }
     public DateTime? SentAt { get; set; }
     public string? LastError { get; set; }
+    /// <summary>Release 4 (P03): attempts so far, the next attempt and Sent, Waiting, Retrying or Failed.</summary>
+    public int Attempts { get; set; }
+    public DateTime? NextAttemptAt { get; set; }
+    public string Status { get; set; } = "Waiting";
 }
 
 /// <summary>Paging limits of every list endpoint (Release 4: tables offer 50, 100, 250 and 500 rows per page).</summary>

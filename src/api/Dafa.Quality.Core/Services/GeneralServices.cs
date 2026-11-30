@@ -214,7 +214,10 @@ public sealed class SystemAdminService
             Body = m.Body,
             HtmlBody = m.HtmlBody,
             SentAt = m.SentAt,
-            LastError = m.LastError
+            LastError = m.LastError,
+            Attempts = m.Attempts,
+            NextAttemptAt = m.NextAttemptAt,
+            Status = OutboxDispatchJob.StatusOf(m)
         }).ToList();
     }
 

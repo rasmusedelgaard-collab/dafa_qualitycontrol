@@ -80,7 +80,7 @@ public sealed class NotificationPreferenceTests : IClassFixture<ApiFactory>
 
         var supplier = await _factory.SignInAsync("Katarzyna Zielińska");
         var supplierTypes = (await supplier.GetFromJsonAsync<List<NotificationPreferenceDto>>("/api/me/notifications"))!.Select(p => p.Type).ToList();
-        Assert.Equal(new[] { "inspectionShared", "capaEscalated" }, supplierTypes);
+        Assert.Equal(new[] { "inspectionShared", "capaEscalated", "selfInspectionAssigned", "selfInspectionReviewed" }, supplierTypes);
     }
 
     [Fact]

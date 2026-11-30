@@ -180,6 +180,8 @@ public sealed class OutboxMessage
     public DateTime? SentAt { get; set; }
     public int Attempts { get; set; }
     public string? LastError { get; set; }
+    /// <summary>Release 4 (P03): not tried again before this time after a failed attempt (back-off).</summary>
+    public DateTime? NextAttemptAt { get; set; }
 }
 
 /// <summary>In-app notification (bell).</summary>

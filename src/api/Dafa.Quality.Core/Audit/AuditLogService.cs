@@ -276,6 +276,12 @@ public sealed class AuditLogService
         {
             Add("SupplierInspection", (await _db.SupplierInspections.AsNoTracking().Where(c => selfInspectionIds.Contains(c.Id)).Select(c => new { c.Id, c.Number }).ToListAsync(ct)).Select(x => (x.Id, x.Number)));
         }
+        // Release 4, batch I.
+        var keyIds = IdsOf("ReportingApiKey");
+        if (keyIds.Count > 0)
+        {
+            Add("ReportingApiKey", (await _db.ReportingApiKeys.AsNoTracking().Where(k => keyIds.Contains(k.Id)).Select(k => new { k.Id, k.Name, k.Prefix }).ToListAsync(ct)).Select(x => (x.Id, $"{x.Name} ({x.Prefix})")));
+        }
         var sites = await _db.Sites.AsNoTracking().Select(s => new { s.Id, s.Code }).ToListAsync(ct);
         var siteCodes = sites.ToDictionary(s => s.Id, s => s.Code);
         foreach (var site in sites)

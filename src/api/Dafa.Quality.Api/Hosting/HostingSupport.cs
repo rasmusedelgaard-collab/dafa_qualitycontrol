@@ -415,31 +415,50 @@ public static class SignInRateLimit
     public static IServiceCollection AddSignInRateLimit(this IServiceCollection services, IConfiguration configuration)
     {
         var permits = Math.Max(1, configuration.GetValue("Auth:SignInRateLimit", 20));
+        var aiPermits = Math.Max(1, configuration.GetValue("Ai:RateLimit", 30));
+        var reportingPermits = Math.Max(1, configuration.GetValue("Reporting:RateLimit", 600));
         services.AddRateLimiter(options =>
         {
             options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
             options.OnRejected = async (context, cancellationToken) =>
             {
                 context.HttpContext.Response.Headers["Retry-After"] = "60";
+                var path = context.HttpContext.Request.Path;
+                var detail = path.StartsWithSegments("/api/ai") ? "Too many suggestions asked for. Wait a minute and try again."
+                    : path.StartsWithSegments("/api/reporting") ? "Too many reporting requests. Wait a minute and try again."
+                    : "Too many sign-in attempts. Wait a minute and try again.";
                 await ApiExceptionMiddleware.WriteAsync(context.HttpContext, new ProblemDetails
                 {
                     Status = StatusCodes.Status429TooManyRequests,
                     Title = "Too many attempts",
-                    Detail = "Too many sign-in attempts. Wait a minute and try again."
+                    Detail = detail
                 }, keepHeaders: true);
             };
-            options.AddPolicy(Policy, context => System.Threading.RateLimiting.RateLimitPartition.GetFixedWindowLimiter(
-                context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
-                _ => new System.Threading.RateLimiting.FixedWindowRateLimiterOptions
-                {
-                    PermitLimit = permits,
-                    Window = TimeSpan.FromMinutes(1),
-                    QueueLimit = 0,
-                    AutoReplenishment = true
-                }));
+            options.AddPolicy(Policy, context => PerAddress(context, permits));
+            // Release 4, batch I: AI suggestions (each costs a call to the AI service) and the reporting API.
+            options.AddPolicy(ApiRateLimits.Ai, context => PerAddress(context, aiPermits));
+            options.AddPolicy(ApiRateLimits.Reporting, context => PerAddress(context, reportingPermits));
         });
         return services;
     }
+
+    private static System.Threading.RateLimiting.RateLimitPartition<string> PerAddress(HttpContext context, int permits) =>
+        System.Threading.RateLimiting.RateLimitPartition.GetFixedWindowLimiter(
+            context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+            _ => new System.Threading.RateLimiting.FixedWindowRateLimiterOptions
+            {
+                PermitLimit = permits,
+                Window = TimeSpan.FromMinutes(1),
+                QueueLimit = 0,
+                AutoReplenishment = true
+            });
+}
+
+/// <summary>Release 4, batch I: rate-limit policies per client address (Ai:RateLimit, Reporting:RateLimit per minute).</summary>
+public static class ApiRateLimits
+{
+    public const string Ai = "ai";
+    public const string Reporting = "reporting";
 }
 
 /// <summary>

@@ -185,7 +185,7 @@ function UploadLimitCard({ settings }: { settings: GeneralSettings }) {
           mutation.mutate(Number(value));
         }}
       >
-        <Field label="Largest upload (MB)" error={errors.maxUploadMb} hint={`Between 1 and ${settings.maxUploadCeilingMb}.`}>
+        <Field label={`Largest upload in MB (1–${settings.maxUploadCeilingMb})`} error={errors.maxUploadMb}>
           {(p) => <NumberInput {...p} decimals={0} value={value} onValueChange={setValue} />}
         </Field>
         <div>
@@ -212,7 +212,7 @@ function NotificationsCard({ value }: { value: NotificationAdminSettings }) {
         Who hears about events that are not their own work. Each person can still switch the in-app and e-mail notice off for themselves under My settings. Extra recipients also see the type on their own settings page.
       </p>
       <form
-        className="stack"
+        className="stack notify-form"
         onSubmit={(e) => {
           e.preventDefault();
           mutation.mutate(draft);

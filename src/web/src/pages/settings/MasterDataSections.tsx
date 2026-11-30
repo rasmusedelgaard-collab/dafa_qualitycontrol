@@ -61,12 +61,15 @@ export function SyncNotice({ entity }: { entity: MasterDataEntity }) {
     <div className="sync-notice" role="note">
       <Pill tone="blue">Synced from {SOURCE_LABEL[status.source]}</Pill>
       <span className="caption">
-        Change them in the source; new ones cannot be added here. {status.lastRunAt ? `Last run ${formatDateTime(status.lastRunAt)}: ${status.ok ? runSummary(status) : `failed (${status.error ?? 'unknown error'})`}.` : 'Not synced yet.'}{' '}
+        Change them in the source; new ones cannot be added here. {status.lastRunAt ? `Last run ${formatDateTime(status.lastRunAt)}: ${status.ok ? `${runSummary(status)}.` : `failed. ${sentence(status.error ?? 'Unknown error')}`}` : 'Not synced yet.'}{' '}
         <Link to="/settings/data-sync">Data sync</Link>
       </span>
     </div>
   );
 }
+
+/** The text with one full stop at the end. */
+const sentence = (text: string) => (/[.!?]$/.test(text.trim()) ? text.trim() : `${text.trim()}.`);
 
 function runSummary(s: MasterDataStatus): string {
   return `${s.read} read, ${s.added} new, ${s.updated} updated, ${s.deactivated} set inactive${s.skipped > 0 ? `, ${s.skipped} skipped` : ''}`;
@@ -150,14 +153,14 @@ export function ItemsSection() {
             <ul className="inspection-cards show-phone" aria-label="Items">
               {data.items.map((i) => (
                 <li key={i.id}>
-                  <button type="button" className="inspection-card" onClick={() => setEditing(i)}>
+                  <button type="button" className="inspection-card audit-card" onClick={() => setEditing(i)}>
                     <span className="inspection-card__top">
                       <strong>{i.number}</strong>
                       <Pill small tone={i.isActive ? 'green' : 'gray'}>
                         {i.isActive ? 'Active' : 'Inactive'}
                       </Pill>
                     </span>
-                    <span>{i.name}</span>
+                    <span className="audit-card__text">{i.name}</span>
                     <span className="caption">{[typeName(i.productTypeCode), i.unit, i.source === 'Manual' ? 'Manual' : SOURCE_LABEL[i.source]].join(' · ')}</span>
                   </button>
                 </li>
@@ -277,7 +280,7 @@ function SourcesCard({ data }: { data: MasterDataSync }) {
   const [suppliers, setSuppliers] = useState<SyncSource>(data.suppliers);
   const [scheduleHours, setSchedule] = useState(data.scheduleHours);
   const { mutation, errors } = useMasterDataMutation(() => api.saveMasterDataSync({ items, productTypes, suppliers, scheduleHours }), 'Data sync saved.');
-  const sourceOptions = (['None', 'Sql', 'PowerBi'] as SyncSource[]).map((s) => ({ value: s, label: s === 'None' ? 'None (kept here by hand)' : SOURCE_LABEL[s] }));
+  const sourceOptions = (['None', 'Sql', 'PowerBi'] as SyncSource[]).map((s) => ({ value: s, label: s === 'None' ? 'None (by hand)' : SOURCE_LABEL[s] }));
   const pick = (label: string, value: SyncSource, set: (v: SyncSource) => void, field: string) => (
     <Field label={label} error={errors[field]}>
       {(p) => <Select {...p} options={sourceOptions} value={value} onChange={(e) => set(e.target.value as SyncSource)} />}
@@ -366,7 +369,9 @@ function StatusCard({ data }: { data: MasterDataSync }) {
                   </p>
                 ) : null}
                 <p className="caption">
-                  {s.lastRunAt ? `Last run ${formatDateTime(s.lastRunAt)} from ${SOURCE_LABEL[s.lastSource ?? s.source]}: ${s.ok ? runSummary(s) : (s.error ?? 'failed')}.` : 'Not synced yet.'}{' '}
+                  {s.lastRunAt
+                    ? `Last run ${formatDateTime(s.lastRunAt)} from ${SOURCE_LABEL[s.lastSource ?? s.source]}: ${s.ok ? `${runSummary(s)}.` : s.error && s.error !== s.notConfigured ? sentence(s.error) : 'failed.'}`
+                    : 'Not synced yet.'}{' '}
                   {s.nextRunAt ? `Next run ${formatDateTime(s.nextRunAt)}.` : 'Runs only on demand.'}
                 </p>
                 <div>
@@ -414,7 +419,7 @@ function SqlCard({ data }: { data: MasterDataSync }) {
         The connection string and the query per list are server settings (App Service configuration or Key Vault references), like the order source. They are never shown or stored here. The IT partner sets them up as described in
         the runbook.
       </p>
-      <dl className="facts">
+      <dl className="audit-facts sql-facts">
         <dt>Connection (MasterData:Sql:ConnectionString)</dt>
         <dd>{yes(data.sql.connectionConfigured)}</dd>
         <dt>Items query</dt>

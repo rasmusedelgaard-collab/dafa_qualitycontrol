@@ -23,9 +23,12 @@ public sealed partial class DatabaseInitializer
     private readonly AppDbContext _db;
     private readonly IConfiguration _configuration;
     private readonly ILogger<DatabaseInitializer> _logger;
+    /// <summary>Release 4 (D1): the demo instruction documents store their files here.</summary>
+    private readonly Core.Abstractions.IFileStore? _files;
 
-    public DatabaseInitializer(AppDbContext db, IConfiguration configuration, ILogger<DatabaseInitializer> logger)
+    public DatabaseInitializer(AppDbContext db, IConfiguration configuration, ILogger<DatabaseInitializer> logger, Core.Abstractions.IFileStore? files = null)
     {
+        _files = files;
         _db = db;
         _configuration = configuration;
         _logger = logger;

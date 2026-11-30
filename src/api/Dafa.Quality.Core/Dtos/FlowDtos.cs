@@ -95,7 +95,9 @@ public sealed class ApprovalSummaryDto
     public int Concessions { get; set; }
     /// <summary>NCRs in review waiting for the user's recommendation.</summary>
     public int NcrReviews { get; set; }
-    public int Total => Inspections + SecondApprovals + Concessions;
+    /// <summary>Release 4 (D1): document revisions in review the user may approve.</summary>
+    public int Documents { get; set; }
+    public int Total => Inspections + SecondApprovals + Concessions + Documents;
 }
 
 // ----- AQL switching (P06) -----

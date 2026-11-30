@@ -220,6 +220,8 @@ public sealed class InspectionDto
     /// <summary>Release 4: NCRs and concessions linked to the inspection.</summary>
     public List<LinkedRecordDto> Ncrs { get; set; } = new();
     public List<LinkedRecordDto> Concessions { get; set; } = new();
+    /// <summary>Release 4 (D1): the approved instruction revisions that apply, with the inspector's read state.</summary>
+    public List<InspectionInstructionDto> Instructions { get; set; } = new();
     public InspectionPermissionsDto Can { get; set; } = new();
 }
 

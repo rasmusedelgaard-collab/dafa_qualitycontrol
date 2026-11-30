@@ -46,6 +46,10 @@ public static class ServiceCollectionExtensions
         services.AddScoped<Flow.FlowSettingsService>();
         services.AddScoped<Flow.SwitchingService>();
         services.AddScoped<FlowNotifier>();
+        services.AddScoped<Documents.DocumentResolver>();
+        services.AddScoped<DocumentNotifier>();
+        services.AddScoped<Documents.DocumentService>();
+        services.AddScoped<IJob, Documents.DocumentReviewJob>();
         services.AddScoped<InspectionService>();
         services.AddScoped<Flow.ConcessionService>();
         services.AddScoped<Flow.NcrService>();

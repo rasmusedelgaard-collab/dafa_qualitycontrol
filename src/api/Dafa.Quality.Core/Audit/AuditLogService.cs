@@ -260,6 +260,11 @@ public sealed class AuditLogService
         {
             Add("DefectCategory", (await _db.DefectCategories.AsNoTracking().Where(t => categoryIds.Contains(t.Id)).Select(t => new { t.Id, t.Name }).ToListAsync(ct)).Select(x => (x.Id, x.Name)));
         }
+        var documentIds = IdsOf("Document");
+        if (documentIds.Count > 0)
+        {
+            Add("Document", (await _db.Documents.AsNoTracking().Where(d => documentIds.Contains(d.Id)).Select(d => new { d.Id, d.Number, d.Title }).ToListAsync(ct)).Select(x => (x.Id, $"{x.Number} {x.Title}")));
+        }
         var sites = await _db.Sites.AsNoTracking().Select(s => new { s.Id, s.Code }).ToListAsync(ct);
         var siteCodes = sites.ToDictionary(s => s.Id, s => s.Code);
         foreach (var site in sites)

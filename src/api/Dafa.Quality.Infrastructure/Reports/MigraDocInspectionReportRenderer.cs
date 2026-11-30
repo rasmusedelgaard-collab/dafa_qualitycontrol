@@ -378,6 +378,11 @@ public sealed class MigraDocInspectionReportRenderer : IInspectionReportRenderer
             {
                 WideFact(table, T("comment"), _i.Comment!);
             }
+            // Release 4 (D1): the instruction revisions that applied to the inspection.
+            if (_i.Instructions.Count > 0)
+            {
+                WideFact(table, T("instructions"), string.Join("; ", _i.Instructions.Select(d => $"{d.Number} Rev {d.Revision} {d.Title}")));
+            }
         }
 
         private static void FactCells(Row row, int index, (string Label, string Value) fact)

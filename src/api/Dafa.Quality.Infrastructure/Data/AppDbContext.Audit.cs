@@ -24,14 +24,15 @@ public sealed partial class AppDbContext
         ["Item"] = typeof(Item),
         ["InspectionType"] = typeof(InspectionType),
         ["DefectCategory"] = typeof(DefectCategory),
-        ["DefectType"] = typeof(DefectType)
+        ["DefectType"] = typeof(DefectType),
+        ["Document"] = typeof(InstructionDocument)
     };
 
     /// <summary>Technical or bulky fields that are not shown as before/after.</summary>
     private static readonly HashSet<string> UnauditedProperties = new(StringComparer.Ordinal)
     {
         "Id", "Version", "UpdatedAt", "ContentJson", "TemplateSnapshotJson", "SamplingPlanJson",
-        "ExternalId", "LastSignInAt", "Initials", "TokenHash", "NotificationPrefs", "SyncedAt", "SpecificationsJson", "SpecUpdatedAt", "SpecUpdatedById", "Score"
+        "ExternalId", "LastSignInAt", "Initials", "TokenHash", "NotificationPrefs", "SyncedAt", "SpecificationsJson", "SpecUpdatedAt", "SpecUpdatedById", "Score", "UsedAtSiteIds"
     };
 
     private int _auditMaintenance;

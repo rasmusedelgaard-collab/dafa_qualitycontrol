@@ -39,6 +39,12 @@ public interface IAppDbContext
     DbSet<Ncr> Ncrs { get; }
     DbSet<NcrReview> NcrReviews { get; }
     DbSet<NcrBoardMember> NcrBoardMembers { get; }
+    DbSet<InstructionDocument> Documents { get; }
+    DbSet<DocumentRevision> DocumentRevisions { get; }
+    DbSet<DocumentFile> DocumentFiles { get; }
+    DbSet<DocumentLink> DocumentLinks { get; }
+    DbSet<DocumentRead> DocumentReads { get; }
+    DbSet<InspectionDocument> InspectionDocuments { get; }
 
     Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
 

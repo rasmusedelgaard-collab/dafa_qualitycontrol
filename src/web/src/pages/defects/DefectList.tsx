@@ -1,14 +1,15 @@
 import { useDeferredValue, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import type { DefectListItem, DefectQuery, Disposition, Severity } from '../../api/types';
 import { DISPOSITIONS, SEVERITIES } from '../../api/types';
-import { qk, useApi, useSites } from '../../app/context';
+import { permissions, qk, useApi, useMe, useSites } from '../../app/context';
 import { Card, ChipSelect, EmptyState, ErrorState, Pill, SkeletonRows, Table, TextInput, type Column } from '../../components';
 import { useT, type MessageKey } from '../../i18n';
 import { formatDate } from '../../lib/dates';
 import { formatMoney } from '../../lib/format';
 import { SEVERITY_TONE, useDefectLabel } from '../inspect/labels';
+import { NewCapaDialog } from '../capa/CapaDialogs';
 
 /** Manage › Defects: every logged defect the user can see, with cost in DKK. */
 export function DefectList() {
@@ -23,6 +24,12 @@ export function DefectList() {
   const list = useQuery({ queryKey: qk.inspections('defects', query), queryFn: () => api.getDefects(query) });
   const set = (patch: Partial<DefectQuery>) => setFilters((f) => ({ ...f, ...patch }));
   const label = useDefectLabel();
+  const perms = permissions(useMe());
+  const [raise, setRaise] = useState<DefectListItem | null>(null);
+  // CAPAs raised from defects, to show a defect's CAPA instead of offering a second one. The raise
+  // dialog checks the one defect again, so a CAPA outside this page of results is still found.
+  const capas = useQuery({ queryKey: qk.capas('defects', filters.siteId), queryFn: () => api.getCapas({ siteId: filters.siteId, pageSize: 200 }), enabled: perms.canSeeCapa });
+  const byDefect = new Map((capas.data?.items ?? []).filter((c) => c.defectId).map((c) => [c.defectId!, c]));
 
   const columns: Column<DefectListItem>[] = [
     { key: 'date', header: t('defect.date'), render: (d) => formatDate(d.createdAt) },
@@ -35,6 +42,39 @@ export function DefectList() {
     { key: 'qty', header: t('defect.quantity'), className: 'num', render: (d) => d.quantity },
     { key: 'disposition', header: t('defect.disposition'), render: (d) => t(`disposition.${d.disposition}` as MessageKey) },
     { key: 'cost', header: 'DKK', className: 'num', render: (d) => (d.costDkk > 0 ? formatMoney(d.costDkk, '').trim() : '–') },
+    ...(perms.canSeeCapa
+      ? [
+          {
+            key: 'capa',
+            header: t('nav.capa'),
+            className: 'nowrap',
+            render: (d: DefectListItem) => {
+              const capa = byDefect.get(d.id);
+              if (capa) {
+                return (
+                  <Link to={`/capa/${capa.id}`} className="link-btn" onClick={(e) => e.stopPropagation()}>
+                    {capa.number}
+                  </Link>
+                );
+              }
+              return perms.canRaiseCapa && capas.isSuccess ? (
+                <button
+                  type="button"
+                  className="link-btn"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setRaise(d);
+                  }}
+                >
+                  {t('capa.raise')}
+                </button>
+              ) : (
+                '–'
+              );
+            },
+          },
+        ]
+      : []),
   ];
 
   return (
@@ -60,6 +100,7 @@ export function DefectList() {
           <Table caption={t('nav.defects')} columns={columns} rows={list.data!.items} rowKey={(d) => d.id} onRowClick={(d) => navigate(`/inspections/${d.inspectionId}`)} />
         )}
       </Card>
+      {raise ? <NewCapaDialog defect={{ id: raise.id, siteId: raise.siteId, severity: raise.severity, label: label(raise), inspectionNumber: raise.inspectionNumber }} onClose={() => setRaise(null)} /> : null}
     </div>
   );
 }

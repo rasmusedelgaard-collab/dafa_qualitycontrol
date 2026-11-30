@@ -28,6 +28,7 @@ export const qk = {
   orders: (...rest: unknown[]) => ['orders', ...rest] as const,
   templates: (...rest: unknown[]) => ['templates', ...rest] as const,
   inspections: (...rest: unknown[]) => ['inspections', ...rest] as const,
+  capas: (...rest: unknown[]) => ['capas', ...rest] as const,
   admin: (resource: string, ...rest: unknown[]) => ['admin', resource, ...rest] as const,
 };
 
@@ -99,6 +100,10 @@ export function permissions(me: Me) {
     canApprove: has('QcManager') || isAdmin,
     canSeeDashboards: has('QcManager') || has('Management') || isAdmin,
     canManageTemplates: isAdmin,
+    /** Every internal user reads the CAPAs of their sites; suppliers get no access (R3). */
+    canSeeCapa: !me.isExternal && !has('Supplier'),
+    /** Raise CAPAs, change owner and due date, verify (QC managers of the site and admins; the API checks the site). */
+    canRaiseCapa: !me.isExternal && (has('QcManager') || isAdmin),
     canSeeSettings: isAdmin,
     isSupplier: has('Supplier'),
   };

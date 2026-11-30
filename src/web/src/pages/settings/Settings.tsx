@@ -5,6 +5,7 @@ import { useT } from '../../i18n';
 import { NotFound } from '../NotFound';
 import { DefectsSection, FxSection, InspectionTypesSection, ProductTypesSection, SitesSection, SuppliersSection } from './ReferenceSections';
 import { OrdersSection } from './OrdersSection';
+import { CapaSection } from './CapaSection';
 import { SystemSection } from './SystemSection';
 
 const SECTIONS = [
@@ -15,6 +16,7 @@ const SECTIONS = [
   { value: 'suppliers', label: 'Suppliers' },
   { value: 'orders', label: 'Orders' },
   { value: 'fx', label: 'Exchange rates' },
+  { value: 'capa', label: 'CAPA' },
   { value: 'system', label: 'System' },
 ] as const;
 type Section = (typeof SECTIONS)[number]['value'];
@@ -27,6 +29,7 @@ const BODIES: Record<Section, () => React.ReactElement> = {
   suppliers: SuppliersSection,
   orders: OrdersSection,
   fx: FxSection,
+  capa: CapaSection,
   system: SystemSection,
 };
 

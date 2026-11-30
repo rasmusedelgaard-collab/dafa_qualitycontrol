@@ -11,7 +11,7 @@ import { inspectionsApi } from './inspections';
 import { mediaApi } from './media';
 import { defectsApi } from './defects';
 import { dashboardsApi } from './dashboards';
-import { capasApi, runCapaReminders } from './capas';
+import { capasApi, linkDemoCapa, runCapaReminders } from './capas';
 import { seedHistory } from './seedHistory';
 
 export interface MockOptions {
@@ -67,7 +67,10 @@ function page<T>(items: T[], pageNo = 1, pageSize = 50): Paged<T> {
 
 export function createMockApi(options: MockOptions = {}): Api & { ctx: MockContext } {
   const db = options.db ?? seedDb();
-  if (!options.db && options.demoHistory) seedHistory(db);
+  if (!options.db && options.demoHistory) {
+    seedHistory(db);
+    linkDemoCapa(db);
+  }
   const latency = options.latencyMs ?? 0;
   let currentId: Id | null = null;
   if (options.rememberUser) {

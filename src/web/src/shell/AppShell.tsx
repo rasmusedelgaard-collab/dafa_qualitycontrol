@@ -9,6 +9,17 @@ import { useT, type MessageKey } from '../i18n';
 import { NotificationBell } from './NotificationBell';
 import { UserSwitcher } from './UserSwitcher';
 import { BrandMark } from './Brand';
+import type { Api } from '../api/api';
+
+/**
+ * The count behind the CAPA badge and the My work tile: for verifiers (QC managers, admins) the
+ * CAPAs waiting for verification at their sites, for everyone else their own open CAPAs and actions.
+ */
+export function capaCountQuery(api: Api, verifier: boolean) {
+  return verifier
+    ? { queryKey: qk.capas('count', 'verification'), queryFn: () => api.getCapas({ status: 'Verification', pageSize: 1 }) }
+    : { queryKey: qk.capas('count', 'mine'), queryFn: () => api.getCapas({ mine: true, status: 'Open,InProgress', pageSize: 1 }) };
+}
 
 export interface NavItem {
   to: string;
@@ -30,6 +41,14 @@ export function useNavigation(): { inspect: NavItem[]; manage: NavItem[]; tabs: 
     enabled: perms.canApprove,
     refetchInterval: 60_000,
   }).data?.total;
+  // CAPA badge: what waits for this user. QC managers and admins: CAPAs waiting for verification;
+  // everyone else: their open CAPAs and CAPAs with an open action of theirs. Shared with My work.
+  const capaBadge = useQuery({
+    ...capaCountQuery(api, perms.canRaiseCapa),
+    enabled: perms.canSeeCapa,
+    refetchInterval: 60_000,
+  }).data?.total;
+  const capa: NavItem = { to: '/capa', label: 'nav.capa', icon: 'wrench', badge: capaBadge || undefined };
   const approvals: NavItem = { to: '/approvals', label: 'nav.approvals', icon: 'check', badge: waiting || undefined };
   const inspect: NavItem[] = [
     { to: '/', label: 'nav.home', icon: 'home', end: true },
@@ -39,7 +58,7 @@ export function useNavigation(): { inspect: NavItem[]; manage: NavItem[]; tabs: 
   const manage: NavItem[] = [
     ...(perms.canApprove ? [approvals] : []),
     { to: '/defects', label: 'nav.defects', icon: 'flag' },
-    // CAPA (R2, T17) gets its navigation entry when it is built; /capa shows a placeholder until then.
+    ...(perms.canSeeCapa ? [capa] : []),
     ...(perms.canSeeDashboards ? [{ to: '/dashboards', label: 'nav.dashboards' as const, icon: 'chart' as const }] : []),
     ...(perms.canManageTemplates ? [{ to: '/templates', label: 'nav.templates' as const, icon: 'list' as const }] : []),
     ...(perms.canSeeSettings ? [{ to: '/settings', label: 'nav.settings' as const, icon: 'gear' as const }] : []),
@@ -49,6 +68,8 @@ export function useNavigation(): { inspect: NavItem[]; manage: NavItem[]; tabs: 
     ...(perms.canInspect ? [{ to: '/inspect/new', label: 'nav.newInspection' as const, icon: 'scan' as const }] : []),
     { to: '/inspections', label: 'nav.inspections', icon: 'clipboard' },
     ...(perms.canApprove ? [approvals] : [{ to: '/defects', label: 'nav.defects' as const, icon: 'flag' as const }]),
+    // No fifth tab for CAPA: the labels no longer fit at 360-390 px in Danish and Polish. On a
+    // phone, CAPA is reached from My work (tile with the count, and the list of my CAPAs).
   ];
   return { inspect, manage, tabs };
 }

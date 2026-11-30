@@ -991,3 +991,269 @@ td.cell-wide {
   font: inherit;
   font-size: 14px;
 }
+
+/* ----- CAPA (T17) ----- */
+.capa-page {
+  max-width: 1240px;
+  margin-inline: auto;
+}
+.capa-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+.capa-title {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.capa-card__title {
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+.capa-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+.capa-main,
+.capa-side {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+@media (min-width: 1100px) {
+  .capa-layout {
+    grid-template-columns: minmax(0, 1fr) 360px;
+  }
+}
+.capa-text {
+  margin: 0;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+.capa-subhead {
+  margin: 16px 0 6px;
+  font-size: 14px;
+  font-weight: 600;
+}
+.capa-banner--green {
+  background: var(--green-bg);
+  color: var(--green-fg);
+}
+.capa-banner--amber {
+  background: var(--amber-bg);
+  color: var(--amber-fg);
+}
+.run-banner .caption {
+  margin: 6px 0 0;
+  color: inherit;
+  opacity: 0.85;
+}
+.capa-overdue {
+  color: var(--red-fg);
+  font-weight: 600;
+}
+.capa-progress {
+  margin: 0;
+}
+.capa-group + .capa-group {
+  border-top: 1px solid var(--hairline);
+  margin-top: 12px;
+}
+.capa-group__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 10px;
+}
+.capa-group__head .capa-subhead {
+  margin-bottom: 0;
+}
+.capa-group__head .caption {
+  margin: 0;
+}
+.capa-group__add {
+  margin: 8px 0 2px;
+}
+.capa-action-list {
+  list-style: none;
+  margin: 6px 0 0;
+  padding: 0;
+}
+.capa-action {
+  display: flex;
+  gap: 10px;
+  padding: 10px 0;
+}
+.capa-action + .capa-action {
+  border-top: 1px solid var(--hairline);
+}
+.capa-action__mark {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  margin-top: 1px;
+  border-radius: 50%;
+  border: 2px solid var(--border);
+}
+.capa-action__mark--done {
+  border-color: var(--dot-green);
+  background: var(--dot-green);
+  color: #fff;
+}
+.capa-action--overdue .capa-action__mark {
+  border-color: var(--dot-red);
+}
+.capa-action__body {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+.capa-action__body .caption {
+  margin: 0;
+}
+.capa-action__text {
+  margin: 0;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+.capa-action--done .capa-action__text {
+  color: var(--text-2);
+}
+.capa-action__done {
+  color: var(--green-fg);
+}
+.capa-action__buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 4px;
+}
+.capa-facts {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px 16px;
+  margin: 0;
+}
+.capa-facts dt {
+  font-size: 12px;
+  color: var(--label);
+}
+.capa-facts dd {
+  margin: 2px 0 0;
+  overflow-wrap: anywhere;
+}
+.capa-facts__wide {
+  grid-column: 1 / -1;
+}
+.capa-source__defect {
+  display: block;
+  font-size: 13px;
+  color: var(--text-2);
+}
+.capa-escalated {
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.capa-escalated__ref {
+  flex-basis: 100%;
+  font-size: 13px;
+}
+.capa-process {
+  margin-top: 12px;
+  border-top: 1px solid var(--hairline);
+  padding-top: 10px;
+}
+.capa-process summary {
+  cursor: pointer;
+  font-weight: 600;
+  font-size: 14px;
+  color: var(--primary);
+}
+.capa-process__text {
+  margin: 10px 0;
+  font-size: 14px;
+  line-height: 1.5;
+}
+.capa-history {
+  list-style: none;
+  margin: 0 0 8px;
+  padding: 0;
+}
+.capa-history li {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 0;
+}
+.capa-history li + li {
+  border-top: 1px solid var(--hairline);
+}
+.capa-history__head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 8px;
+  align-items: baseline;
+  font-size: 14px;
+}
+.capa-history__head .caption {
+  margin: 0;
+}
+.capa-history__text {
+  font-size: 13px;
+  color: var(--text-2);
+  overflow-wrap: anywhere;
+}
+.capa-form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+@media (min-width: 721px) {
+  /* The workflow buttons sit under the content on a wide screen instead of stretching across it. */
+  .capa-actions-bar {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+  }
+  .capa-actions-bar > .btn--block {
+    width: auto;
+  }
+  .capa-actions-bar .sticky-actions__pair {
+    display: flex;
+  }
+}
+.defect-rows__item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.defect-rows__item .defect-row {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.defect-capa {
+  flex: 0 0 auto;
+  align-self: center;
+}
+.defect-capa-line {
+  margin: 0;
+}
+.capa-supplier {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 6px;
+}

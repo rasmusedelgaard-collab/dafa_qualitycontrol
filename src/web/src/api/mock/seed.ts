@@ -74,5 +74,10 @@ export function seedDb(): MockDb {
   db.suppliers = seedSuppliers(mette.id, mette.name);
   db.templates = seedTemplates(db.users[7]!.name);
   db.capas = seedCapas(db);
+  // Like CapaSeed.cs: each demo CAPA starts its history with "Created" (the audit is newest first).
+  for (const c of [...db.capas].sort((a, b) => b.createdAt.localeCompare(a.createdAt))) {
+    const creator = db.users.find((u) => u.id === c.createdById)?.name ?? 'System';
+    db.audit.push({ at: c.createdAt, userName: creator, entityType: 'Capa', entityId: c.id, action: 'Created', text: `CAPA ${c.number} raised (demo data): ${c.title}.` });
+  }
   return db;
 }

@@ -7,7 +7,7 @@ China. One browser app (installable on phones) with two areas:
   the barcode/QR code), step through the checklist, take photos and draw on them, log defects with
   their cost, sign and submit.
 - **Manage** (desktop first): approvals for QC managers, the inspection register with CSV export,
-  defects, dashboards, checklists and settings.
+  defects, CAPA, dashboards, checklists and settings.
 
 ## Release 1 (current)
 
@@ -24,8 +24,11 @@ What is built:
 - Dashboards: pass rate, first-pass yield, defects per 100 units, lead time, approval wait, top
   defects, severity and results, sites compared, inspector workload, CSV export.
 - Sign-in with demo users and an access code (test site) or Microsoft Entra ID (production).
+- Release 2 so far: CAPA raised from a defect or on its own, with containment, corrective and
+  preventive actions (owner and due date each), root cause, verification of effectiveness by the QC
+  manager, supplier escalation, reminders and overdue escalation, register with CSV export.
 
-Next: CAPA, cost of poor quality analytics and supplier scorecard (Release 2); supplier access,
+Next: cost of poor quality analytics and supplier scorecard (Release 2); supplier access,
 retention, audit reports and Azure production (Release 3). See `docs/STATUS.md` for the backlog and the
 known gaps after Release 1.
 
@@ -62,7 +65,7 @@ six months of dashboard history as well, start it with `Seed__DemoHistory=true` 
 Checks before a push: `npm run lint`, `npm test`, `npm run build` in `src/web`; `dotnet test` at the
 repository root (CI runs both).
 
-## Demo walkthrough (test site, about 15 minutes)
+## Demo walkthrough (test site, about 20 minutes)
 
 Open <https://dafaquality.runasp.net> (phone or PC). Test data only: do not enter real data.
 
@@ -113,14 +116,28 @@ his open inspections (in progress or returned) and the tiles to start one.
 4. **Inspections** › **All**: filter by type, status, result or dates, then **Export CSV** (opens in
    Excel).
 
-**4. Look around as Sara (5 min).** Switch to **Sara Dahl**.
+**4. Follow up with a CAPA as Mette (4 min).**
+1. **Manage › Defects** (or the **Defects** card of an inspection): **Raise CAPA** on a defect. Title,
+   severity, site and supplier come from the defect; choose the responsible and the due date. The new
+   CAPA opens.
+2. **Describe the root cause**, then add a **corrective** action (owner and due date per action).
+   **Start work**; **Mark done** on each action. The "before you can send it to verification" list
+   empties; **Send to verification**.
+3. As the site's QC manager Mette can then **Close as effective** (with how she checked) or **Send
+   back**. The history at the side shows every step. Open *Foam hardness below specification* as
+   **Anna Kowalska** to see a CAPA escalated to the supplier, with the escalation process to copy.
+4. **My work** shows the CAPA tile (waiting for verification, or your open CAPAs) and **My CAPAs**;
+   the **CAPA** register filters by site, status, severity, responsible and overdue, and exports CSV.
+
+**5. Look around as Sara (5 min).** Switch to **Sara Dahl**.
 1. **Dashboards**: six months of demo history. Change the **Period** (for example *12 months*), the
    site and the inspection type; switch the trend metric; **Show as table**; **Export CSV**.
 2. **Checklists**: open *Final inspection – extruded profiles*. Under **Sampling**, **Try a lot size**
    (for example 500, then 5,000) to see the sample size and the accept/reject numbers per severity.
    **New version** would create a draft to edit and publish.
 3. **Settings**: **Sites and rates** (hourly rate and currency per site), **Defect catalogue** (names
-   in four languages), **Orders** (order source per site, **Sync now**), **Exchange rates**, and
+   in four languages), **Orders** (order source per site, **Sync now**), **Exchange rates**, **CAPA**
+   (the supplier escalation text in four languages), and
    **System**: the audit log, **Run jobs now** and the **E-mail outbox**. Click an e-mail to read
    what Mette and Jonas were sent.
 

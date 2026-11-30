@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useParams } from 'react-router-dom';
-import { LANGUAGES, type Answer, type AnswerInput, type Inspection, type InspectionResult, type LanguageCode, type TemplateItem } from '../../api/types';
-import { qk, useApi } from '../../app/context';
+import { LANGUAGES, type Answer, type Defect, type AnswerInput, type Inspection, type InspectionResult, type LanguageCode, type TemplateItem } from '../../api/types';
+import { permissions, qk, useApi, useMe } from '../../app/context';
 import { Button, Card, CardTitle, ErrorState, Field, Modal, NumberValueInput, Pill, Segmented, Select, SkeletonRows, Textarea, useToast } from '../../components';
 import { useI18n, useT, useText, type MessageKey } from '../../i18n';
 import { saveBlob } from '../../lib/format';
@@ -11,7 +11,8 @@ import { isConflict } from '../../lib/errors';
 import { NotFound } from '../NotFound';
 import { ApiError } from '../../api/api';
 import { missingLines, RESULT_TONE, STATUS_TONE, useDefectLabel, type DefectTarget } from './labels';
-import { DefectDialog, DefectsCard } from './Defects';
+import { DefectDialog, DefectsCard, type DefectCapas } from './Defects';
+import { NewCapaDialog } from '../capa/CapaDialogs';
 import { PhotoStrip, SignatureBlock } from './Media';
 
 /** One inspection: answer the checklist, submit, and approve or return (QC managers). */
@@ -27,6 +28,11 @@ export function InspectionRun() {
   const query = useQuery({ queryKey: key, queryFn: () => api.getInspection(id) });
   const [dialog, setDialog] = useState<'approve' | 'return' | 'delete' | null>(null);
   const [defect, setDefect] = useState<DefectTarget | null>(null);
+  const [raise, setRaise] = useState<Defect | null>(null);
+  const perms = permissions(useMe());
+  const defectLabel = useDefectLabel();
+  // CAPAs raised from this inspection, to show each defect's CAPA instead of offering a second one.
+  const capaList = useQuery({ queryKey: qk.capas('inspection', id), queryFn: () => api.getCapas({ inspectionId: id, pageSize: 200 }), enabled: perms.canSeeCapa });
 
   const put = (next: Inspection) => {
     client.setQueryData(key, next);
@@ -74,6 +80,11 @@ export function InspectionRun() {
   }
 
   const i = query.data;
+  const capas: DefectCapas = {
+    byDefect: new Map((capaList.data?.items ?? []).filter((c) => c.defectId).map((c) => [c.defectId!, c])),
+    // Offered once the list is loaded, so a defect with a CAPA never offers a second one.
+    onRaise: perms.canRaiseCapa && capaList.isSuccess ? (d) => (setDefect(null), setRaise(d)) : undefined,
+  };
   const items = i.content.sections.flatMap((s) => s.items);
   const byItem = new Map(i.answers.map((a) => [a.itemId, a]));
   const done = items.filter((x) => (byItem.get(x.id)?.outcome ?? 'None') !== 'None').length;
@@ -138,7 +149,7 @@ export function InspectionRun() {
         </Card>
       ))}
 
-      <DefectsCard inspection={i} canChange={canChangeDefects} onOpen={setDefect} />
+      <DefectsCard inspection={i} canChange={canChangeDefects} onOpen={setDefect} capas={capas} />
 
       {editable || i.photos.some((p) => !p.itemId && !p.defectId) ? (
         <Card pad>
@@ -217,7 +228,8 @@ export function InspectionRun() {
         ) : null}
       </div>
 
-      {defect ? <DefectDialog inspection={i} target={defect} canChange={canChangeDefects} onDone={put} onClose={() => setDefect(null)} /> : null}
+      {defect ? <DefectDialog inspection={i} target={defect} canChange={canChangeDefects} onDone={put} onClose={() => setDefect(null)} capas={capas} /> : null}
+      {raise ? <NewCapaDialog defect={{ id: raise.id, siteId: i.siteId, severity: raise.severity, label: defectLabel(raise), inspectionNumber: i.number }} onClose={() => setRaise(null)} /> : null}
       {dialog === 'approve' ? <ApproveDialog inspection={i} onDone={(x) => (acted(x), setDialog(null))} onError={onError} onClose={() => setDialog(null)} /> : null}
       {dialog === 'return' ? <ReturnDialog inspection={i} onDone={(x) => (acted(x), setDialog(null))} onError={onError} onClose={() => setDialog(null)} /> : null}
       {dialog === 'delete' ? (

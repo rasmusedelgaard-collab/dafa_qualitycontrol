@@ -1,0 +1,149 @@
+import { useDeferredValue, useState } from 'react';
+import { useMutation, useQuery } from '@tanstack/react-query';
+import { useNavigate } from 'react-router-dom';
+import type { CapaListItem, CapaQuery, Severity } from '../../api/types';
+import { CAPA_STATUSES, SEVERITIES } from '../../api/types';
+import { permissions, qk, useApi, useLookups, useMe, useSites } from '../../app/context';
+import { Button, Card, ChipSelect, EmptyState, ErrorState, Pill, SkeletonRows, Table, TextInput, useToast, type Column } from '../../components';
+import { useT, type MessageKey } from '../../i18n';
+import { formatDate } from '../../lib/dates';
+import { saveBlob } from '../../lib/format';
+import { SEVERITY_TONE } from '../inspect/labels';
+import { CapaCards } from './CapaCards';
+import { NewCapaDialog } from './CapaDialogs';
+import { CAPA_STATUS_TONE, NOT_CLOSED } from './labels';
+
+/** The owner filter: "mine" (owner or an open action) or one person. */
+const MINE = 'mine';
+
+/** Manage › CAPA: the register with filters, CSV export and "New CAPA" for QC managers. */
+export function CapaList() {
+  const api = useApi();
+  const me = useMe();
+  const t = useT();
+  const toast = useToast();
+  const navigate = useNavigate();
+  const sites = useSites();
+  const { users } = useLookups();
+  const perms = permissions(me);
+  const [filters, setFilters] = useState<CapaQuery>({ status: NOT_CLOSED });
+  const [q, setQ] = useState('');
+  const [creating, setCreating] = useState(false);
+  const search = useDeferredValue(q.trim());
+  const query: CapaQuery = { ...filters, q: search || undefined };
+  const list = useQuery({ queryKey: qk.capas('list', query), queryFn: () => api.getCapas({ ...query, pageSize: 100 }), enabled: perms.canSeeCapa });
+  const exportCsv = useMutation({ mutationFn: () => api.exportCapas(query), onSuccess: (f) => saveBlob(f.blob, f.fileName), onError: (e) => toast.error(e) });
+  const set = (patch: Partial<CapaQuery>) => setFilters((f) => ({ ...f, ...patch }));
+  const all = t('inspect.all');
+  const owners = users.filter((u) => me.seesAllSites || u.siteIds.some((s) => me.siteIds.includes(s))).sort((a, b) => a.name.localeCompare(b.name));
+
+  if (!perms.canSeeCapa) {
+    return (
+      <div className="page">
+        <Card pad>
+          <EmptyState icon="flag" title={t('nav.capa')} text={t('capa.noAccess')} />
+        </Card>
+      </div>
+    );
+  }
+
+  const columns: Column<CapaListItem>[] = [
+    { key: 'number', header: t('inspect.number'), className: 'nowrap', render: (x) => <strong>{x.number}</strong> },
+    { key: 'title', header: t('capa.titleField'), className: 'cell-wide', render: (x) => x.title },
+    { key: 'status', header: t('inspect.status'), render: (x) => <Pill small tone={CAPA_STATUS_TONE[x.status]}>{t(`capaStatus.${x.status}` as MessageKey)}</Pill> },
+    { key: 'severity', header: t('defect.severity'), render: (x) => <Pill small tone={SEVERITY_TONE[x.severity]}>{t(`severity.${x.severity}` as MessageKey)}</Pill> },
+    { key: 'owner', header: t('capa.owner'), render: (x) => x.ownerName },
+    {
+      key: 'due',
+      header: t('capa.dueDate'),
+      className: 'nowrap',
+      render: (x) =>
+        x.overdue ? (
+          <span className="capa-overdue">
+            {formatDate(x.dueDate)} · {t('capa.overdue')}
+          </span>
+        ) : (
+          formatDate(x.dueDate)
+        ),
+    },
+    { key: 'actions', header: t('capa.openActions'), className: 'num nowrap', render: (x) => (x.actionsTotal ? `${x.actionsOpen} / ${x.actionsTotal}` : '–') },
+    { key: 'site', header: t('common.site'), render: (x) => x.siteCode },
+    {
+      key: 'supplier',
+      header: t('defect.supplier'),
+      render: (x) =>
+        x.supplierName ? (
+          <span className="capa-supplier">
+            {x.supplierName}
+            {x.supplierEscalated ? (
+              <Pill small tone="amber">
+                {t('capa.escalatedShort')}
+              </Pill>
+            ) : null}
+          </span>
+        ) : (
+          '–'
+        ),
+    },
+  ];
+  const ownerValue = filters.mine ? MINE : filters.ownerId;
+
+  return (
+    <div className="page">
+      <header className="page-head">
+        <div className="page-head__text">
+          <h1 className="h1">{t('nav.capa')}</h1>
+          <p className="secondary">{t('capa.intro')}</p>
+        </div>
+        {perms.canRaiseCapa ? (
+          <Button icon="plus" size="md" onClick={() => setCreating(true)}>
+            {t('capa.new')}
+          </Button>
+        ) : null}
+      </header>
+      <Card pad>
+        <div className="toolbar">
+          <TextInput type="search" className="toolbar__search" aria-label={t('common.search')} placeholder={t('capa.searchHint')} value={q} onChange={(e) => setQ(e.target.value)} />
+          <Button variant="secondary" size="md" icon="download" loading={exportCsv.isPending} onClick={() => exportCsv.mutate()}>
+            {t('inspect.export')}
+          </Button>
+        </div>
+        <div className="toolbar">
+          {sites.length > 1 ? <ChipSelect allLabel={all} label={t('common.site')} options={sites.map((s) => ({ value: s.id, label: s.code }))} value={filters.siteId} onChange={(v) => set({ siteId: v || undefined })} /> : null}
+          <ChipSelect
+            allLabel={all}
+            label={t('inspect.status')}
+            options={[{ value: NOT_CLOSED, label: t('capa.notClosed') }, ...CAPA_STATUSES.map((s) => ({ value: s, label: t(`capaStatus.${s}`) }))]}
+            value={filters.status}
+            onChange={(v) => set({ status: v || undefined })}
+          />
+          <ChipSelect allLabel={all} label={t('defect.severity')} options={SEVERITIES.map((s) => ({ value: s, label: t(`severity.${s}`) }))} value={filters.severity} onChange={(v) => set({ severity: (v || undefined) as Severity | undefined })} />
+          <ChipSelect
+            allLabel={all}
+            label={t('capa.owner')}
+            options={[{ value: MINE, label: t('capa.mine') }, ...owners.map((u) => ({ value: u.id, label: u.name }))]}
+            value={ownerValue}
+            onChange={(v) => set(v === MINE ? { mine: true, ownerId: undefined } : { mine: undefined, ownerId: v || undefined })}
+          />
+          <ChipSelect allLabel={all} label={t('capa.dueDate')} options={[{ value: 'overdue', label: t('capa.overdue') }]} value={filters.overdue ? 'overdue' : undefined} onChange={(v) => set({ overdue: v === 'overdue' || undefined })} />
+        </div>
+        {list.isLoading ? (
+          <SkeletonRows rows={5} label={t('common.loading')} />
+        ) : list.isError ? (
+          <ErrorState onRetry={() => void list.refetch()} />
+        ) : (list.data?.items.length ?? 0) === 0 ? (
+          <EmptyState icon="flag" title={t('capa.none')} />
+        ) : (
+          <>
+            <div className="hide-phone">
+              <Table caption={t('nav.capa')} columns={columns} rows={list.data!.items} rowKey={(x) => x.id} onRowClick={(x) => navigate(`/capa/${x.id}`)} minWidth={980} />
+            </div>
+            <CapaCards className="show-phone" caption={t('nav.capa')} rows={list.data!.items} />
+            {list.data!.total > list.data!.items.length ? <p className="caption">{t('inspect.showing', { n: list.data!.items.length, total: list.data!.total })}</p> : null}
+          </>
+        )}
+      </Card>
+      {creating ? <NewCapaDialog onClose={() => setCreating(false)} /> : null}
+    </div>
+  );
+}

@@ -824,3 +824,24 @@ export function seedCapas(db: MockDb): MockCapa[] {
     }),
   ];
 }
+
+/**
+ * Demo build: links the Danish in-progress CAPA to the most severe, latest defect of the demo
+ * history at DK, like CapaSeed.cs, so the CAPA screens show a source inspection and defect.
+ */
+export function linkDemoCapa(db: MockDb): void {
+  const dk = db.sites.find((s) => s.code === 'DK')?.id;
+  const capa = db.capas.find((c) => c.siteId === dk && c.status === 'InProgress' && !c.defectId);
+  const rank: Record<Severity, number> = { Critical: 3, Major: 2, Minor: 1 };
+  const found = db.inspections
+    .filter((i) => i.siteId === dk)
+    .flatMap((i) => i.defects.map((d) => ({ i, d })))
+    .sort((a, b) => rank[b.d.severity] - rank[a.d.severity] || b.d.createdAt.localeCompare(a.d.createdAt))[0];
+  if (!capa || !found) return;
+  capa.defectId = found.d.id;
+  capa.inspectionId = found.i.id;
+  capa.supplierId = found.d.supplierId ?? found.i.supplierId;
+  capa.severity = found.d.severity;
+  capa.title = found.d.description.slice(0, 200);
+  capa.problem = `Defect from the final inspection: ${found.d.description} (${found.d.quantity} pcs).`;
+}

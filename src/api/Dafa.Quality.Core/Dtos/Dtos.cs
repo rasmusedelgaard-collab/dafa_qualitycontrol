@@ -16,7 +16,25 @@ public sealed class MeDto
     public Guid? SupplierId { get; set; }
     public string? SupplierName { get; set; }
     public string Language { get; set; } = "en";
+    /// <summary>light, dark or system (follow the device).</summary>
+    public string Theme { get; set; } = Themes.System;
     public string AuthMode { get; set; } = "Dev";
+}
+
+public static class Themes
+{
+    public const string Light = "light";
+    public const string Dark = "dark";
+    public const string System = "system";
+
+    public static string Normalize(string? value) => value switch { Light => Light, Dark => Dark, _ => System };
+
+    public static bool IsValid(string? value) => value is Light or Dark or System;
+}
+
+public sealed class ThemeInput
+{
+    public string Theme { get; set; } = Themes.System;
 }
 
 public sealed class DevConfigDto
@@ -87,6 +105,12 @@ public sealed class OutboxMessageDto
     public string? LastError { get; set; }
 }
 
+/// <summary>Paging limits of every list endpoint (Release 4: tables offer 50, 100, 250 and 500 rows per page).</summary>
+public static class Paging
+{
+    public const int MaxPageSize = 500;
+}
+
 public sealed class Paged<T>
 {
     public List<T> Items { get; set; } = new();
@@ -98,4 +122,31 @@ public sealed class Paged<T>
 public sealed class LanguageInput
 {
     public string Language { get; set; } = "en";
+}
+
+/// <summary>Global search: results grouped by kind (inspections, capas, defects, orders, suppliers, checklists).</summary>
+public sealed class SearchResultDto
+{
+    public string Q { get; set; } = "";
+    public List<SearchGroupDto> Groups { get; set; } = new();
+}
+
+public sealed class SearchGroupDto
+{
+    public string Kind { get; set; } = "";
+    /// <summary>All matches the user can see; Items holds the first few.</summary>
+    public int Total { get; set; }
+    public List<SearchHitDto> Items { get; set; } = new();
+}
+
+public sealed class SearchHitDto
+{
+    public Guid Id { get; set; }
+    public string Title { get; set; } = "";
+    public string? Subtitle { get; set; }
+    /// <summary>Status, severity or order kind as a code; the app translates it.</summary>
+    public string? Status { get; set; }
+    public string? SiteCode { get; set; }
+    /// <summary>Where the result opens in the app.</summary>
+    public string Link { get; set; } = "";
 }

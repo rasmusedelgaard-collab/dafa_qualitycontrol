@@ -6,6 +6,7 @@ using Dafa.Quality.Core.Abstractions;
 using Dafa.Quality.Core.Domain;
 using Dafa.Quality.Core.Dtos;
 using Dafa.Quality.Core.Services;
+using Dafa.Quality.Core.Search;
 using Dafa.Quality.Core.Users;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
@@ -22,12 +23,14 @@ public class GeneralController : ApiControllerBase
     private readonly MeService _me;
     private readonly InboxService _inbox;
     private readonly AuthSettings _auth;
+    private readonly SearchService _search;
 
-    public GeneralController(MeService me, InboxService inbox, AuthSettings auth)
+    public GeneralController(MeService me, InboxService inbox, AuthSettings auth, SearchService search)
     {
         _me = me;
         _inbox = inbox;
         _auth = auth;
+        _search = search;
     }
 
     [HttpGet("me")]
@@ -39,6 +42,18 @@ public class GeneralController : ApiControllerBase
         await _me.SetLanguageAsync(input.Language, cancellationToken);
         return NoContent();
     }
+
+    /// <summary>Light, dark or system theme of the signed-in user (stored per user, applied on every device).</summary>
+    [HttpPut("me/theme")]
+    public async Task<IActionResult> SetTheme([FromBody] ThemeInput input, CancellationToken cancellationToken)
+    {
+        await _me.SetThemeAsync(input.Theme, cancellationToken);
+        return NoContent();
+    }
+
+    /// <summary>Global search: inspections, CAPAs, defects, orders, suppliers and checklists the user can see, grouped.</summary>
+    [HttpGet("search")]
+    public Task<SearchResultDto> Search([FromQuery] string? q, CancellationToken cancellationToken) => _search.SearchAsync(q, cancellationToken);
 
     [HttpGet("sites")]
     public Task<List<SiteDto>> Sites(CancellationToken cancellationToken) => _me.SitesAsync(cancellationToken);

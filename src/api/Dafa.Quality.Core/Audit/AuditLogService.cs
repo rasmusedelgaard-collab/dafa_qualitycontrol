@@ -38,7 +38,7 @@ public sealed class AuditLogService
     {
         await RequireAdminAsync(ct);
         var page = Math.Max(1, query.Page);
-        var pageSize = Math.Clamp(query.PageSize, 1, 200);
+        var pageSize = Math.Clamp(query.PageSize, 1, Paging.MaxPageSize);
         var filtered = await FilterAsync(query, ct);
         var total = await filtered.CountAsync(ct);
         var rows = await filtered.OrderByDescending(a => a.At).ThenByDescending(a => a.Id).Skip((page - 1) * pageSize).Take(pageSize).ToListAsync(ct);

@@ -1,0 +1,179 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Text.RegularExpressions;
+using Dafa.Quality.Core.Dtos;
+
+namespace Dafa.Quality.Tests;
+
+/// <summary>
+/// Release 4: the global search is scoped exactly like the registers (sites for internal users,
+/// the own supplier and only shared data for supplier users), plus the theme preference, the
+/// required order number on manual entry, page sizes up to 500 and the drill-down filters.
+/// </summary>
+public sealed class SearchTests : IClassFixture<ApiFactory>
+{
+    private static readonly Guid FinalType = new("1b000000-0000-4000-8000-000000000003");
+    private static readonly Guid IncomingType = new("1b000000-0000-4000-8000-000000000001");
+    private readonly ApiFactory _factory;
+
+    public SearchTests(ApiFactory factory)
+    {
+        _factory = factory;
+    }
+
+    private static async Task<T> OkAsync<T>(Task<HttpResponseMessage> call)
+    {
+        var response = await call;
+        Assert.True(response.StatusCode == HttpStatusCode.OK, $"Expected 200, got {(int)response.StatusCode}: {await response.Content.ReadAsStringAsync()}");
+        return (await response.Content.ReadFromJsonAsync<T>())!;
+    }
+
+    private static Task<SearchResultDto> SearchAsync(HttpClient client, string q) => OkAsync<SearchResultDto>(client.GetAsync($"/api/search?q={Uri.EscapeDataString(q)}"));
+
+    private static SearchGroupDto? Group(SearchResultDto result, string kind) => result.Groups.SingleOrDefault(g => g.Kind == kind);
+
+    private static async Task<InspectionDto> StartAsync(HttpClient client, Guid typeId, string kind)
+    {
+        var order = (await client.GetFromJsonAsync<Paged<OrderDto>>($"/api/orders?kind={kind}&pageSize=1"))!.Items.Single();
+        var template = (await client.GetFromJsonAsync<List<TemplateSummaryDto>>($"/api/templates/match?inspectionTypeId={typeId}"))!.First();
+        return await OkAsync<InspectionDto>(client.PostAsJsonAsync("/api/inspections", new CreateInspectionInput { InspectionTypeId = typeId, TemplateId = template.Id, OrderId = order.Id, LotSize = 100 }));
+    }
+
+    [Fact]
+    public async Task Internal_users_find_only_their_sites()
+    {
+        var piotr = await _factory.SignInAsync("Piotr Nowak");
+        var polish = await StartAsync(piotr, FinalType, "Production");
+        Assert.Equal("PL", polish.SiteCode);
+
+        var own = await SearchAsync(piotr, polish.Number);
+        var hit = Assert.Single(Group(own, "inspections")!.Items);
+        Assert.Equal(polish.Id, hit.Id);
+        Assert.Equal($"/inspections/{polish.Id}", hit.Link);
+
+        // A Danish inspector does not see the Polish inspection, its order or its defects.
+        var jonas = await _factory.SignInAsync("Jonas Berg");
+        var dk = await SearchAsync(jonas, polish.Number);
+        Assert.Null(Group(dk, "inspections"));
+        var byOrder = await SearchAsync(jonas, polish.OrderNo);
+        Assert.Null(Group(byOrder, "inspections"));
+        Assert.Null(Group(byOrder, "orders"));
+        Assert.Null(Group(byOrder, "checklists"));
+
+        // The administrator sees every site and the checklists.
+        var sara = await _factory.SignInAsync("Sara Dahl");
+        var all = await SearchAsync(sara, polish.Number);
+        Assert.Contains(Group(all, "inspections")!.Items, x => x.Id == polish.Id);
+        var orders = await SearchAsync(sara, polish.OrderNo);
+        Assert.NotNull(Group(orders, "orders"));
+        var checklist = (await sara.GetFromJsonAsync<List<TemplateSummaryDto>>("/api/templates"))!.First();
+        var checklists = await SearchAsync(sara, checklist.Name);
+        Assert.Contains(Group(checklists, "checklists")!.Items, x => x.Id == checklist.Id);
+        Assert.Null(Group(await SearchAsync(jonas, checklist.Name), "checklists"));
+
+        // Too short: nothing is searched.
+        Assert.Empty((await SearchAsync(sara, "Q")).Groups);
+    }
+
+    [Fact]
+    public async Task Supplier_users_find_only_what_was_shared_with_their_own_supplier()
+    {
+        var jonas = await _factory.SignInAsync("Jonas Berg");
+        var lookups = (await jonas.GetFromJsonAsync<LookupsDto>("/api/lookups"))!;
+        var i = await StartAsync(jonas, IncomingType, "Purchase");
+        var supplierA = i.SupplierId!.Value;
+        var supplierB = lookups.Suppliers.First(s => s.Id != supplierA).Id;
+        foreach (var item in new[] { "coa", "label", "packaging" })
+        {
+            i = await OkAsync<InspectionDto>(jonas.PutAsJsonAsync($"/api/inspections/{i.Id}/answers/{item}", new AnswerInput { Outcome = "Pass" }));
+        }
+        i = await OkAsync<InspectionDto>(jonas.PutAsJsonAsync($"/api/inspections/{i.Id}/answers/hardness", new AnswerInput { NumberValue = 70 }));
+        i = await OkAsync<InspectionDto>(jonas.PostAsJsonAsync($"/api/inspections/{i.Id}/defects", new DefectInput { Description = "Searchable torn edge", Severity = "Minor", Quantity = 1, Disposition = "Rework" }));
+        i = await OkAsync<InspectionDto>(jonas.PostAsJsonAsync($"/api/inspections/{i.Id}/defects", new DefectInput { Description = "Searchable carrier damage", Severity = "Minor", Quantity = 1, Disposition = "Accept", SupplierId = supplierB }));
+        i = await OkAsync<InspectionDto>(jonas.PostAsJsonAsync($"/api/inspections/{i.Id}/submit", new VersionInput { Version = i.Version }));
+        var mette = await _factory.SignInAsync("Mette Holm");
+        i = await OkAsync<InspectionDto>(mette.PostAsJsonAsync($"/api/inspections/{i.Id}/approve", new ApproveInput { Version = i.Version }));
+
+        var supplierA1 = await SupplierClientAsync(supplierA);
+        var supplierB1 = await SupplierClientAsync(supplierB);
+
+        // Not shared yet: nothing, for either supplier.
+        Assert.Empty((await SearchAsync(supplierA1, i.Number)).Groups);
+        Assert.Empty((await SearchAsync(supplierA1, "Searchable")).Groups);
+
+        i = await OkAsync<InspectionDto>(mette.PostAsJsonAsync($"/api/inspections/{i.Id}/share", new ShareInspectionInput { Version = i.Version, Shared = true }));
+        var shared = await SearchAsync(supplierA1, i.Number);
+        Assert.Equal(i.Id, Assert.Single(Group(shared, "inspections")!.Items).Id);
+        // Never orders, suppliers or checklists.
+        Assert.All(shared.Groups, g => Assert.Contains(g.Kind, new[] { "inspections", "capas", "defects" }));
+        var defects = Group(await SearchAsync(supplierA1, "Searchable"), "defects")!;
+        var defect = Assert.Single(defects.Items);
+        Assert.Contains("torn edge", defect.Title);
+
+        // The other supplier sees neither the inspection nor (since it is not shared with them) the defect attributed to them.
+        Assert.Empty((await SearchAsync(supplierB1, i.Number)).Groups);
+        Assert.Null(Group(await SearchAsync(supplierB1, "Searchable"), "defects"));
+    }
+
+    private async Task<HttpClient> SupplierClientAsync(Guid supplierId)
+    {
+        var admin = await _factory.SignInAsync("Sara Dahl");
+        var email = $"s{Guid.NewGuid():N}@supplier.example.com";
+        await OkAsync<AdminUserDto>(admin.PostAsJsonAsync("/api/admin/users/suppliers", new InviteSupplierUserInput { Name = "Search Supplier", Email = email, SupplierId = supplierId, Language = "en" }));
+        var outbox = (await admin.GetFromJsonAsync<List<OutboxMessageDto>>("/api/admin/system/outbox"))!;
+        var token = Regex.Match(outbox.First(m => m.To == email).Body, @"token=([A-Za-z0-9_-]{43})").Groups[1].Value;
+        var client = _factory.CreateClient(new Microsoft.AspNetCore.Mvc.Testing.WebApplicationFactoryClientOptions { HandleCookies = true });
+        client.DefaultRequestHeaders.Add("X-Requested-With", "dafa-quality");
+        await OkAsync<MeDto>(client.PostAsJsonAsync("/api/dev/invitations/accept", new InvitationTokenInput { Token = token }));
+        return client;
+    }
+
+    [Fact]
+    public async Task Theme_is_stored_per_user()
+    {
+        var jonas = await _factory.SignInAsync("Jonas Berg");
+        Assert.Equal("system", (await jonas.GetFromJsonAsync<MeDto>("/api/me"))!.Theme);
+        Assert.Equal(HttpStatusCode.NoContent, (await jonas.PutAsJsonAsync("/api/me/theme", new ThemeInput { Theme = "dark" })).StatusCode);
+        Assert.Equal("dark", (await jonas.GetFromJsonAsync<MeDto>("/api/me"))!.Theme);
+        Assert.Equal(HttpStatusCode.BadRequest, (await jonas.PutAsJsonAsync("/api/me/theme", new ThemeInput { Theme = "purple" })).StatusCode);
+        var mette = await _factory.SignInAsync("Mette Holm");
+        Assert.Equal("system", (await mette.GetFromJsonAsync<MeDto>("/api/me"))!.Theme);
+    }
+
+    [Fact]
+    public async Task Manual_entry_needs_the_order_number()
+    {
+        var jonas = await _factory.SignInAsync("Jonas Berg");
+        var me = (await jonas.GetFromJsonAsync<MeDto>("/api/me"))!;
+        var template = (await jonas.GetFromJsonAsync<List<TemplateSummaryDto>>($"/api/templates/match?inspectionTypeId={FinalType}"))!.First();
+        var without = await jonas.PostAsJsonAsync("/api/inspections", new CreateInspectionInput { InspectionTypeId = FinalType, TemplateId = template.Id, SiteId = me.SiteIds.First(), ItemName = "Foam block", LotSize = 10 });
+        Assert.Equal(HttpStatusCode.BadRequest, without.StatusCode);
+        Assert.Contains("orderNo", await without.Content.ReadAsStringAsync());
+        var with = await OkAsync<InspectionDto>(jonas.PostAsJsonAsync("/api/inspections", new CreateInspectionInput { InspectionTypeId = FinalType, TemplateId = template.Id, SiteId = me.SiteIds.First(), OrderNo = "MAN-1", LotSize = 10 }));
+        Assert.Equal("MAN-1", with.OrderNo);
+    }
+
+    [Fact]
+    public async Task Lists_page_up_to_500_rows_and_filter_like_the_dashboards()
+    {
+        var sara = await _factory.SignInAsync("Sara Dahl");
+        foreach (var url in new[] { "/api/inspections", "/api/defects", "/api/capas", "/api/orders", "/api/admin/system/audit" })
+        {
+            var page = await sara.GetFromJsonAsync<System.Text.Json.Nodes.JsonObject>($"{url}?pageSize=500");
+            Assert.True((int)page!["pageSize"]! == 500, url);
+            var capped = await sara.GetFromJsonAsync<System.Text.Json.Nodes.JsonObject>($"{url}?pageSize=5000");
+            Assert.True((int)capped!["pageSize"]! == 500, url);
+        }
+
+        // An inspection still in progress is not "completed" in any period; the drill-down filters accept the new parameters.
+        var jonas = await _factory.SignInAsync("Jonas Berg");
+        var open = await StartAsync(jonas, FinalType, "Production");
+        var today = DateOnly.FromDateTime(DateTime.UtcNow).ToString("yyyy-MM-dd");
+        var completed = (await sara.GetFromJsonAsync<Paged<InspectionSummaryDto>>($"/api/inspections?dateBasis=completed&from={today}&to={today}&pageSize=500"))!;
+        Assert.DoesNotContain(completed.Items, x => x.Id == open.Id);
+        var started = (await sara.GetFromJsonAsync<Paged<InspectionSummaryDto>>($"/api/inspections?from={today}&to={today}&inspectorId={open.InspectorId}&pageSize=500"))!;
+        Assert.Contains(started.Items, x => x.Id == open.Id);
+        var otherType = (await sara.GetFromJsonAsync<DefectPageDto>($"/api/defects?inspectionTypeId={IncomingType}&dateBasis=completed&from={today}&to={today}"))!;
+        Assert.All(otherType.Items, d => Assert.NotEqual(open.Id, d.InspectionId));
+    }
+}

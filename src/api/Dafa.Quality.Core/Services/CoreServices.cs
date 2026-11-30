@@ -37,6 +37,7 @@ public static class AccessProfileLoader
                 SupplierId = bound ? user.SupplierId : null,
                 SupplierName = supplierName,
                 Language = user.Language,
+                Theme = user.Theme,
                 SiteIds = Array.Empty<Guid>()
             };
         }
@@ -55,6 +56,7 @@ public static class AccessProfileLoader
             IsExternal = false,
             SupplierId = null,
             Language = user.Language,
+                Theme = user.Theme,
             SiteIds = siteIds
         };
     }

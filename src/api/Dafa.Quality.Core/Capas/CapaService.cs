@@ -49,7 +49,7 @@ public sealed class CapaService
         var profile = await InternalAsync(ct);
         var q = Filter(query, profile);
         var page = Math.Max(1, query.Page);
-        var size = Math.Clamp(query.PageSize, 1, 200);
+        var size = Math.Clamp(query.PageSize, 1, Paging.MaxPageSize);
         var total = await q.CountAsync(ct);
         var rows = await Ordered(q).Skip((page - 1) * size).Take(size).ToListAsync(ct);
         return new Paged<CapaListItemDto>

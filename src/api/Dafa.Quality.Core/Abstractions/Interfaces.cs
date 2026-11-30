@@ -81,6 +81,8 @@ public sealed class AccessProfile
     public Guid? SupplierId { get; init; }
     public string? SupplierName { get; init; }
     public Language Language { get; init; }
+    /// <summary>light, dark or system.</summary>
+    public string Theme { get; init; } = "system";
     public IReadOnlyCollection<Guid> SiteIds { get; init; } = Array.Empty<Guid>();
 
     public bool Has(AppRole role) => Roles.Has(role);

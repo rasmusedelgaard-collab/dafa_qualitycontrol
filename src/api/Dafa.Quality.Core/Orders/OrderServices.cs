@@ -182,7 +182,7 @@ public sealed class OrderService
                 || (o.CustomerName != null && EF.Functions.Like(o.CustomerName, like)) || (o.SupplierName != null && EF.Functions.Like(o.SupplierName, like)));
         }
         var page = Math.Max(1, query.Page);
-        var size = Math.Clamp(query.PageSize, 1, 100);
+        var size = Math.Clamp(query.PageSize, 1, Paging.MaxPageSize);
         var total = await orders.CountAsync(cancellationToken);
         var rows = await orders.OrderByDescending(o => o.PlannedStart).ThenByDescending(o => o.OrderNo)
             .Skip((page - 1) * size).Take(size).ToListAsync(cancellationToken);

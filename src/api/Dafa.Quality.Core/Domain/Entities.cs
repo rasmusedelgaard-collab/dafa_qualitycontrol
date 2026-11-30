@@ -66,6 +66,8 @@ public sealed class AppUser
     /// <summary>Supplier users only: the supplier whose data they may see.</summary>
     public Guid? SupplierId { get; set; }
     public Language Language { get; set; } = Language.En;
+    /// <summary>light, dark or system (Release 4).</summary>
+    public string Theme { get; set; } = "system";
     public DateTime? LastSignInAt { get; set; }
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
     /// <summary>

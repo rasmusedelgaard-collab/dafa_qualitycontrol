@@ -101,7 +101,7 @@ public sealed class SupplierPortalService
             q = q.Where(i => EF.Functions.Like(i.Number, like) || EF.Functions.Like(i.OrderNo, like) || EF.Functions.Like(i.ItemNo, like) || EF.Functions.Like(i.ItemName, like));
         }
         var page = Math.Max(1, query.Page);
-        var size = Math.Clamp(query.PageSize, 1, 100);
+        var size = Math.Clamp(query.PageSize, 1, Paging.MaxPageSize);
         var total = await q.CountAsync(ct);
         var rows = await q.OrderByDescending(i => i.SharedWithSupplierAt).Skip((page - 1) * size).Take(size).ToListAsync(ct);
         var ids = rows.Select(r => r.Id).ToList();
@@ -229,7 +229,7 @@ public sealed class SupplierPortalService
             q = q.Where(d => EF.Functions.Like(d.Description, like));
         }
         var page = Math.Max(1, query.Page);
-        var size = Math.Clamp(query.PageSize, 1, 200);
+        var size = Math.Clamp(query.PageSize, 1, Paging.MaxPageSize);
         var total = await q.CountAsync(ct);
         var rows = await q.OrderByDescending(d => d.CreatedAt).Skip((page - 1) * size).Take(size).ToListAsync(ct);
         var inspectionIds = rows.Select(d => d.InspectionId).Distinct().ToList();
@@ -256,8 +256,14 @@ public sealed class SupplierPortalService
         {
             q = q.Where(c => statuses.Contains(c.Status));
         }
+        var text = (query.Q ?? "").Trim();
+        if (text.Length > 0)
+        {
+            var like = "%" + text + "%";
+            q = q.Where(c => EF.Functions.Like(c.Number, like) || EF.Functions.Like(c.Title, like));
+        }
         var page = Math.Max(1, query.Page);
-        var size = Math.Clamp(query.PageSize, 1, 200);
+        var size = Math.Clamp(query.PageSize, 1, Paging.MaxPageSize);
         var total = await q.CountAsync(ct);
         var rows = await q.OrderBy(c => c.Status == CapaStatus.Closed).ThenBy(c => c.DueDate).ThenByDescending(c => c.CreatedAt)
             .Skip((page - 1) * size).Take(size).ToListAsync(ct);

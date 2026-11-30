@@ -23,6 +23,13 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<IClock, SystemClock>();
         services.AddScoped<AuditService>();
         services.AddScoped<NotificationService>();
+        services.AddScoped<NotificationSettingsService>();
+        services.AddScoped<Settings.GeneralSettingsService>();
+        services.AddScoped<MasterData.MasterDataStore>();
+        services.AddScoped<MasterData.MasterDataSyncService>();
+        services.AddScoped<MasterData.MasterDataService>();
+        services.AddScoped<MasterData.ItemService>();
+        services.AddScoped<IJob, MasterData.MasterDataSyncJob>();
         services.AddScoped<InspectionNotifier>();
         services.AddScoped<MeService>();
         services.AddScoped<InboxService>();

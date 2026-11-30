@@ -61,6 +61,31 @@ public class ReferenceAdminController : ApiControllerBase
     [HttpPut("sites/{id:guid}")]
     public Task<SiteDto> UpdateSite(Guid id, [FromBody] SiteInput input, CancellationToken ct) => _service.UpdateSiteAsync(id, input, ct);
 
+    /// <summary>Whether a product type, defect category or defect type can be deleted (never used), and why not.</summary>
+    [HttpGet("{kind}/{id:guid}/usage")]
+    public Task<UsageDto> Usage(string kind, Guid id, CancellationToken ct) => _service.UsageAsync(kind, id, ct);
+
+    [HttpDelete("product-types/{id:guid}")]
+    public async Task<IActionResult> DeleteProductType(Guid id, CancellationToken ct)
+    {
+        await _service.DeleteProductTypeAsync(id, ct);
+        return NoContent();
+    }
+
+    [HttpDelete("defect-categories/{id:guid}")]
+    public async Task<IActionResult> DeleteDefectCategory(Guid id, CancellationToken ct)
+    {
+        await _service.DeleteDefectCategoryAsync(id, ct);
+        return NoContent();
+    }
+
+    [HttpDelete("defect-types/{id:guid}")]
+    public async Task<IActionResult> DeleteDefectType(Guid id, CancellationToken ct)
+    {
+        await _service.DeleteDefectTypeAsync(id, ct);
+        return NoContent();
+    }
+
     [HttpPut("fx-rates")]
     public Task<List<FxRateDto>> SaveFxRates([FromBody] FxRatesInput input, CancellationToken ct) => _service.SaveFxRatesAsync(input, ct);
 }

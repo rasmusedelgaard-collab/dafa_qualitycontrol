@@ -68,6 +68,11 @@ public sealed class AppUser
     public Language Language { get; set; } = Language.En;
     /// <summary>light, dark or system (Release 4).</summary>
     public string Theme { get; set; } = "system";
+    /// <summary>
+    /// Release 4: the user's choice per notification type as JSON ({"capaAssigned":{"inApp":true,"email":false}}).
+    /// Null or a missing type means both channels on (see NotificationPreferences).
+    /// </summary>
+    public string? NotificationPrefs { get; set; }
     public DateTime? LastSignInAt { get; set; }
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
     /// <summary>
@@ -109,6 +114,8 @@ public sealed class Site
     public string Code { get; set; } = "";
     public string Name { get; set; } = "";
     public string LegalEntity { get; set; } = "";
+    /// <summary>Company registration number of the legal entity (e.g. CVR, KRS, P.IVA), shown on reports.</summary>
+    public string? RegistrationNumber { get; set; }
     public string Country { get; set; } = "";
     public string Currency { get; set; } = "DKK";
     public string TimeZone { get; set; } = "Europe/Copenhagen";
@@ -189,6 +196,11 @@ public sealed class Notification
     public DateTime? ReadAt { get; set; }
     /// <summary>Idempotency key so a job never creates the same notification twice.</summary>
     public string? DedupKey { get; set; }
+    /// <summary>
+    /// Release 4: the user switched in-app off for this type; the row is kept only for its dedup key
+    /// (so a reminder is not e-mailed again) and is never shown.
+    /// </summary>
+    public bool Hidden { get; set; }
 }
 
 /// <summary>Last run of each background job.</summary>

@@ -89,6 +89,14 @@ public interface ITranslated
     string? NameIt { get; }
 }
 
+/// <summary>Where a master data row came from (Release 4): typed in the app, or synced from the ERP database or Power BI.</summary>
+public enum MasterDataSource
+{
+    Manual,
+    Sql,
+    PowerBi
+}
+
 public sealed class ProductType : ITranslated
 {
     public Guid Id { get; set; }
@@ -99,6 +107,27 @@ public sealed class ProductType : ITranslated
     public string? NameIt { get; set; }
     public bool IsActive { get; set; } = true;
     public int SortOrder { get; set; }
+    public MasterDataSource Source { get; set; } = MasterDataSource.Manual;
+    public DateTime? SyncedAt { get; set; }
+}
+
+/// <summary>
+/// An item (article) of the item master (Release 4): kept by hand or synced from the ERP database or
+/// Power BI, matched on the item number. Orders and inspections keep their own copy of the item
+/// number and name, so items are reference data only and are never deleted by a sync.
+/// </summary>
+public sealed class Item
+{
+    public Guid Id { get; set; }
+    public string Number { get; set; } = "";
+    public string Name { get; set; } = "";
+    /// <summary>Code of the product type (matches ProductType.Code), as the source delivers it.</summary>
+    public string? ProductTypeCode { get; set; }
+    public string Unit { get; set; } = "pcs";
+    public bool IsActive { get; set; } = true;
+    public MasterDataSource Source { get; set; } = MasterDataSource.Manual;
+    public DateTime? SyncedAt { get; set; }
+    public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
 }
 
 public sealed class InspectionType : ITranslated
@@ -130,9 +159,13 @@ public sealed class Supplier
     public string Name { get; set; } = "";
     public string? Email { get; set; }
     public string? Country { get; set; }
+    /// <summary>Company registration number (VAT or business register number).</summary>
+    public string? RegistrationNumber { get; set; }
     /// <summary>Internal person who escalates quality issues to this supplier.</summary>
     public Guid? ResponsibleUserId { get; set; }
     public bool IsActive { get; set; } = true;
+    public MasterDataSource Source { get; set; } = MasterDataSource.Manual;
+    public DateTime? SyncedAt { get; set; }
 }
 
 public sealed class DefectCategory : ITranslated

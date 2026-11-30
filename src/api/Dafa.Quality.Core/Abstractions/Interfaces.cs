@@ -17,6 +17,7 @@ public interface IAppDbContext
     DbSet<JobState> JobStates { get; }
     DbSet<AppSetting> Settings { get; }
     DbSet<ProductType> ProductTypes { get; }
+    DbSet<Item> Items { get; }
     DbSet<InspectionType> InspectionTypes { get; }
     DbSet<Supplier> Suppliers { get; }
     DbSet<DefectCategory> DefectCategories { get; }

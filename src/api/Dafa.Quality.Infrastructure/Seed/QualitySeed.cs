@@ -23,6 +23,7 @@ public sealed partial class DatabaseInitializer
     partial void SeedDomainDemoPartial(List<Func<CancellationToken, Task>> steps)
     {
         steps.Add(SeedSuppliersAsync);
+        steps.Add(SeedDemoItemsAsync);
         steps.Add(SeedDemoOrdersAsync);
         steps.Add(SeedDemoTemplatesAsync);
         steps.Add(SeedDemoHistoryAsync);
@@ -43,6 +44,24 @@ public sealed partial class DatabaseInitializer
         }
         var clock = new SystemClock();
         await new OrderSyncService(_db, new DemoOrderSource(clock), clock).SyncAsync(cancellationToken);
+    }
+
+    /// <summary>The item master of the demo orders (Release 4), as if typed in by hand.</summary>
+    private async Task SeedDemoItemsAsync(CancellationToken cancellationToken)
+    {
+        if (await _db.Items.AnyAsync(cancellationToken))
+        {
+            return;
+        }
+        foreach (var item in DemoOrderSource.Items)
+        {
+            _db.Items.Add(new Item { Id = Guid.NewGuid(), Number = item.ItemNo, Name = item.Name, ProductTypeCode = item.Type, Unit = item.Unit });
+        }
+        foreach (var purchase in DemoOrderSource.Purchases)
+        {
+            _db.Items.Add(new Item { Id = Guid.NewGuid(), Number = purchase.ItemNo, Name = purchase.ItemName, Unit = purchase.Unit });
+        }
+        await _db.SaveChangesAsync(cancellationToken);
     }
 
     private async Task SeedInspectionTypesAsync(CancellationToken cancellationToken)

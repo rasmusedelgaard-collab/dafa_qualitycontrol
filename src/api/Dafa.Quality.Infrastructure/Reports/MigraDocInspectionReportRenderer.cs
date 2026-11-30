@@ -185,6 +185,18 @@ public sealed class MigraDocInspectionReportRenderer : IInspectionReportRenderer
                 header.AddFormattedText(T("draft"), TextFormat.Bold).Color = Red;
             }
 
+            var company = string.Join(" · ", new[]
+            {
+                _model.LegalEntity,
+                string.IsNullOrWhiteSpace(_model.RegistrationNumber) ? "" : F("regNo", _model.RegistrationNumber)
+            }.Where(x => !string.IsNullOrWhiteSpace(x)));
+            if (company.Length > 0)
+            {
+                var line = _section.Footers.Primary.AddParagraph(company);
+                line.Format.Font.Size = 7.5;
+                line.Format.Font.Color = Muted;
+                line.Format.SpaceAfter = Unit.FromPoint(1);
+            }
             var footer = _section.Footers.Primary.AddParagraph();
             footer.Format.Font.Size = 7.5;
             footer.Format.Font.Color = Muted;
@@ -208,10 +220,32 @@ public sealed class MigraDocInspectionReportRenderer : IInspectionReportRenderer
             var row = table.AddRow();
 
             var left = row.Cells[0];
-            var brand = left.AddParagraph("DAFA Quality");
-            brand.Format.Font.Size = 9;
-            brand.Format.Font.Bold = true;
-            brand.Format.Font.Color = Navy;
+            var logoSize = _images && _model.Logo is { } logo ? Probe(logo) : null;
+            if (logoSize is { } size && _model.Logo is { } logoBytes)
+            {
+                // The company logo (Settings › General) at most 5 x 1.3 cm, keeping its proportions.
+                var logoParagraph = left.AddParagraph();
+                logoParagraph.Format.SpaceAfter = Unit.FromPoint(4);
+                var image = logoParagraph.AddImage("base64:" + Convert.ToBase64String(logoBytes));
+                var aspect = (double)size.Height / size.Width;
+                var width = 5.0;
+                var height = width * aspect;
+                if (height > 1.3)
+                {
+                    height = 1.3;
+                    width = height / aspect;
+                }
+                image.LockAspectRatio = false;
+                image.Width = Unit.FromCentimeter(width);
+                image.Height = Unit.FromCentimeter(height);
+            }
+            else
+            {
+                var brand = left.AddParagraph("DAFA Quality");
+                brand.Format.Font.Size = 9;
+                brand.Format.Font.Bold = true;
+                brand.Format.Font.Color = Navy;
+            }
             var title = left.AddParagraph(T("title"));
             title.Format.Font.Size = 18;
             title.Format.Font.Bold = true;

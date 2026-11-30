@@ -53,4 +53,12 @@ public class TemplatesController : ApiControllerBase
         await _service.DeleteDraftAsync(id, ct);
         return NoContent();
     }
+
+    /// <summary>Every version of a checklist that no inspection has used (Release 4).</summary>
+    [HttpDelete("{id:guid}/all")]
+    public async Task<IActionResult> DeleteUnused(Guid id, CancellationToken ct)
+    {
+        await _service.DeleteUnusedAsync(id, ct);
+        return NoContent();
+    }
 }

@@ -15,7 +15,7 @@ namespace Dafa.Quality.Infrastructure.Providers;
 /// </summary>
 public sealed class DemoOrderSource : IOrderSource
 {
-    private static readonly (string ItemNo, string Name, string Type, string Unit, int MinQty, int MaxQty)[] Items =
+    internal static readonly (string ItemNo, string Name, string Type, string Unit, int MinQty, int MaxQty)[] Items =
     {
         ("10-2041", "EPDM door seal profile 12x8 mm", "PROFILE", "m", 500, 5000),
         ("10-2177", "Silicone window gasket profile D-shape", "PROFILE", "m", 300, 3000),
@@ -32,7 +32,7 @@ public sealed class DemoOrderSource : IOrderSource
         "Nordic Ventilation A/S", "Euro Window Systems GmbH", "Scandi Appliances AB", "Alpine Doors S.p.A.", "Baltic Bus Bodies", "Harbour Marine Ltd."
     };
 
-    private static readonly (string Number, string Name, string ItemNo, string ItemName, string Unit)[] Purchases =
+    internal static readonly (string Number, string Name, string ItemNo, string ItemName, string Unit)[] Purchases =
     {
         ("S-1001", "Nordic Polymer Supply ApS", "R-100", "EPDM compound 70 Shore A", "kg"),
         ("S-1002", "Baltic Rubber Compounds", "R-210", "Silicone compound 60 Shore A", "kg"),

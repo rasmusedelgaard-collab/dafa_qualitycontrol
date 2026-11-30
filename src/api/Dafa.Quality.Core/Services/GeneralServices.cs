@@ -75,6 +75,24 @@ public sealed class MeService
         await _db.SaveChangesAsync(cancellationToken);
     }
 
+    /// <summary>The notification types that concern the user, with their in-app and e-mail choice (Release 4).</summary>
+    public async Task<List<NotificationPreferenceDto>> NotificationPreferencesAsync(Notifications.NotificationSettingsService settings, CancellationToken cancellationToken)
+    {
+        var profile = await _currentUser.GetProfileAsync(cancellationToken);
+        var user = await _db.Users.AsNoTracking().FirstAsync(u => u.Id == profile.UserId, cancellationToken);
+        return Notifications.NotificationPreferences.List(user, profile, await settings.GetAsync(cancellationToken));
+    }
+
+    public async Task<List<NotificationPreferenceDto>> SetNotificationPreferencesAsync(Notifications.NotificationSettingsService settings, NotificationPreferencesInput input, CancellationToken cancellationToken)
+    {
+        var profile = await _currentUser.GetProfileAsync(cancellationToken);
+        var admin = await settings.GetAsync(cancellationToken);
+        var user = await _db.Users.FirstAsync(u => u.Id == profile.UserId, cancellationToken);
+        user.NotificationPrefs = Notifications.NotificationPreferences.Apply(user, profile, admin, input.Preferences ?? new List<NotificationPreferenceDto>());
+        await _db.SaveChangesAsync(cancellationToken);
+        return Notifications.NotificationPreferences.List(user, profile, admin);
+    }
+
     public async Task SetThemeAsync(string? theme, CancellationToken cancellationToken)
     {
         var value = (theme ?? "").Trim().ToLowerInvariant();
@@ -102,6 +120,7 @@ public sealed class MeService
         Code = site.Code,
         Name = site.Name,
         LegalEntity = site.LegalEntity,
+        RegistrationNumber = site.RegistrationNumber,
         Country = site.Country,
         Currency = site.Currency,
         HourlyRate = site.HourlyRate,
@@ -125,7 +144,7 @@ public sealed class InboxService
     public async Task<NotificationListDto> ListAsync(CancellationToken cancellationToken)
     {
         var profile = await _currentUser.GetProfileAsync(cancellationToken);
-        var query = _db.Notifications.AsNoTracking().Where(n => n.UserId == profile.UserId);
+        var query = _db.Notifications.AsNoTracking().Where(n => n.UserId == profile.UserId && !n.Hidden);
         var unread = await query.CountAsync(n => n.ReadAt == null, cancellationToken);
         var items = await query.OrderByDescending(n => n.CreatedAt).Take(50).ToListAsync(cancellationToken);
         return new NotificationListDto

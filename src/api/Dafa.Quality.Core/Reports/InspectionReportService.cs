@@ -19,9 +19,11 @@ public sealed class InspectionReportService
     private readonly IInspectionReportRenderer _renderer;
     private readonly IClock _clock;
     private readonly ILogger<InspectionReportService> _logger;
+    private readonly Settings.GeneralSettingsService _general;
 
-    public InspectionReportService(IAppDbContext db, InspectionService inspections, IFileStore files, IInspectionReportRenderer renderer, IClock clock, ILogger<InspectionReportService> logger)
+    public InspectionReportService(IAppDbContext db, InspectionService inspections, IFileStore files, IInspectionReportRenderer renderer, IClock clock, ILogger<InspectionReportService> logger, Settings.GeneralSettingsService general)
     {
+        _general = general;
         _db = db;
         _inspections = inspections;
         _files = files;
@@ -78,6 +80,9 @@ public sealed class InspectionReportService
             Inspection = dto,
             Language = language,
             SiteName = site.Name,
+            LegalEntity = site.LegalEntity,
+            RegistrationNumber = site.RegistrationNumber,
+            Logo = await _general.ReportLogoAsync(ct),
             TimeZoneId = string.IsNullOrWhiteSpace(site.TimeZone) ? "UTC" : site.TimeZone,
             InspectionTypeName = type is null ? "" : ReportTexts.Name(type, language),
             DefectTypeNames = defectTypes.ToDictionary(t => t.Id, t => ReportTexts.Name(t, language)),

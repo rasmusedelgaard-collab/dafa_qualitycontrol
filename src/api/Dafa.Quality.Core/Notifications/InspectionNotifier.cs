@@ -23,12 +23,14 @@ public sealed class InspectionNotifier
     private readonly IAppDbContext _db;
     private readonly NotificationService _notifications;
     private readonly AppLinkOptions _links;
+    private readonly NotificationSettingsService _settings;
 
-    public InspectionNotifier(IAppDbContext db, NotificationService notifications, AppLinkOptions links)
+    public InspectionNotifier(IAppDbContext db, NotificationService notifications, AppLinkOptions links, NotificationSettingsService settings)
     {
         _db = db;
         _notifications = notifications;
         _links = links;
+        _settings = settings;
     }
 
     /// <summary>Submitted for approval: the QC managers of the site.</summary>
@@ -88,7 +90,12 @@ public sealed class InspectionNotifier
     public async Task<int> FailedAsync(Inspection inspection, AccessProfile actor, CancellationToken ct)
     {
         var facts = await FactsAsync(inspection, ct);
-        var recipients = (await SiteManagersAsync(inspection.SiteId, ct)).Where(id => id != actor.UserId && id != inspection.InspectorId);
+        // Release 4: Settings › General decides whether the site's QC managers get failed results and
+        // who else does (e.g. the quality director).
+        var settings = await _settings.GetAsync(ct);
+        var managers = settings.FailedToSiteManagers ? await SiteManagersAsync(inspection.SiteId, ct) : new List<Guid>();
+        var extra = await _settings.ActiveAsync(settings.FailedExtraUserIds, ct);
+        var recipients = managers.Concat(extra).Distinct().Where(id => id != actor.UserId && id != inspection.InspectorId);
         return await _notifications.NotifyEachAsync(recipients, KindFailed, user =>
         {
             var lang = ReportTexts.Code(user.Language);

@@ -92,6 +92,9 @@ public sealed class TemplateService
         }
         var rows = await query.OrderBy(t => t.Name).ThenByDescending(t => t.Version).ToListAsync(ct);
         var names = await UserNamesAsync(rows.Select(r => r.PublishedById), ct);
+        var used = profile.IsAdmin
+            ? await _db.Inspections.AsNoTracking().GroupBy(i => i.TemplateFamilyId).Select(g => new { g.Key, Count = g.Count() }).ToDictionaryAsync(x => x.Key, x => x.Count, ct)
+            : new Dictionary<Guid, int>();
         return rows.Select(t => new TemplateSummaryDto
         {
             Id = t.Id,
@@ -106,7 +109,8 @@ public sealed class TemplateService
             ItemCount = TemplateContent.Parse(t.ContentJson).AllItems.Count(),
             CreatedAt = t.CreatedAt,
             PublishedAt = t.PublishedAt,
-            PublishedByName = t.PublishedById is Guid p && names.TryGetValue(p, out var n) ? n : null
+            PublishedByName = t.PublishedById is Guid p && names.TryGetValue(p, out var n) ? n : null,
+            InspectionCount = used.TryGetValue(t.FamilyId, out var c) ? c : 0
         }).ToList();
     }
 
@@ -238,6 +242,26 @@ public sealed class TemplateService
         _db.Templates.Remove(t);
         _audit.Record("Template", t.Id, "Deleted", $"Draft of checklist '{t.Name}' v{t.Version} deleted.");
         await _db.SaveChangesAsync(ct);
+    }
+
+    /// <summary>
+    /// Release 4 (B8): deletes every version of a checklist that no inspection has used. A checklist
+    /// that has been used keeps its versions (retire it or start a new version); only its draft can go.
+    /// </summary>
+    public async Task<int> DeleteUnusedAsync(Guid id, CancellationToken ct)
+    {
+        await AdminAsync(ct);
+        var t = await FindAsync(id, ct);
+        var used = await _db.Inspections.CountAsync(i => i.TemplateFamilyId == t.FamilyId, ct);
+        if (used > 0)
+        {
+            throw new ConflictException($"This checklist was used by {(used == 1 ? "1 inspection" : used + " inspections")}, so it cannot be deleted. Retire it instead.");
+        }
+        var versions = await _db.Templates.Where(x => x.FamilyId == t.FamilyId).ToListAsync(ct);
+        _db.Templates.RemoveRange(versions);
+        _audit.Record("Template", t.Id, "Deleted", $"Checklist '{t.Name}' deleted with {(versions.Count == 1 ? "its only version" : "all " + versions.Count + " versions")} (never used by an inspection).", Array.Empty<AuditChange>());
+        await _db.SaveChangesAsync(ct);
+        return versions.Count;
     }
 
     public async Task<SamplingResultDto> PreviewSamplingAsync(SamplingPreviewQuery q, CancellationToken ct)

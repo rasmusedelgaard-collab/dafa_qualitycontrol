@@ -18,7 +18,8 @@ public sealed record UploadedFile(Stream Content, string ContentType, long Lengt
 /// </summary>
 public sealed class InspectionMediaService
 {
-    public const long MaxPhotoBytes = 15 * 1024 * 1024;
+    /// <summary>Request limit of the photo endpoints: the highest upload size an admin can set (Settings › General).</summary>
+    public const long MaxPhotoBytes = Settings.GeneralSettingsService.CeilingMb * 1024L * 1024L;
     public const int MaxSignatureBytes = 512 * 1024;
     public const int MaxPhotosPerInspection = 200;
 
@@ -27,9 +28,11 @@ public sealed class InspectionMediaService
     private readonly InspectionService _inspections;
     private readonly IClock _clock;
     private readonly AuditService _audit;
+    private readonly Settings.GeneralSettingsService _general;
 
-    public InspectionMediaService(IAppDbContext db, IFileStore files, InspectionService inspections, IClock clock, AuditService audit)
+    public InspectionMediaService(IAppDbContext db, IFileStore files, InspectionService inspections, IClock clock, AuditService audit, Settings.GeneralSettingsService general)
     {
+        _general = general;
         _db = db;
         _files = files;
         _inspections = inspections;
@@ -42,7 +45,8 @@ public sealed class InspectionMediaService
         var (profile, inspection, snapshot) = await EditableAsync(id, ct);
         var v = new Validator();
         var type = await SniffImageAsync(file, v);
-        v.Require(file.Length <= MaxPhotoBytes, "file", "The photo is too large (at most 15 MB).");
+        var max = await _general.MaxUploadBytesAsync(ct);
+        v.Require(file.Length <= max, "file", Settings.GeneralSettingsService.TooLarge("photo", max));
         v.Require(input.ItemId is null || snapshot.Content.AllItems.Any(i => i.Id == input.ItemId), "itemId", "The checklist item was not found.");
         v.Require((input.Caption ?? "").Length <= 500, "caption", "Caption can be at most 500 characters.");
         if (input.DefectId is Guid defectId)
@@ -84,7 +88,8 @@ public sealed class InspectionMediaService
         if (flattened is not null)
         {
             type = await SniffImageAsync(flattened, v);
-            v.Require(flattened.Length <= MaxPhotoBytes, "file", "The photo is too large (at most 15 MB).");
+            var max = await _general.MaxUploadBytesAsync(ct);
+            v.Require(flattened.Length <= max, "file", Settings.GeneralSettingsService.TooLarge("photo", max));
         }
         v.ThrowIfInvalid();
 

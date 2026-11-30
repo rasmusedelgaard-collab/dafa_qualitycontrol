@@ -26,12 +26,14 @@ public sealed class CapaNotifier
     private readonly IAppDbContext _db;
     private readonly NotificationService _notifications;
     private readonly AppLinkOptions _links;
+    private readonly NotificationSettingsService _settings;
 
-    public CapaNotifier(IAppDbContext db, NotificationService notifications, AppLinkOptions links)
+    public CapaNotifier(IAppDbContext db, NotificationService notifications, AppLinkOptions links, NotificationSettingsService settings)
     {
         _db = db;
         _notifications = notifications;
         _links = links;
+        _settings = settings;
     }
 
     /// <summary>The owner was set (new CAPA or a new owner).</summary>
@@ -118,7 +120,11 @@ public sealed class CapaNotifier
     public async Task<int> OverdueAsync(Capa capa, CancellationToken ct)
     {
         var facts = await FactsAsync(capa, ct);
-        var recipients = (await SiteManagersAsync(capa.SiteId, ct)).Prepend(capa.OwnerId);
+        // Release 4: the escalation recipients are set in Settings › General (default: the site's QC managers).
+        var settings = await _settings.GetAsync(ct);
+        var managers = settings.OverdueToSiteManagers ? await SiteManagersAsync(capa.SiteId, ct) : new List<Guid>();
+        var extra = await _settings.ActiveAsync(settings.OverdueExtraUserIds, ct);
+        var recipients = managers.Concat(extra).Prepend(capa.OwnerId).Distinct();
         return await _notifications.NotifyEachAsync(recipients, KindOverdue, user =>
         {
             var lang = ReportTexts.Code(user.Language);

@@ -237,6 +237,12 @@ public sealed class CapaService
             {
                 throw new NotFoundException("The defect was not found.");
             }
+            // One open CAPA per defect; a closed one does not stop a new CAPA (a recurrence).
+            var open = await _db.Capas.AsNoTracking().Where(c => c.DefectId == defect.Id && c.Status != CapaStatus.Closed).Select(c => c.Number).FirstOrDefaultAsync(ct);
+            if (open is not null)
+            {
+                throw new ConflictException($"This defect already has an open CAPA ({open}).", ProblemTypes.CapaExists);
+            }
             inspection = await _db.Inspections.AsNoTracking().FirstOrDefaultAsync(i => i.Id == defect.InspectionId, ct);
             capa.SiteId = defect.SiteId;
             capa.DefectId = defect.Id;

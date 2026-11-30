@@ -64,6 +64,8 @@ public sealed class InputValidationException : AppException
 public static class ProblemTypes
 {
     public const string Stale = "https://dafa.dk/problems/stale";
+    /// <summary>The defect already has a CAPA that is not closed.</summary>
+    public const string CapaExists = "https://dafa.dk/problems/capa-exists";
 }
 
 /// <summary>Collects field errors and throws one <see cref="InputValidationException"/>.</summary>

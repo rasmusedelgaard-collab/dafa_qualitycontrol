@@ -43,6 +43,11 @@ public sealed partial class DatabaseInitializer
         };
         var kinds = new[] { (Type: TypeIncoming, Kind: OrderKind.Purchase, Approval: true), (Type: TypeInLine, Kind: OrderKind.Production, Approval: false), (Type: TypeFinal, Kind: OrderKind.Production, Approval: true) };
         var random = new Random(20261129);
+        // Materials, supplier attribution and the weaker supplier's extra defects come from a second
+        // generator, so the inspections drawn from the first stay as they were.
+        var extra = new Random(20261130);
+        var weakSupplier = suppliers.FirstOrDefault(s => s.Number == "S-1002");
+        var majorTypes = defectTypes.Where(t => t.DefaultSeverity != Severity.Minor).ToList();
         var now = DateTime.UtcNow;
         var made = new List<Inspection>();
         var answers = new List<InspectionAnswer>();
@@ -137,32 +142,50 @@ public sealed partial class DatabaseInitializer
                 : roll < 0.985 ? (Severity.Major, 1 + random.Next(2), false, true)
                 : (Severity.Critical, 1, false, false);
             var pool = defectTypes.Where(t => severity == Severity.Minor ? t.DefaultSeverity == Severity.Minor : t.DefaultSeverity != Severity.Minor).ToList();
-            for (var d = 0; d < count && pool.Count > 0; d++)
+            Defect Make(DefectType defectType, Severity defectSeverity, int qty, int order)
             {
-                var type = pool[(int)(pool.Count * Math.Pow(random.NextDouble(), 2.2))];
-                var quantity = severity == Severity.Critical ? 1 : large ? 4 + random.Next(5) : small ? 1 + random.Next(2) : 1;
-                var hours = Math.Round((decimal)(0.5 + random.NextDouble() * 3.5), 1);
                 var defect = new Defect
                 {
                     Id = Guid.NewGuid(),
                     InspectionId = inspection.Id,
                     SiteId = who.Site,
-                    DefectTypeId = type.Id,
+                    DefectTypeId = defectType.Id,
                     SupplierId = inspection.SupplierId,
-                    Description = type.Name,
-                    Severity = severity,
-                    Quantity = quantity,
-                    Disposition = severity == Severity.Critical ? Disposition.Reject : severity == Severity.Major ? Disposition.Rework : Disposition.Accept,
-                    Hours = hours,
+                    Description = defectType.Name,
+                    Severity = defectSeverity,
+                    Quantity = qty,
+                    Disposition = defectSeverity == Severity.Critical ? Disposition.Reject : defectSeverity == Severity.Major ? Disposition.Rework : Disposition.Accept,
+                    Hours = Math.Round((decimal)(0.5 + random.NextDouble() * 3.5), 1),
                     HourlyRate = site.HourlyRate,
                     Currency = site.Currency,
-                    CreatedAt = created.AddMinutes(30 + d),
+                    CreatedAt = created.AddMinutes(30 + order),
                     CreatedById = inspectorId,
-                    UpdatedAt = created.AddMinutes(30 + d)
+                    UpdatedAt = created.AddMinutes(30 + order)
                 };
-                defect.CostTotal = DefectService.Cost(defect.Hours, defect.HourlyRate, null, null, null);
+                // Scrapped or reworked parts cost material; on production orders some defects come
+                // from a purchased component and are put on its supplier.
+                if (defect.Disposition == Disposition.Reject || (defect.Disposition == Disposition.Rework && extra.NextDouble() < 0.6) || extra.NextDouble() < 0.12)
+                {
+                    defect.MaterialAmount = Math.Round(qty * site.HourlyRate * (decimal)(0.3 + extra.NextDouble() * 1.2), 2);
+                }
+                if (defect.SupplierId is null && suppliers.Count > 0 && extra.NextDouble() < 0.3)
+                {
+                    defect.SupplierId = suppliers[extra.Next(suppliers.Count)].Id;
+                }
+                defect.CostTotal = DefectService.Cost(defect.Hours, defect.HourlyRate, null, null, defect.MaterialAmount);
                 defect.CostDkk = Math.Round(defect.CostTotal * fx.GetValueOrDefault(site.Currency, 0m), 2);
-                mine.Add(defect);
+                return defect;
+            }
+            for (var d = 0; d < count && pool.Count > 0; d++)
+            {
+                var type = pool[(int)(pool.Count * Math.Pow(random.NextDouble(), 2.2))];
+                var quantity = severity == Severity.Critical ? 1 : large ? 4 + random.Next(5) : small ? 1 + random.Next(2) : 1;
+                mine.Add(Make(type, severity, quantity, d));
+            }
+            // One supplier delivers noticeably worse lots, so the scorecard has something to show.
+            if (weakSupplier is not null && inspection.SupplierId == weakSupplier.Id && majorTypes.Count > 0 && extra.NextDouble() < 0.35)
+            {
+                mine.Add(Make(majorTypes[extra.Next(majorTypes.Count)], Severity.Major, 2 + extra.Next(3), mine.Count));
             }
             defects.AddRange(mine);
             inspection.ComputedResult = InspectionRules.Result(plan, InspectionRules.Counts(snapshot, plan, outcomes, mine));

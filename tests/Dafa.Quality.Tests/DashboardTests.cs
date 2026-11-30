@@ -65,6 +65,87 @@ public sealed class DashboardMathTests
     }
 }
 
+/// <summary>Reference cases of the cost of poor quality, CAPA and supplier score maths (same cases in kpi.test.ts).</summary>
+public sealed class CopqMathTests
+{
+    [Fact]
+    public void Cost_splits_into_labour_and_material_in_site_currency_and_dkk()
+    {
+        var rows = new[]
+        {
+            new CopqInput(2, 1.5m, 400m, 850m, 850m),
+            new CopqInput(1, 2m, 120m, 240m, 420m),
+            new CopqInput(3, null, 55m, 99.99m, 745.43m),
+            new CopqInput(1, 0.5m, 333.33m, 176.67m, 1317.07m)
+        };
+        var local = DashboardMath.Copq(rows, local: true);
+        Assert.Equal(4, local.Defects);
+        Assert.Equal(7m, local.Quantity);
+        Assert.Equal(4m, local.Hours);
+        Assert.Equal(1006.67m, local.Labour);
+        Assert.Equal(359.99m, local.Material);
+        Assert.Equal(1366.66m, local.Total);
+        var dkk = DashboardMath.Copq(rows, local: false);
+        Assert.Equal(2262.52m, dkk.Labour);
+        Assert.Equal(1069.98m, dkk.Material);
+        Assert.Equal(3332.50m, dkk.Total);
+    }
+
+    [Fact]
+    public void Labour_is_at_most_the_total_and_no_rows_give_zero()
+    {
+        var (labour, material) = DashboardMath.Split(new CopqInput(1, 2m, 100m, 150m, 150m), local: true);
+        Assert.Equal(150m, labour);
+        Assert.Equal(0m, material);
+        var empty = DashboardMath.Copq(Array.Empty<CopqInput>(), local: false);
+        Assert.Equal(0, empty.Defects);
+        Assert.Equal(0m, empty.Total);
+    }
+
+    [Fact]
+    public void Capa_counts_and_days_to_close()
+    {
+        static DateTime At(int month, int day, int hour = 0) => new(2026, month, day, hour, 0, 0, DateTimeKind.Utc);
+        var rows = new[]
+        {
+            new CapaInput(CapaStatus.Open, new DateOnly(2026, 12, 10), At(11, 20), null),
+            new CapaInput(CapaStatus.InProgress, new DateOnly(2026, 11, 20), At(11, 1), null),
+            new CapaInput(CapaStatus.Verification, new DateOnly(2026, 11, 29), At(11, 2), null),
+            new CapaInput(CapaStatus.Closed, new DateOnly(2026, 11, 15), At(10, 20), At(11, 4, 12)),
+            new CapaInput(CapaStatus.Closed, new DateOnly(2026, 11, 1), At(11, 10), At(11, 20)),
+            new CapaInput(CapaStatus.Closed, new DateOnly(2026, 10, 1), At(9, 1), At(10, 15))
+        };
+        var s = DashboardMath.Capas(rows, new DateOnly(2026, 11, 30), At(11, 1), At(12, 1));
+        Assert.Equal(3, s.Open);
+        Assert.Equal(2, s.Overdue);
+        Assert.Equal(1, s.Verification);
+        Assert.Equal(2, s.ClosedInPeriod);
+        Assert.Equal(12.8, s.AvgDaysToClose);
+        Assert.Null(DashboardMath.Capas(Array.Empty<CapaInput>(), new DateOnly(2026, 11, 30), At(11, 1), At(12, 1)).AvgDaysToClose);
+    }
+
+    [Theory]
+    [InlineData(96.0, 0, 0, 96.0, "A")]
+    [InlineData(100.0, 1, 1, 90.0, "A")]
+    [InlineData(88.9, 1, 0, 83.9, "B")]
+    [InlineData(80.0, 2, 1, 65.0, "C")]
+    [InlineData(64.9, 1, 0, 59.9, "D")]
+    [InlineData(10.0, 3, 0, 0.0, "D")]
+    public void Supplier_score_and_rating(double passRate, int critical, int overdue, double score, string rating)
+    {
+        var s = DashboardMath.SupplierScore(passRate, critical, overdue);
+        Assert.Equal(score, s);
+        Assert.Equal(rating, DashboardMath.SupplierRating(s));
+    }
+
+    [Fact]
+    public void No_inspections_give_no_score()
+    {
+        Assert.Null(DashboardMath.SupplierScore(null, 2, 1));
+        Assert.Null(DashboardMath.SupplierRating(null));
+    }
+}
+
 public sealed class DashboardTests : IClassFixture<ApiFactory>
 {
     private static readonly Guid IncomingType = new("1b000000-0000-4000-8000-000000000001");

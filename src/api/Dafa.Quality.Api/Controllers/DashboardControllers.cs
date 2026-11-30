@@ -18,10 +18,37 @@ public class DashboardsController : ApiControllerBase
     [HttpGet("quality")]
     public Task<QualityDashboardDto> Quality([FromQuery] DashboardQuery query, CancellationToken ct) => _service.GetAsync(query, ct);
 
+    /// <summary>One table as CSV: summary (default), pareto, severity, results or workload.</summary>
     [HttpGet("quality/export")]
-    public async Task<IActionResult> Export([FromQuery] DashboardQuery query, CancellationToken ct)
+    public async Task<IActionResult> Export([FromQuery] DashboardQuery query, [FromQuery] string? table, CancellationToken ct)
     {
-        var (csv, fileName) = await _service.ExportCsvAsync(query, ct);
+        var (csv, fileName) = await _service.ExportCsvAsync(query, table, ct);
         return File(csv, "text/csv; charset=utf-8", fileName);
     }
+
+    /// <summary>Cost of poor quality of the defects of the inspections completed in the period.</summary>
+    [HttpGet("copq")]
+    public Task<CopqDashboardDto> Copq([FromQuery] DashboardQuery query, CancellationToken ct) => _service.GetCopqAsync(query, ct);
+
+    [HttpGet("copq/export")]
+    public async Task<IActionResult> ExportCopq([FromQuery] DashboardQuery query, CancellationToken ct)
+    {
+        var (csv, fileName) = await _service.ExportCopqCsvAsync(query, ct);
+        return File(csv, "text/csv; charset=utf-8", fileName);
+    }
+
+    /// <summary>Supplier scorecard for the period.</summary>
+    [HttpGet("suppliers")]
+    public Task<SupplierScorecardDto> Suppliers([FromQuery] DashboardQuery query, CancellationToken ct) => _service.GetSuppliersAsync(query, ct);
+
+    [HttpGet("suppliers/export")]
+    public async Task<IActionResult> ExportSuppliers([FromQuery] DashboardQuery query, CancellationToken ct)
+    {
+        var (csv, fileName) = await _service.ExportSuppliersCsvAsync(query, ct);
+        return File(csv, "text/csv; charset=utf-8", fileName);
+    }
+
+    /// <summary>One supplier: score, previous period, monthly trend and top defects.</summary>
+    [HttpGet("suppliers/{id:guid}")]
+    public Task<SupplierDetailDto> Supplier(Guid id, [FromQuery] DashboardQuery query, CancellationToken ct) => _service.GetSupplierAsync(id, query, ct);
 }

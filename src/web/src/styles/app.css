@@ -3982,3 +3982,29 @@ button.audit-card:focus-visible {
 .integration-body {
   gap: 14px;
 }
+
+/* Round 3, batch A: the full search results and the order pages. */
+.search-form {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+.search-form__input {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.search-tabs {
+  margin-bottom: 16px;
+}
+.search-panel {
+  gap: 16px;
+}
+.search-count {
+  margin-left: 4px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-2);
+}
+.search-hits__title {
+  overflow-wrap: anywhere;
+}

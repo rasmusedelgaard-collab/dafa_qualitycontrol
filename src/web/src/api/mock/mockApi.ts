@@ -6,7 +6,7 @@ import { addAudit, canSeeSite, seesAllSites, type MockDb, type MockUser } from '
 import { seedDb } from './seed';
 import { referenceApi } from './reference';
 import { specificationsApi } from './specifications';
-import { ordersApi } from './orders';
+import { orderHistoryApi, ordersApi } from './orders';
 import { templatesApi } from './templates';
 import { inspectionsApi } from './inspections';
 import { mediaApi } from './media';
@@ -174,12 +174,14 @@ export function createMockApi(options: MockOptions = {}): Api & { ctx: MockConte
   const supplier = supplierApi(ctx);
   const complaints = complaintsApi(ctx);
   const selfInspections = selfInspectionsApi(ctx);
+  const flow = flowApi(ctx);
   if (!options.db && options.demoHistory) seedIntegrationDemo(db);
   return {
     ctx,
     ...wrap(referenceApi(ctx), { allow: ['getLookups'] }),
     ...wrap(specificationsApi(ctx), {}),
     ...wrap(orders, {}),
+    ...wrap(orderHistoryApi(ctx, { ...orders, ...inspections, ...flow, ...complaints }), {}),
     ...wrap(templates, {}),
     ...wrap(inspections, {}),
     ...wrap(mediaApi(ctx), {}),
@@ -198,7 +200,7 @@ export function createMockApi(options: MockOptions = {}): Api & { ctx: MockConte
       const u = db.users.find((x) => x.id === currentId && x.active);
       return u?.isExternal ? selfInspectionPhotoUrl(db, u, id, photoId) : '';
     },
-    ...wrap(flowApi(ctx), { allow: ['getSupplierNcrs', 'getSupplierNcr'] }),
+    ...wrap(flow, { allow: ['getSupplierNcrs', 'getSupplierNcr'] }),
     ...wrap(documentsApi(ctx), { allow: ['getSupplierDocuments'] }),
     documentFileUrl: (id, revisionId, language) => documentFileUrl(db, db.users.find((x) => x.id === currentId && x.active), id, revisionId, language),
     supplierDocumentUrl: (id, language) => supplierDocumentUrl(db, db.users.find((x) => x.id === currentId && x.active), id, language),
@@ -209,7 +211,7 @@ export function createMockApi(options: MockOptions = {}): Api & { ctx: MockConte
     ...wrap(settingsApi(ctx), { allow: ['getBranding', 'getNotificationPreferences', 'saveNotificationPreferences'] }),
     logoUrl: (theme) => mockLogoUrl(ctx, theme),
     // Supplier users search too: the search itself picks the supplier portal's queries for them.
-    ...wrap(searchApi(ctx, { ...orders, ...templates, ...inspections, ...defects, ...capas, ...supplier, ...complaints, ...selfInspections })),
+    ...wrap(searchApi(ctx, { ...orders, ...templates, ...inspections, ...defects, ...capas, ...supplier, ...complaints, ...selfInspections, ...flow })),
     // Release 4, batch I: e-mail, reporting API and AI assistance (admin screens; AI suggestions for DAFA users).
     ...wrap(emailApi(ctx), {}),
     ...wrap(reportingApi(ctx), {}),

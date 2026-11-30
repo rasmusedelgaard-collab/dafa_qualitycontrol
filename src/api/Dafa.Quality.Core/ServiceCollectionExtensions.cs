@@ -41,6 +41,7 @@ public static class ServiceCollectionExtensions
         services.AddScoped<IJob, OutboxDispatchJob>();
         services.AddScoped<OrderSyncService>();
         services.AddScoped<OrderService>();
+        services.AddScoped<OrderHistoryService>();
         services.AddScoped<IJob, OrderSyncJob>();
         services.AddScoped<TemplateService>();
         services.AddScoped<Flow.FlowSettingsService>();

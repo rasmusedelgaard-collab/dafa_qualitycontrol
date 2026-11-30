@@ -734,3 +734,13 @@
   height: auto;
   object-fit: contain;
 }
+
+/* Round 3, batch A: the last option of the top-bar search opens every result. */
+.gsearch__opt--all {
+  justify-content: flex-start;
+  gap: 8px;
+  margin-top: 4px;
+  border-top: 1px solid var(--hairline);
+  border-radius: 0 0 10px 10px;
+  color: var(--primary);
+}

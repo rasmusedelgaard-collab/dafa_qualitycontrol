@@ -201,6 +201,8 @@ export function inspectionsApi(ctx: MockContext): InspectionsApi {
       })
       .filter((i) => (query.reinspection === 'only' ? !!i.originalInspectionId : query.reinspection === 'exclude' ? !i.originalInspectionId : true))
       .filter((i) => !query.originalInspectionId || i.originalInspectionId === query.originalInspectionId)
+      // Round 3, batch A: the inspections of one order: linked to it, or typed in with its number at its site.
+      .filter((i) => !query.orderId || i.orderId === query.orderId || (!i.orderId && db.orders.some((o) => o.id === query.orderId && o.siteId === i.siteId && o.orderNo === i.orderNo)))
       .filter((i) => !query.secondApprovalForMe || (i.status === 'SecondApproval' && isSecondApprover(db.flow.approvals, u, i.siteId, firstApproval(db, i.id)?.userId ?? null)))
       .filter((i) => !q || [i.number, i.orderNo, i.itemNo, i.itemName, i.templateName].some((v) => v.toLowerCase().includes(q)))
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt));

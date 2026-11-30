@@ -51,9 +51,9 @@ public class GeneralController : ApiControllerBase
         return NoContent();
     }
 
-    /// <summary>Global search: inspections, CAPAs, defects, orders, suppliers and checklists the user can see, grouped.</summary>
+    /// <summary>Global search: what the user can see, grouped by kind; <c>kind</c> with <c>page</c> pages through one group.</summary>
     [HttpGet("search")]
-    public Task<SearchResultDto> Search([FromQuery] string? q, CancellationToken cancellationToken) => _search.SearchAsync(q, cancellationToken);
+    public Task<SearchResultDto> Search([FromQuery] SearchQuery query, CancellationToken cancellationToken) => _search.SearchAsync(query, cancellationToken);
 
     [HttpGet("sites")]
     public Task<List<SiteDto>> Sites(CancellationToken cancellationToken) => _me.SitesAsync(cancellationToken);

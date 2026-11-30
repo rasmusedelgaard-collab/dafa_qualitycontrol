@@ -76,8 +76,11 @@ describe('inspect', () => {
     const order = (await api.searchOrders({ kind: 'Purchase', pageSize: 1 })).items[0]!;
     const box = await screen.findByRole('combobox', { name: 'Search everything' });
     await user.type(box, order.orderNo);
-    const option = await screen.findByRole('option', { name: new RegExp(order.orderNo) });
+    const option = await screen.findByRole('option', { name: new RegExp(`^${order.orderNo}`) });
     await user.click(option);
+    // Round 3, batch A: the order opens its page (inspections, defects, photos); an inspector starts from there.
+    expect(await screen.findByRole('heading', { name: order.orderNo, level: 1 })).toBeInTheDocument();
+    await user.click(screen.getByRole('link', { name: 'Start inspection' }));
     expect(await screen.findByRole('heading', { name: 'New inspection', level: 1 })).toBeInTheDocument();
     expect(await screen.findByText(order.orderNo, { exact: false, selector: 'strong' })).toBeInTheDocument();
     expect(screen.getByRole('radio', { name: 'Incoming goods' })).toBeChecked();

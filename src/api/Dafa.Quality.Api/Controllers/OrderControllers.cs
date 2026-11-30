@@ -8,10 +8,12 @@ namespace Dafa.Quality.Api.Controllers;
 public class OrdersController : ApiControllerBase
 {
     private readonly OrderService _service;
+    private readonly OrderHistoryService _history;
 
-    public OrdersController(OrderService service)
+    public OrdersController(OrderService service, OrderHistoryService history)
     {
         _service = service;
+        _history = history;
     }
 
     [HttpGet]
@@ -23,6 +25,10 @@ public class OrdersController : ApiControllerBase
 
     [HttpGet("{id:guid}")]
     public Task<OrderDto> Get(Guid id, CancellationToken ct) => _service.GetAsync(id, ct);
+
+    /// <summary>Round 3, batch A: the order with its inspections, defects, photos, NCRs and complaints.</summary>
+    [HttpGet("{id:guid}/history")]
+    public Task<OrderHistoryDto> History(Guid id, CancellationToken ct) => _history.GetAsync(id, ct);
 }
 
 [Route("api/admin/orders")]

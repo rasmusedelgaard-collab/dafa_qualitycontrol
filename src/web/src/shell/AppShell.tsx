@@ -94,6 +94,8 @@ export function useNavigation(): { inspect: NavItem[]; manage: NavItem[]; tabs: 
   ];
   const manage: NavItem[] = [
     ...(showApprovals ? [approvals] : []),
+    // Round 3, batch A: the orders, with what happened to each (also where the search opens an item or a customer).
+    { to: '/orders', label: 'nav.orders', icon: 'archive' },
     { to: '/defects', label: 'nav.defects', icon: 'flag' },
     ...(perms.canSeeNcr ? [{ to: '/ncr', label: 'nav.ncr' as const, icon: 'alert' as const, badge: summary?.ncrReviews || undefined }] : []),
     ...(perms.canSeeNcr ? [{ to: '/concessions', label: 'nav.concessions' as const, icon: 'tag' as const }] : []),

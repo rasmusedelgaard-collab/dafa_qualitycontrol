@@ -289,7 +289,9 @@ public sealed class ChecklistApiTests : IClassFixture<ApiFactory>
         Assert.Equal("Fail", i.Answers.Single(a => a.ItemId == "complete").Outcome);
         Assert.DoesNotContain("missing", i.HiddenItemIds);
         Assert.Contains("complete", i.PhotoRequiredItemIds);
-        Assert.Contains(i.Missing, m => m.Contains("Add a photo to \"Is the delivery complete"));
+        // The overview photo of the documentation section is always required, so two items need a photo now.
+        Assert.Contains("overview", i.PhotoRequiredItemIds);
+        Assert.Contains("Add photos to 2 items.", i.Missing);
 
         // Back and forth: one notification.
         i = await AnswerAsync(jonas, i, "complete", new AnswerInput { Choices = new List<string> { "yes" } });

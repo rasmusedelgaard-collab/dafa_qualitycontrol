@@ -1160,6 +1160,32 @@ td.cell-wide {
 .dash-full {
   grid-column: 1 / -1;
 }
+/* Round 3, batch B: complaint and NCR sections of the quality dashboard. */
+.dash-records-wrap,
+.dash-records {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+.dash-records-wrap {
+  gap: 20px;
+}
+.dash-records__bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+}
+.dash-records__title {
+  margin: 4px 0 0;
+}
+.dash-groups {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 12px;
+}
 .dash-stats {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));

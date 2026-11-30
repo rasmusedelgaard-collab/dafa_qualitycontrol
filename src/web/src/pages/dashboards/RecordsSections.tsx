@@ -114,7 +114,7 @@ function RecordSection({
             </>
           )}
         </Card>
-        <div className="dash-pair">
+        <div className="dash-groups">
           {groups.map((g) => (
             <Card pad className="dash-card" key={g.id}>
               <CardTitle id={g.id}>{g.title}</CardTitle>

@@ -30,6 +30,8 @@ const KINDS: { key: keyof RetentionCounts; label: string; hint?: string }[] = [
   { key: 'invitations', label: 'Supplier invitations' },
   { key: 'auditEvents', label: 'Audit log entries' },
   { key: 'documentRevisions', label: 'Superseded document revisions', hint: 'after 10 years, when no inspection uses them' },
+  { key: 'complaints', label: 'Customer complaints', hint: 'closed, with photos' },
+  { key: 'selfInspections', label: 'Supplier self-inspections', hint: 'reviewed or cancelled, with answers and photos' },
 ];
 
 type Form = Omit<RetentionInput, 'types'> & { types: Record<Id, { years: number | null; action: RetentionAction }> };
@@ -132,7 +134,7 @@ function RetentionForm({ overview }: { overview: RetentionOverview }) {
             <span className="stack" style={{ gap: 2 }}>
               <strong id="retention-switch">Delete records when their period has passed</strong>
               <span className="caption">
-                Off by default. When on, a daily run removes what has expired: inspection types set to “Delete automatically”, CAPAs, notifications, e-mails, invitations and old audit entries. Photos and signatures are deleted from the file store too. This cannot be undone.
+                Off by default. When on, a daily run removes what has expired: inspection types set to “Delete automatically”, CAPAs, closed customer complaints, reviewed supplier self-inspections, notifications, e-mails, invitations and old audit entries. Photos and signatures are deleted from the file store too. This cannot be undone.
               </span>
             </span>
           </label>
@@ -145,6 +147,12 @@ function RetentionForm({ overview }: { overview: RetentionOverview }) {
           </Field>
           <Field label="CAPAs (years)" hint={`After closure, with their actions. Default ${d.capaYears}.`} error={errors.capaYears}>
             {(p) => <NumberValueInput {...p} decimals={0} value={form.capaYears} onNumberChange={(v) => set({ capaYears: v ?? 0 })} />}
+          </Field>
+          <Field label="Customer complaints (years)" hint={`After closure, with photos. Default ${d.complaintYears}.`} error={errors.complaintYears}>
+            {(p) => <NumberValueInput {...p} decimals={0} value={form.complaintYears} onNumberChange={(v) => set({ complaintYears: v ?? 0 })} />}
+          </Field>
+          <Field label="Supplier self-inspections (years)" hint={`After review or cancellation; kept while an inspection uses one. Default ${d.selfInspectionYears}.`} error={errors.selfInspectionYears}>
+            {(p) => <NumberValueInput {...p} decimals={0} value={form.selfInspectionYears} onNumberChange={(v) => set({ selfInspectionYears: v ?? 0 })} />}
           </Field>
           <Field label="Audit log (years)" hint={`At least as long as the records. Default ${d.auditYears}.`} error={errors.auditYears}>
             {(p) => <NumberValueInput {...p} decimals={0} value={form.auditYears} onNumberChange={(v) => set({ auditYears: v ?? 0 })} />}

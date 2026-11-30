@@ -20,6 +20,9 @@ public sealed class RetentionSettings
     public int OutboxDays { get; set; } = 90;
     public int InvitationDays { get; set; } = 7;
     public int AuditYears { get; set; } = 10;
+    /// <summary>Release 4, batch I.</summary>
+    public int ComplaintYears { get; set; } = 10;
+    public int SelfInspectionYears { get; set; } = 10;
 
     public RetentionSettingsDto ToDto() => new()
     {
@@ -29,7 +32,9 @@ public sealed class RetentionSettings
         NotificationMonths = NotificationMonths,
         OutboxDays = OutboxDays,
         InvitationDays = InvitationDays,
-        AuditYears = AuditYears
+        AuditYears = AuditYears,
+        ComplaintYears = ComplaintYears,
+        SelfInspectionYears = SelfInspectionYears
     };
 }
 
@@ -38,8 +43,10 @@ public sealed class RetentionSettings
 /// answers, photos, signatures and their files) are removed a number of years after approval or
 /// closure, per inspection type: automatically, after an admin's review, or never. Closed CAPAs,
 /// old notifications, sent e-mails, used or expired invitations and old audit events are removed
-/// after their own periods. Open or unfinished records are never removed, nor is an inspection that
-/// a CAPA still refers to. Nothing is removed until an admin switches deletion on.
+/// after their own periods. Release 4, batch I: so are closed customer complaints (with their photos)
+/// and reviewed or cancelled supplier self-inspections (with answers and photos; kept while the
+/// incoming inspection that used them exists). Open or unfinished records are never removed, nor is
+/// an inspection that a CAPA still refers to. Nothing is removed until an admin switches deletion on.
 /// Every removed inspection and CAPA leaves an audit stub (number and dates), and each run writes
 /// one summary event with the counts. Work is done in small batches, each saved on its own, so a
 /// run can stop at any point and the next run carries on (files are deleted before their rows).
@@ -51,6 +58,8 @@ public sealed class RetentionService
     public const int RowBatch = 500;
     /// <summary>Batches per kind and run: at most 2,000 inspections or 20,000 rows of each kind a day.</summary>
     public const int MaxBatches = 40;
+    /// <summary>Complaints and self-inspections per batch (each with its photo files).</summary>
+    public const int RecordBatch = 100;
 
     private readonly IAppDbContext _db;
     private readonly ICurrentUser _currentUser;
@@ -130,6 +139,11 @@ public sealed class RetentionService
         v.Require(input.OutboxDays is >= 7 and <= 3650, "outboxDays", "Keep sent e-mails between 7 and 3,650 days.");
         v.Require(input.InvitationDays is >= 1 and <= 365, "invitationDays", "Keep used or expired invitations between 1 and 365 days.");
         v.Require(input.AuditYears is >= 1 and <= 100, "auditYears", "Keep the audit log between 1 and 100 years.");
+        var current = await LoadSettingsAsync(ct);
+        var complaintYears = input.ComplaintYears ?? current.ComplaintYears;
+        var selfYears = input.SelfInspectionYears ?? current.SelfInspectionYears;
+        v.Require(complaintYears is >= 1 and <= 50, "complaintYears", "Keep customer complaints between 1 and 50 years.");
+        v.Require(selfYears is >= 1 and <= 50, "selfInspectionYears", "Keep supplier self-inspections between 1 and 50 years.");
 
         var types = await _db.InspectionTypes.OrderBy(t => t.SortOrder).ThenBy(t => t.Name).ToListAsync(ct);
         var rules = types.ToDictionary(t => t.Id, t => (Years: t.RetentionYears, Action: t.RetentionAction));
@@ -149,7 +163,7 @@ public sealed class RetentionService
                 rules[typeInput.Id] = (typeInput.Years, action);
             }
         }
-        var recordYears = new List<int> { input.InspectionYears, input.CapaYears };
+        var recordYears = new List<int> { input.InspectionYears, input.CapaYears, complaintYears, selfYears };
         recordYears.AddRange(rules.Values.Where(r => r.Action != RetentionAction.Keep && r.Years is not null).Select(r => r.Years!.Value));
         var longest = recordYears.Max();
         v.Require(input.AuditYears >= longest, "auditYears", $"Keep the audit log at least as long as the records it describes ({longest} years).");
@@ -164,7 +178,9 @@ public sealed class RetentionService
             NotificationMonths = input.NotificationMonths,
             OutboxDays = input.OutboxDays,
             InvitationDays = input.InvitationDays,
-            AuditYears = input.AuditYears
+            AuditYears = input.AuditYears,
+            ComplaintYears = complaintYears,
+            SelfInspectionYears = selfYears
         };
         var changes = new List<AuditChange>();
         void Compare(string field, object before, object after)
@@ -183,6 +199,8 @@ public sealed class RetentionService
         Compare("Sent e-mails (days)", old.OutboxDays, settings.OutboxDays);
         Compare("Invitations (days)", old.InvitationDays, settings.InvitationDays);
         Compare("Audit log (years)", old.AuditYears, settings.AuditYears);
+        Compare("Customer complaints (years)", old.ComplaintYears, settings.ComplaintYears);
+        Compare("Supplier self-inspections (years)", old.SelfInspectionYears, settings.SelfInspectionYears);
         foreach (var type in types)
         {
             var (years, action) = rules[type.Id];
@@ -288,6 +306,23 @@ public sealed class RetentionService
         return c => c.Status == CapaStatus.Closed && c.ClosedAt != null && c.ClosedAt < cutoff;
     }
 
+    /// <summary>Release 4, batch I: closed complaints past their period.</summary>
+    private static Expression<Func<Complaint, bool>> ComplaintDue(RetentionSettings s, DateTime now)
+    {
+        var cutoff = now.AddYears(-s.ComplaintYears);
+        return c => c.Status == ComplaintStatus.Closed && c.ClosedAt != null && c.ClosedAt < cutoff;
+    }
+
+    /// <summary>Release 4, batch I: reviewed or cancelled self-inspections past their period that no remaining inspection used.</summary>
+    private Expression<Func<SupplierInspection, bool>> SelfInspectionDue(RetentionSettings s, DateTime now)
+    {
+        var cutoff = now.AddYears(-s.SelfInspectionYears);
+        var inspections = _db.Inspections;
+        return x => (x.Status == SelfInspectionStatus.Accepted || x.Status == SelfInspectionStatus.Rejected || x.Status == SelfInspectionStatus.Cancelled)
+            && (x.ReviewedAt ?? x.UpdatedAt) < cutoff
+            && !inspections.Any(i => i.SupplierInspectionId == x.Id || (x.UsedByInspectionId != null && i.Id == x.UsedByInspectionId));
+    }
+
     private static Expression<Func<Notification, bool>> NotificationDue(RetentionSettings s, DateTime now)
     {
         var cutoff = now.AddMonths(-s.NotificationMonths);
@@ -314,9 +349,13 @@ public sealed class RetentionService
         var cutoff = now.AddYears(-s.AuditYears);
         var inspections = _db.Inspections;
         var capas = _db.Capas;
+        var complaints = _db.Complaints;
+        var selfInspections = _db.SupplierInspections;
         return a => a.At < cutoff
             && !(a.EntityType == "Inspection" && inspections.Any(i => a.EntityId == i.Id))
-            && !(a.EntityType == "Capa" && capas.Any(c => a.EntityId == c.Id));
+            && !(a.EntityType == "Capa" && capas.Any(c => a.EntityId == c.Id))
+            && !(a.EntityType == "Complaint" && complaints.Any(c => a.EntityId == c.Id))
+            && !(a.EntityType == "SupplierInspection" && selfInspections.Any(s => a.EntityId == s.Id));
     }
 
     public async Task<RetentionPreviewDto> PreviewAsync(RetentionSettings settings, DateTime now, CancellationToken ct)
@@ -341,6 +380,8 @@ public sealed class RetentionService
         next.Invitations = Math.Min(await _db.Invitations.AsNoTracking().CountAsync(InvitationDue(settings, now), ct), RowBatch * MaxBatches);
         next.AuditEvents = Math.Min(await _db.AuditEvents.AsNoTracking().CountAsync(AuditDue(settings, now), ct), RowBatch * MaxBatches);
         next.DocumentRevisions = (await DueRevisionsAsync(now, ct)).Count;
+        next.Complaints = Math.Min(await _db.Complaints.AsNoTracking().CountAsync(ComplaintDue(settings, now), ct), RecordBatch * MaxBatches);
+        next.SelfInspections = Math.Min(await _db.SupplierInspections.AsNoTracking().CountAsync(SelfInspectionDue(settings, now), ct), RecordBatch * MaxBatches);
         return new RetentionPreviewDto
         {
             Next = next,
@@ -449,6 +490,8 @@ public sealed class RetentionService
         var skipped = await DeleteInspectionsAsync(automatic, removed, ct);
         await DeleteCapasAsync(settings, now, removed, ct);
         await DeleteRevisionsAsync(now, removed, ct);
+        await DeleteComplaintsAsync(settings, now, removed, ct);
+        await DeleteSelfInspectionsAsync(settings, now, removed, ct);
         removed.Notifications = await DeleteRowsAsync(_db.Notifications, NotificationDue(settings, now), ct);
         removed.OutboxMessages = await DeleteRowsAsync(_db.Outbox, OutboxDue(settings, now), ct);
         removed.Invitations = await DeleteRowsAsync(_db.Invitations, InvitationDue(settings, now), ct);
@@ -644,6 +687,104 @@ public sealed class RetentionService
         }
     }
 
+    /// <summary>Release 4, batch I: closed complaints with their photos (files first) and inspection links.</summary>
+    private async Task DeleteComplaintsAsync(RetentionSettings settings, DateTime now, RetentionCountsDto removed, CancellationToken ct)
+    {
+        for (var batch = 0; batch < MaxBatches; batch++)
+        {
+            var complaints = await _db.Complaints.Where(ComplaintDue(settings, now)).OrderBy(c => c.ClosedAt).Take(RecordBatch).ToListAsync(ct);
+            if (complaints.Count == 0)
+            {
+                break;
+            }
+            var ids = complaints.Select(c => c.Id).ToList();
+            var photos = await _db.ComplaintPhotos.Where(p => ids.Contains(p.ComplaintId)).ToListAsync(ct);
+            var links = await _db.ComplaintInspections.Where(l => ids.Contains(l.ComplaintId)).ToListAsync(ct);
+            var skipped = 0;
+            foreach (var complaint in complaints)
+            {
+                var mine = photos.Where(p => p.ComplaintId == complaint.Id).ToList();
+                if (!await DeleteFilesAsync(mine.Select(p => p.FileKey), "complaint " + complaint.Number, ct))
+                {
+                    skipped++;
+                    continue;
+                }
+                _db.ComplaintPhotos.RemoveRange(mine);
+                _db.ComplaintInspections.RemoveRange(links.Where(l => l.ComplaintId == complaint.Id));
+                _db.Complaints.Remove(complaint);
+                removed.Complaints++;
+                removed.Files += mine.Count;
+                _audit.Record("Complaint", complaint.Id, "Deleted by retention",
+                    $"Customer complaint {complaint.Number} (closed {complaint.ClosedAt:yyyy-MM-dd}) removed after {settings.ComplaintYears} years with {mine.Count} photo(s).",
+                    Array.Empty<AuditChange>(), complaint.SiteId);
+            }
+            await _db.SaveChangesAsync(ct);
+            _db.DiscardChanges();
+            if (complaints.Count < RecordBatch || skipped == complaints.Count)
+            {
+                break;
+            }
+        }
+    }
+
+    /// <summary>Release 4, batch I: reviewed or cancelled self-inspections with their answers and photos (files first).</summary>
+    private async Task DeleteSelfInspectionsAsync(RetentionSettings settings, DateTime now, RetentionCountsDto removed, CancellationToken ct)
+    {
+        for (var batch = 0; batch < MaxBatches; batch++)
+        {
+            var rows = await _db.SupplierInspections.Where(SelfInspectionDue(settings, now)).OrderBy(x => x.UpdatedAt).Take(RecordBatch).ToListAsync(ct);
+            if (rows.Count == 0)
+            {
+                break;
+            }
+            var ids = rows.Select(x => x.Id).ToList();
+            var photos = await _db.SupplierInspectionPhotos.Where(p => ids.Contains(p.SupplierInspectionId)).ToListAsync(ct);
+            var answers = await _db.SupplierInspectionAnswers.Where(a => ids.Contains(a.SupplierInspectionId)).ToListAsync(ct);
+            var skipped = 0;
+            foreach (var row in rows)
+            {
+                var mine = photos.Where(p => p.SupplierInspectionId == row.Id).ToList();
+                if (!await DeleteFilesAsync(mine.Select(p => p.FileKey), "self-inspection " + row.Number, ct))
+                {
+                    skipped++;
+                    continue;
+                }
+                _db.SupplierInspectionPhotos.RemoveRange(mine);
+                _db.SupplierInspectionAnswers.RemoveRange(answers.Where(a => a.SupplierInspectionId == row.Id));
+                _db.SupplierInspections.Remove(row);
+                removed.SelfInspections++;
+                removed.Files += mine.Count;
+                _audit.Record("SupplierInspection", row.Id, "Deleted by retention",
+                    $"Supplier self-inspection {row.Number} ({row.Status}, {(row.ReviewedAt ?? row.UpdatedAt):yyyy-MM-dd}) removed after {settings.SelfInspectionYears} years with {mine.Count} photo(s).",
+                    Array.Empty<AuditChange>(), row.SiteId);
+            }
+            await _db.SaveChangesAsync(ct);
+            _db.DiscardChanges();
+            if (rows.Count < RecordBatch || skipped == rows.Count)
+            {
+                break;
+            }
+        }
+    }
+
+    /// <summary>Deletes stored files; false (and nothing more is deleted) when one cannot be deleted now.</summary>
+    private async Task<bool> DeleteFilesAsync(IEnumerable<string> keys, string what, CancellationToken ct)
+    {
+        foreach (var key in keys.Where(k => !string.IsNullOrWhiteSpace(k)))
+        {
+            try
+            {
+                await _files.DeleteAsync(key, ct);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                _logger.LogWarning(ex, "Retention: a file of {What} could not be deleted; it is tried again on the next run.", what);
+                return false;
+            }
+        }
+        return true;
+    }
+
     /// <summary>"3 inspections (5 defects, 8 photos, 12 files), 120 notifications": the kinds that are not zero.</summary>
     public static string Describe(RetentionCountsDto c)
     {
@@ -659,6 +800,8 @@ public sealed class RetentionService
             parts.Add(N(c.Inspections, "inspection", "inspections") + (inner.Count > 0 ? " (" + string.Join(", ", inner) + ")" : ""));
         }
         if (c.DocumentRevisions > 0) parts.Add(N(c.DocumentRevisions, "superseded document revision", "superseded document revisions"));
+        if (c.Complaints > 0) parts.Add(N(c.Complaints, "customer complaint", "customer complaints"));
+        if (c.SelfInspections > 0) parts.Add(N(c.SelfInspections, "supplier self-inspection", "supplier self-inspections"));
         if (c.Capas > 0) parts.Add(N(c.Capas, "CAPA", "CAPAs") + (c.CapaActions > 0 ? " (" + N(c.CapaActions, "action", "actions") + ")" : ""));
         if (c.Notifications > 0) parts.Add(N(c.Notifications, "notification", "notifications"));
         if (c.OutboxMessages > 0) parts.Add(N(c.OutboxMessages, "e-mail", "e-mails"));

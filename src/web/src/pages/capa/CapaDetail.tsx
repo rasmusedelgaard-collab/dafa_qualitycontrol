@@ -14,11 +14,12 @@ import { CapaPills } from './CapaCards';
 import { ActionDialog, DoneDialog, EditCapaDialog, EscalationDialog, TransitionDialog } from './CapaDialogs';
 import { canComplete, capaMissing, historyLabel } from './labels';
 import { CapaReportCard, EightDCard } from './EightD';
+import { RootCauseCard } from '../ai/AiAssist';
 
 type Dialog =
-  | { kind: 'edit'; focus?: 'rootCause' }
+  | { kind: 'edit'; focus?: 'rootCause'; suggestedRootCause?: string }
   | { kind: 'escalate' }
-  | { kind: 'action'; action?: CapaAction; actionKind?: CapaActionKind }
+  | { kind: 'action'; action?: CapaAction; actionKind?: CapaActionKind; suggested?: { kind: CapaActionKind; description: string } }
   | { kind: 'done'; action: CapaAction }
   | { kind: 'submit' | 'close' | 'return' }
   | { kind: 'delete' };
@@ -132,6 +133,13 @@ export function CapaDetail() {
             )}
           </Card>
 
+          <RootCauseCard
+            capaId={c.id}
+            canEdit={can.canEdit}
+            onUseRootCause={(text) => setDialog({ kind: 'edit', focus: 'rootCause', suggestedRootCause: text })}
+            onAddAction={can.canEditActions ? (a) => setDialog({ kind: 'action', suggested: a }) : undefined}
+          />
+
           <ActionsCard capa={c} onOpen={setDialog} onReopen={(a) => reopen.mutate(a)} reopening={reopen.isPending ? reopen.variables?.id : undefined} />
 
           <EightDCard capa={c} onDone={put} onConflict={onConflict} />
@@ -187,9 +195,9 @@ export function CapaDetail() {
         </div>
       ) : null}
 
-      {dialog?.kind === 'edit' ? <EditCapaDialog {...dialogProps} focus={dialog.focus} /> : null}
+      {dialog?.kind === 'edit' ? <EditCapaDialog {...dialogProps} focus={dialog.focus} suggestedRootCause={dialog.suggestedRootCause} /> : null}
       {dialog?.kind === 'escalate' ? <EscalationDialog {...dialogProps} /> : null}
-      {dialog?.kind === 'action' ? <ActionDialog {...dialogProps} action={dialog.action} kind={dialog.actionKind} /> : null}
+      {dialog?.kind === 'action' ? <ActionDialog {...dialogProps} action={dialog.action} kind={dialog.actionKind} suggested={dialog.suggested} /> : null}
       {dialog?.kind === 'done' ? <DoneDialog {...dialogProps} action={dialog.action} /> : null}
       {dialog?.kind === 'submit' || dialog?.kind === 'close' || dialog?.kind === 'return' ? <TransitionDialog {...dialogProps} kind={dialog.kind} /> : null}
       {dialog?.kind === 'delete' ? (

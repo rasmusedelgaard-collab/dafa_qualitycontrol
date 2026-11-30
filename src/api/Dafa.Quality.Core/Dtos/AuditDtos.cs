@@ -77,6 +77,10 @@ public sealed class RetentionSettingsDto
     public int InvitationDays { get; set; }
     /// <summary>Audit events, years; never shorter than the records they describe.</summary>
     public int AuditYears { get; set; }
+    /// <summary>Release 4, batch I: closed customer complaints with their photos, years after closure.</summary>
+    public int ComplaintYears { get; set; }
+    /// <summary>Release 4, batch I: reviewed or cancelled supplier self-inspections, years after that (kept while their incoming inspection exists).</summary>
+    public int SelfInspectionYears { get; set; }
 }
 
 public sealed class RetentionTypeDto
@@ -106,6 +110,9 @@ public sealed class RetentionInput
     public int OutboxDays { get; set; }
     public int InvitationDays { get; set; }
     public int AuditYears { get; set; }
+    /// <summary>Release 4, batch I; left out keeps the current value.</summary>
+    public int? ComplaintYears { get; set; }
+    public int? SelfInspectionYears { get; set; }
     /// <summary>Per inspection type; types left out keep their rule.</summary>
     public List<RetentionTypeInput> Types { get; set; } = new();
 }
@@ -126,8 +133,11 @@ public sealed class RetentionCountsDto
     public int AuditEvents { get; set; }
     /// <summary>Release 4 (D1): superseded document revisions no inspection uses any more.</summary>
     public int DocumentRevisions { get; set; }
+    /// <summary>Release 4, batch I: closed customer complaints and reviewed or cancelled self-inspections.</summary>
+    public int Complaints { get; set; }
+    public int SelfInspections { get; set; }
 
-    public int Total => Inspections + Defects + Photos + Signatures + Capas + CapaActions + Notifications + OutboxMessages + Invitations + AuditEvents + DocumentRevisions;
+    public int Total => Inspections + Defects + Photos + Signatures + Capas + CapaActions + Notifications + OutboxMessages + Invitations + AuditEvents + DocumentRevisions + Complaints + SelfInspections;
 }
 
 public sealed class RetentionPreviewDto

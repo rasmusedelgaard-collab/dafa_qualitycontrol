@@ -32,10 +32,14 @@ public sealed class SearchService
     private readonly OrderService _orders;
     private readonly TemplateService _templates;
     private readonly SupplierPortalService _portal;
+    private readonly Complaints.ComplaintService _complaints;
+    private readonly SelfInspections.SelfInspectionService _selfInspections;
 
     public SearchService(IAppDbContext db, ICurrentUser currentUser, InspectionService inspections, CapaService capas, DefectService defects, OrderService orders,
-        TemplateService templates, SupplierPortalService portal)
+        TemplateService templates, SupplierPortalService portal, Complaints.ComplaintService complaints, SelfInspections.SelfInspectionService selfInspections)
     {
+        _complaints = complaints;
+        _selfInspections = selfInspections;
         _db = db;
         _currentUser = currentUser;
         _inspections = inspections;
@@ -128,6 +132,25 @@ public sealed class SearchService
                 };
             }).ToList()
         });
+
+        // Release 4, batch I: customer complaints and supplier self-inspections, scoped like their registers (sites).
+        var complaints = await _complaints.ListAsync(new ComplaintQuery { Q = text, PageSize = PerGroup }, ct);
+        result.Groups.Add(new SearchGroupDto
+        {
+            Kind = SearchKinds.Complaints,
+            Total = complaints.Total,
+            Items = complaints.Items.Select(c => new SearchHitDto
+            {
+                Id = c.Id,
+                Title = c.Number,
+                Subtitle = Join(c.CustomerName, Item(c.ItemNo, c.ItemName)),
+                Status = c.Status,
+                SiteCode = c.SiteCode,
+                Link = $"/complaints/{c.Id}"
+            }).ToList()
+        });
+        var selfInspections = await _selfInspections.ListAsync(new SelfInspectionQuery { Q = text, PageSize = PerGroup }, ct);
+        result.Groups.Add(SelfInspectionGroup(selfInspections, internalUser: true));
 
         var orders = await _orders.SearchAsync(new OrderQuery { Q = text, PageSize = PerGroup }, ct);
         var canInspect = profile.Has(AppRole.Inspector) || profile.Has(AppRole.ProductionUser) || profile.Has(AppRole.QcManager);
@@ -232,7 +255,25 @@ public sealed class SearchService
                 Link = $"/inspections/{d.InspectionId}"
             }).ToList()
         });
+        var selfInspections = await _selfInspections.SupplierListAsync(new SelfInspectionQuery { Q = text, PageSize = PerGroup }, ct);
+        result.Groups.Add(SelfInspectionGroup(selfInspections, internalUser: false));
     }
+
+    private static SearchGroupDto SelfInspectionGroup(Paged<SelfInspectionListItemDto> page, bool internalUser) => new()
+    {
+        Kind = SearchKinds.SelfInspections,
+        Total = page.Total,
+        Items = page.Items.Select(s => new SearchHitDto
+        {
+            Id = s.Id,
+            Title = s.Number,
+            // Supplier users see their own self-inspections: no supplier name or DAFA site code.
+            Subtitle = internalUser ? Join(s.SupplierName, s.OrderNo, Item(s.ItemNo, s.ItemName)) : Join(s.OrderNo, Item(s.ItemNo, s.ItemName)),
+            Status = s.Status,
+            SiteCode = internalUser ? s.SiteCode : null,
+            Link = $"/self-inspections/{s.Id}"
+        }).ToList()
+    };
 
     /// <summary>"Type: description", or just one of them when the other is empty or the same text.</summary>
     private static string DefectTitle(string? type, string? description)
@@ -269,4 +310,6 @@ public static class SearchKinds
     public const string Orders = "orders";
     public const string Suppliers = "suppliers";
     public const string Checklists = "checklists";
+    public const string Complaints = "complaints";
+    public const string SelfInspections = "selfInspections";
 }

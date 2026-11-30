@@ -55,15 +55,26 @@ public static class DependencyInjection
         if (string.Equals(emailProvider, "Smtp", StringComparison.OrdinalIgnoreCase))
         {
             services.AddSingleton<IEmailSender, SmtpEmailSender>();
+            services.AddSingleton(SmtpEmailSender.Describe(configuration));
         }
         else if (string.Equals(emailProvider, "Graph", StringComparison.OrdinalIgnoreCase))
         {
+            // Release 4 (P03): a half-set app registration stops the start, naming what is missing
+            // (all three set: the app registration; none: the managed identity).
+            GraphCredentials.AppRegistration(configuration, out var graphProblem);
+            if (graphProblem is not null)
+            {
+                throw new InvalidOperationException(graphProblem + " Set all three for an app registration, or none for the managed identity.");
+            }
             services.AddHttpClient(GraphEmailSender.HttpClientName, client => client.Timeout = TimeSpan.FromSeconds(60));
             services.AddSingleton<IEmailSender, GraphEmailSender>();
+            services.AddSingleton(GraphEmailSender.Describe(configuration));
         }
         else if (emailProvider.Length == 0 || string.Equals(emailProvider, "Outbox", StringComparison.OrdinalIgnoreCase))
         {
+            // Release 4 (P03): without a provider the app stays in test mode: e-mails are kept in the outbox.
             services.AddSingleton<IEmailSender, OutboxEmailSender>();
+            services.AddSingleton(new EmailSetup { Provider = "Outbox" });
         }
         else
         {
@@ -129,5 +140,12 @@ public static class DependencyInjection
         services.AddSingleton<IMasterDataSource>(sp => sp.GetRequiredService<SqlMasterDataSource>());
         services.AddSingleton<IMasterDataSource>(sp => sp.GetRequiredService<PowerBiMasterDataSource>());
         services.AddSingleton<IMasterDataSourceInfo, MasterDataSourceInfo>();
+
+        // Release 4 (P24): AI assistance, off until Ai:Provider is set (docs/RUNBOOK.md, step 8c).
+        var aiSetup = AiProviders.Describe(configuration);
+        services.AddSingleton(aiSetup);
+        var aiTimeout = int.TryParse(configuration["Ai:TimeoutSeconds"], out var t) && t is > 0 and <= 120 ? t : 30;
+        services.AddHttpClient(AiProviders.HttpClientName, client => client.Timeout = TimeSpan.FromSeconds(aiTimeout));
+        services.AddSingleton<IAiProvider>(sp => AiProviders.Create(aiSetup, configuration, sp.GetRequiredService<IHttpClientFactory>()));
     }
 }

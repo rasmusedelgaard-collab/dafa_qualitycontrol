@@ -74,6 +74,16 @@ Complaints) linked to inspections, NCRs and CAPAs with a dashboard tile, **suppl
 before shipment in the supplier portal, reviewed by QC, with a rule (Settings › Self-inspection) that
 reduces the incoming inspection, and a **defect photo gallery** for DAFA users and suppliers.
 
+Release 4 batch I sets up **e-mail through Microsoft Graph** (an Entra app registration or the
+managed identity; Settings › E-mail with a test e-mail and **Send failed e-mails again**; test mode
+when nothing is set up). It also adds a read-only **reporting API for Power BI**, with API keys per
+report and site under Settings › Reporting API and the Power Query files in
+[`docs/powerbi/`](docs/powerbi/README.md). And it adds **AI assistance**, off until an AI service
+(Azure OpenAI or Anthropic) is set up and an administrator switches it on: defect type suggestions
+and a 5-why root cause with actions on a CAPA. The suggestions are proposals, and each accepted one
+is in the audit log. Complaints and self-inspections are now in the global search and in data
+retention.
+
 The final review (T22) added browser security headers and a guard against demo sign-in with
 production settings, updated vulnerable packages, made numbers and dates follow the user's language
 (decimal comma in Danish, Polish and Italian), and translated the remaining sign-in and start-up
@@ -83,7 +93,8 @@ Known gaps and open decisions for go-live: [`docs/STATUS.md`](docs/STATUS.md#kno
 ## Data retention and personal data
 
 DAFA Quality keeps inspections (with their defects, photos and signatures) and CAPAs for 10 years
-after they are finished, notifications for 12 months and copies of sent e-mails for 90 days. The
+after they are finished, closed customer complaints and reviewed supplier self-inspections for 10
+years, notifications for 12 months and copies of sent e-mails for 90 days. The
 audit log, which records every change, approval and sign-in, is kept at least as long as the
 records. Administrators can change these periods and choose per inspection type whether old
 inspections are reviewed before deletion, deleted automatically or kept, under Settings › Data
@@ -305,6 +316,23 @@ his open inspections (in progress or returned) and the tiles to start one.
    what it inherits and can **Hide here**. **Checklists** › an item's **How to check** chooses the
    document and page. As **Katarzyna Zielińska**, **Documents** lists the foam roll checks shared
    with suppliers.
+
+**10. E-mail, Power BI and AI assistance (4 min).**
+1. As **Sara Dahl**, open **Settings › E-mail**. The test site is in **test mode**: e-mails stay in
+   the outbox. **Send test e-mail** puts one there; the **E-mail outbox** shows its status. In
+   production the same page shows Microsoft Graph, the sender mailbox and the app registration,
+   and failed e-mails can be sent again.
+2. **Settings › Reporting API**: **New key**, tick a site and **Make key**. The key is shown once.
+   Open a dataset (for example *supplier-scores*) to see its columns. **Revoke** stops the key at
+   once.
+3. **Settings › AI assistance** shows the **demo provider**: canned examples made in the app, and
+   nothing is sent anywhere. It is on in the demo.
+4. As **Li Wei**, log a defect, type *Deep scratches on the face* in the description and press
+   **Suggest defect type**. The suggestions are marked **Demo**; **Use** fills the type and severity
+   in, and **Save** records the accepted suggestion in the audit log.
+5. As **Mette Holm**, open a CAPA. The **Root-cause suggestion** card gives five whys, a root cause
+   and three actions. **Use as root cause** and **Add as action** only fill the forms in; nothing is
+   saved until you press Save.
 
 Henrik Vang (management) sees the dashboards and the register for all sites but cannot inspect or
 approve. Freja Lund (production) can run in-line checks.

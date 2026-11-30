@@ -352,5 +352,23 @@ export function createHttpApi(): Api {
     confirmRetentionReview: (ids) => post('admin/retention/review/delete', { ids }),
     getOutbox: () => get('admin/system/outbox'),
     runJobs: () => post('admin/system/jobs/run'),
+
+    getEmailStatus: () => get('admin/email'),
+    sendTestEmail: (to) => post('admin/email/test', { to: to ?? null }),
+    retryEmail: (id) => post(`admin/email/outbox/${id}/retry`),
+    retryFailedEmails: () => post('admin/email/outbox/retry-failed'),
+
+    getReporting: () => get('admin/reporting'),
+    createReportingKey: (input) => post('admin/reporting/keys', input),
+    revokeReportingKey: (id) => post(`admin/reporting/keys/${id}/revoke`),
+    deleteReportingKey: (id) => del(`admin/reporting/keys/${id}`),
+
+    getAiStatus: () => get('ai/status'),
+    suggestDefectTypes: (input) => post('ai/defect-suggestions', input),
+    suggestRootCause: (capaId, notes) => post(`ai/capas/${capaId}/root-cause`, { notes: notes ?? null }),
+    recordAiAccepted: (input) => post('ai/accepted', input),
+    getAiAdmin: () => get('admin/ai'),
+    saveAiSettings: (input) => put('admin/ai', input),
+    testAi: () => post('admin/ai/test'),
   };
 }

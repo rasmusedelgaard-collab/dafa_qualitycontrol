@@ -1,0 +1,103 @@
+// DAX for the DAFA Quality reporting model: a Date table and the main measures, using the same
+// formulas as the app's dashboards and supplier scorecard (src/api/Dafa.Quality.Core/Dashboards/
+// DashboardMath.cs). Add the Date table with Modeling › New table, each measure with New measure
+// (home table in brackets). "Completed" means approved or closed, as on the dashboards.
+
+// ----- Date table (New table) -----
+Date =
+VAR FirstDay = DATE ( YEAR ( TODAY () ) - 5, 1, 1 )
+VAR LastDay = DATE ( YEAR ( TODAY () ), 12, 31 )
+RETURN
+    ADDCOLUMNS (
+        CALENDAR ( FirstDay, LastDay ),
+        "Year", YEAR ( [Date] ),
+        "Month", FORMAT ( [Date], "yyyy-MM" ),
+        "Month name", FORMAT ( [Date], "mmm yyyy" ),
+        "Quarter", "Q" & QUARTER ( [Date] ) & " " & YEAR ( [Date] ),
+        "ISO week", YEAR ( [Date] + 3 - WEEKDAY ( [Date], 2 ) + 1 ) & "-W" & FORMAT ( WEEKNUM ( [Date], 21 ), "00" )
+    )
+
+// ----- Inspections -----
+[Inspections] Completed inspections =
+CALCULATE ( COUNTROWS ( Inspections ), Inspections[status] IN { "Approved", "Closed" } )
+
+[Inspections] Passed inspections =
+CALCULATE (
+    COUNTROWS ( Inspections ),
+    Inspections[status] IN { "Approved", "Closed" },
+    Inspections[result] IN { "Pass", "ConditionalPass" }
+)
+
+// Pass rate in % (one decimal), blank without completed inspections.
+[Inspections] Pass rate % =
+ROUND ( DIVIDE ( [Passed inspections], [Completed inspections] ) * 100, 1 )
+
+// First-pass yield: passed without ever being returned for correction.
+[Inspections] First-pass yield % =
+ROUND (
+    DIVIDE (
+        CALCULATE (
+            COUNTROWS ( Inspections ),
+            Inspections[status] IN { "Approved", "Closed" },
+            Inspections[result] = "Pass",
+            Inspections[returnCount] = 0
+        ),
+        [Completed inspections]
+    ) * 100,
+    1
+)
+
+// Units inspected: the sample size, or the lot size when there is no sampling.
+[Inspections] Units inspected =
+SUMX (
+    FILTER ( Inspections, Inspections[status] IN { "Approved", "Closed" } ),
+    IF ( Inspections[sampleSize] > 0, Inspections[sampleSize], Inspections[lotSize] )
+)
+
+[Inspections] Defects per 100 units =
+VAR Measured =
+    FILTER (
+        Inspections,
+        Inspections[status] IN { "Approved", "Closed" }
+            && IF ( Inspections[sampleSize] > 0, Inspections[sampleSize], Inspections[lotSize] ) > 0
+    )
+RETURN
+    ROUND ( DIVIDE ( SUMX ( Measured, Inspections[defectQuantity] ), [Units inspected] ) * 100, 2 )
+
+// ----- Defects and cost of poor quality -----
+[Defects] Defects = COUNTROWS ( Defects )
+[Defects] Defect quantity = SUM ( Defects[quantity] )
+[Defects] Cost of poor quality (DKK) = SUM ( Defects[costDkk] )
+[Defects] Critical defects = CALCULATE ( COUNTROWS ( Defects ), Defects[severity] = "Critical" )
+
+// ----- CAPA, NCR, complaints, self-inspections -----
+[CAPAs] Open CAPAs = CALCULATE ( COUNTROWS ( CAPAs ), CAPAs[status] <> "Closed" )
+[CAPAs] Overdue CAPAs = CALCULATE ( COUNTROWS ( CAPAs ), CAPAs[overdue] = TRUE () )
+[NCRs] Open NCRs = CALCULATE ( COUNTROWS ( NCRs ), NCRs[status] <> "Closed" )
+[Complaints] Complaints received = COUNTROWS ( Complaints )
+[Complaints] Complaints not closed = CALCULATE ( COUNTROWS ( Complaints ), Complaints[status] <> "Closed" )
+[Complaints] Justified share % =
+ROUND (
+    DIVIDE (
+        CALCULATE ( COUNTROWS ( Complaints ), Complaints[justified] = TRUE () ),
+        CALCULATE ( COUNTROWS ( Complaints ), NOT ISBLANK ( Complaints[justified] ) )
+    ) * 100,
+    1
+)
+[Complaints] Average days to answer = ROUND ( AVERAGE ( Complaints[daysToAnswer] ), 1 )
+[SelfInspections] Self-inspections accepted =
+CALCULATE ( COUNTROWS ( SelfInspections ), SelfInspections[status] = "Accepted" )
+
+// ----- Supplier score (from the supplier-scores dataset, one row per supplier and month) -----
+// The score and rating per month come from the API; over several months use the latest month or the
+// average, as the report needs. The app's formula: pass rate − 5 per critical defect − 5 per CAPA
+// overdue at the month's end, kept within 0–100; A ≥ 90, B ≥ 75, C ≥ 60, D below.
+[SupplierScores] Latest score =
+VAR LastMonth = MAX ( SupplierScores[monthStart] )
+RETURN CALCULATE ( AVERAGE ( SupplierScores[score] ), SupplierScores[monthStart] = LastMonth )
+
+[SupplierScores] Average score = ROUND ( AVERAGE ( SupplierScores[score] ), 1 )
+
+[SupplierScores] Rating of latest score =
+VAR s = [Latest score]
+RETURN SWITCH ( TRUE (), ISBLANK ( s ), BLANK (), s >= 90, "A", s >= 75, "B", s >= 60, "C", "D" )

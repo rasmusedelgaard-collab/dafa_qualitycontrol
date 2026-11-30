@@ -279,3 +279,111 @@
 - **Defect photo gallery (P12)**: the photos linked to a registered defect only (not item or general photos), newest first, 50 per page, with filters for site, supplier, item, product type, defect type, severity and date (upload time). A photo opens large and leads to its inspection. Internal users see the inspections of their sites (all sites for administrators and management); supplier users see the photos of inspections shared with their supplier and of defects that are theirs or not tied to a supplier, without site codes (`/api/supplier/gallery`).
 - **Demo data**: defect photos (drawn placeholders) for the gallery, five complaints in every status (DK, PL, IT), the 8D on the DK demo CAPA (D1–D4 done, D5 in progress), and seven self-inspections in every state for Vistula Foam (S-1004) and Baltic Rubber (S-1002). User-facing screens are in English, Danish, Polish and Italian; Settings › Self-inspection is an admin screen in English.
 
+## Release 4, batch I: e-mail through Microsoft Graph, reporting API for Power BI, AI assistance (2026-11-30)
+- **E-mail through Microsoft Graph (P03)**: e-mail only, not Teams.
+  - Graph signs in either with an **Entra app registration** (client credentials) or with the
+    App Service **managed identity**, which was already there. When `Email:Graph:TenantId`,
+    `ClientId` and `ClientSecret` are all set, the app registration is used. With none of them
+    set, the managed identity is used. A partial set stops the app at start-up, naming what is
+    missing.
+  - Tenant id, client id and the sender mailbox are server settings. The secret is a Key Vault
+    reference (`Email--Graph--ClientSecret`). Nothing is in the repository or the database.
+  - Without a provider the app stays in **test mode**: e-mails are kept in the outbox and never
+    sent. The test site stays in test mode.
+- **Outbox retries**:
+  - An e-mail is tried up to 5 times. The waits between tries are 5, 15, 60 and 240 minutes
+    (about five hours in all). When Graph's `Retry-After` asks for longer (429/503), that wait is
+    used instead.
+  - Graph's 400 (for example an invalid recipient) is permanent: the e-mail is marked failed at
+    once and not tried again.
+  - 401, 403, 404 and 5xx are retried, because IT can fix them (a permission, the mailbox).
+  - New column `Outbox.NextAttemptAt`. The outbox list shows the status: Waiting, Retrying,
+    Failed or Sent.
+- **Settings › E-mail** (admin, English):
+  - Shows how the server sends: provider, sender, sign-in method, app registration ids, whether
+    the secret is set (never the secret itself) and setting problems.
+  - Shows the outbox counts, the last error and the retry rules.
+  - **Send test e-mail** goes to one address, by default the administrator's own. With a real
+    sender it is sent at once and the result is shown; a failed test is not retried. In test mode
+    it only goes into the outbox.
+  - **Send failed e-mails again**, for all or one in the outbox, resets the attempts. It is
+    refused (409) in test mode. Tests and resends are audited (System).
+  - This replaces the SQL step in RUNBOOK 9.8.
+- **Reporting API (P11)**: read-only, at `/api/reporting/v1/{dataset}`, outside the app's cookie
+  sign-in.
+  - **API keys** are made by administrators in **Settings › Reporting API**:
+    - A key has a name, its sites (none ticked = every site) and an expiry of 90 days to 2 years,
+      or none (not recommended).
+    - The whole key `dqr_<8 characters>_<43 characters>` is shown once. The database keeps the
+      prefix and the SHA-256 hash, and keys are compared in constant time.
+    - At most 50 active keys. Revoke works at once. Only a revoked or expired key can be deleted
+      from the list.
+    - Created, revoked and deleted are audited. The last use is stored at most every 15 minutes.
+  - **Why keys and not Entra tokens**: Power BI's Web connector cannot get an app-only Entra token
+    for a custom API. A "Web API" credential sends a key as the `api_key` query parameter and
+    keeps it out of the `.pbix`. The header `X-Api-Key` (or `Authorization: Bearer`) also works,
+    for other tools.
+  - **Datasets**: inspections, defects, capas, ncrs, complaints, self-inspections,
+    supplier-scores, and the dimensions sites and suppliers. Columns are flat and fixed (a test
+    checks every row). Times are UTC and ids are text.
+  - **Filters**: `from` and `to` on each dataset's date column (complaints: received date;
+    supplier scores: month), `site` (a code; a site outside the key's scope is 403), `page` and
+    `pageSize` (1000 by default, at most 5000), and `format=csv`.
+  - **Supplier scores** are worked out per calendar month with the scorecard's formula. CAPAs
+    count as overdue at the month's end. The default is the last 12 months, and at most 36 months.
+  - Rate limit: 600 requests per minute per address (`Reporting:RateLimit`).
+  - No personal data beyond the names of DAFA users who did the work. There are no e-mail
+    addresses and no supplier user names.
+  - The Power Query files, the DAX measures and the model description are in `docs/powerbi/`.
+    The `.pbit` itself is built by IT in Power BI Desktop, which was not available in the build
+    sessions.
+- **AI assistance (P24)**: off until configured, and off by default even then.
+  - Providers: **Azure OpenAI** (endpoint, deployment, key) or **Anthropic** (model, key; endpoint
+    `https://api.anthropic.com` unless set). Endpoints must be https. Keys are Key Vault
+    references (`Ai--ApiKey`). No model name is written in the code; it comes from the server
+    settings.
+  - With `Ai:Provider=None` (the default) nothing is shown and nothing is sent.
+  - The **Demo** provider gives canned examples made in the app, and nothing is sent. It is
+    allowed only with `Auth:Mode=Dev` (the test site, where it is set but stays off until an
+    administrator switches it on). Users see its suggestions marked "Demo".
+  - **Settings › AI assistance** (admin, English): status, the on/off switch, switches for defect
+    type suggestions and root-cause suggestions, and a connection test. It also shows the count of
+    accepted suggestions in the last 30 days.
+  - **Defect type**: in the defect dialog, from the inspector's description. The defect dialog
+    has no photo analysis; a description of the photo can be typed. The request holds the defect
+    catalogue (code, category, name, severity), the item, the checklist question and the text. At
+    most 3 suggestions come back, only codes from the catalogue, with a reason in the user's
+    language.
+  - **Root cause** on a CAPA (shown on the CAPA, which also carries the 8D): a 5-why chain, a
+    root cause and containment, corrective and preventive actions. It is for those who may change
+    the CAPA. The request holds the title, problem, defect type, item, severity, the existing root
+    cause, D2 when there is an 8D, the existing actions and optional extra notes.
+  - **No personal data is sent**: no user names or e-mail addresses. The request content is not
+    logged.
+  - **Suggestions are proposals**:
+    - Nothing is filled in until the user picks a suggestion, and the user can change it before
+      saving.
+    - After the record is saved, the app writes an audit event "AI suggestion accepted" on the
+      inspection or CAPA. It says what was accepted, whether it was edited, and whether it was a
+      demo suggestion or which provider gave it.
+    - Supplier users never see AI assistance (the API returns 403).
+  - Rate limit: 30 suggestion requests per minute per address (`Ai:RateLimit`). Timeout: 30
+    seconds. An AI service that does not answer gives a 502 with a plain message, and the form
+    works as before.
+- **Batch H loose ends**:
+  - **Global search** now has complaints (internal users, by site) and self-inspections. Internal
+    users see them by site. Supplier users see their own self-inspections without the supplier
+    name or DAFA's site, and never complaints. "Show all" opens the register with the search text
+    and every status.
+  - **Data retention**:
+    - Closed complaints (with photos) are removed after **10 years** from closure.
+    - Reviewed or cancelled self-inspections (with answers and photos) are removed after **10
+      years** from review. One is kept while an inspection still uses it.
+    - The audit trails of existing complaints and self-inspections are kept.
+    - The periods are set in Settings › Data retention. An older client that leaves them out
+      keeps the current value.
+  - **My settings**: supplier users can choose in-app and e-mail for "Self-inspections to do"
+    and "Reviewed self-inspections" (four languages).
+- **Schema**: the new table `ReportingApiKeys` and the column `Outbox.NextAttemptAt`. The test site
+  recreates its database. Production needs a migration (RUNBOOK section 4).
+

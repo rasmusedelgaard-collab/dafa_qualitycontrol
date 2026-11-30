@@ -62,7 +62,10 @@ public static class NotificationPreferences
         new("capaClosed", new[] { CapaNotifier.KindClosed }, Internal),
         new("capaSupplierUpdate", new[] { SupplierNotifier.KindSupplierUpdate }, Internal),
         new("inspectionShared", new[] { SupplierNotifier.KindInspectionShared }, Supplier),
-        new("capaEscalated", new[] { SupplierNotifier.KindCapaEscalated }, Supplier)
+        new("capaEscalated", new[] { SupplierNotifier.KindCapaEscalated }, Supplier),
+        // Release 4, batch I: supplier users choose for their self-inspections too.
+        new("selfInspectionAssigned", new[] { RecordNotifier.KindSelfAssigned }, Supplier),
+        new("selfInspectionReviewed", new[] { RecordNotifier.KindSelfReviewed }, Supplier)
     };
 
     /// <summary>The type id of a notification kind, or null for kinds without a choice.</summary>

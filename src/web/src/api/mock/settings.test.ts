@@ -36,7 +36,7 @@ describe('mock API: notification preferences (Release 4, B11)', () => {
     expect(types).not.toContain('approvalWaiting');
     await expect(api.saveNotificationPreferences([{ type: 'approvalWaiting', inApp: false, email: false }])).rejects.toMatchObject({ status: 400 });
     await api.devLogin(USERS.supplierVistula);
-    expect((await api.getNotificationPreferences()).map((p) => p.type)).toEqual(['inspectionShared', 'capaEscalated']);
+    expect((await api.getNotificationPreferences()).map((p) => p.type)).toEqual(['inspectionShared', 'capaEscalated', 'selfInspectionAssigned', 'selfInspectionReviewed']);
   });
 
   it('sends in the app and by e-mail as each user chose', async () => {

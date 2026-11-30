@@ -305,9 +305,11 @@ public sealed class ProductionConfigTests : IClassFixture<ApiFactory>, IDisposab
             Config(new() { ["Email:Graph:Sender"] = "quality@dafa.example" }),
             new FakeHttpClientFactory(new RecordingHandler(HttpStatusCode.Forbidden, "{\"error\":{\"code\":\"ErrorAccessDenied\"}}")),
             new FakeCredential());
-        var ex = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+        var ex = await Assert.ThrowsAsync<EmailSendException>(() =>
             sender.SendAsync(new OutboxMessage { To = "a@dafa.example", Subject = "S", Body = "B" }, CancellationToken.None));
         Assert.Contains("403", ex.Message);
+        // A refused permission can be fixed by IT, so the outbox keeps retrying it.
+        Assert.False(ex.Permanent);
     }
 
     // ---------------------------------------------------------------- health

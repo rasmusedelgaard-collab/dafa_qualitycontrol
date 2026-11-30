@@ -122,7 +122,7 @@ param entraRoleMappings roleMapping[] = []
 ])
 param databaseSchemaMode string = 'Migrate'
 
-@description('E-mail transport. Graph = Microsoft Graph sendMail with the managed identity (no secret). Smtp = SMTP server (password in Key Vault). Outbox = do not send.')
+@description('E-mail transport. Graph = Microsoft Graph sendMail, with the managed identity (no secret) or with an Entra app registration when Email__Graph__TenantId and Email__Graph__ClientId (extraAppSettings) and Email__Graph__ClientSecret (keyVaultReferences) are set (docs/RUNBOOK.md step 7). Smtp = SMTP server (password in Key Vault). Outbox = do not send (test mode).')
 @allowed([
   'Graph'
   'Smtp'

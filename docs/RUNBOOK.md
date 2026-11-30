@@ -307,17 +307,93 @@ ALTER ROLE db_datareader ADD MEMBER [sg-dafa-quality-powerbi-readers];
 
 Without step 6 the app runs for DAFA staff only; supplier users cannot be invited usefully.
 
-### Step 7. E-mail
+### Step 7. E-mail (Microsoft Graph)
 
-The app writes every e-mail to its outbox table and the "Send e-mails" job sends them every five
-minutes (up to 5 attempts each; failures are visible in Settings › E-mail outbox).
+The app writes every e-mail to its outbox table. The "Send e-mails" job sends them every five
+minutes. A failed e-mail is tried again after 5, 15, 60 and 240 minutes (5 attempts in all), or
+later when Microsoft Graph asks for it with `Retry-After`. An e-mail that Graph refuses for good
+(400, for example an invalid address) is not tried again. Settings › E-mail shows how the server
+sends, the outbox counts and the last error. Its **Send test e-mail** button checks the set-up at
+once. With `emailProvider = 'Outbox'`, or no provider, the app is in **test mode**: e-mails stay in
+the outbox and are never sent.
 
-**Recommended: Microsoft Graph with the managed identity** (`emailProvider = 'Graph'`, no secret).
+Graph can sign in in two ways. Pick one:
 
-1. Create or pick a mailbox to send from, e.g. a shared mailbox `quality-noreply@<domain>` (shared
-   mailboxes need no licence). Set `emailSender` to it.
-2. Grant the app's managed identity the Graph **application** permission `Mail.Send` (once, as Global
-   or Privileged Role Administrator). With Microsoft Graph PowerShell:
+- **A. Entra app registration with a client secret.** IT manages it like other integrations, and
+  it works outside Azure too.
+- **B. The App Service managed identity.** There is no secret to rotate, but it needs PowerShell
+  for the permission.
+
+Both send as **one** mailbox, with the Graph *application* permission `Mail.Send` restricted to
+that mailbox.
+
+**Common to A and B: the mailbox**
+
+1. Create or pick the mailbox to send from. A shared mailbox such as `quality-noreply@<domain>`
+   needs no licence.
+2. Set the template parameter `emailSender` to that mailbox (setting `Email:Graph:Sender`).
+3. Set `emailProvider` to `'Graph'`.
+
+**A. Entra app registration (for the IT partner)**
+
+1. **Register the app.** Entra admin center › App registrations › New registration:
+   - Name: `DAFA Quality mail`.
+   - Supported account types: *Accounts in this organizational directory only*.
+   - No redirect URI.
+   - Note the **Application (client) id** and the **Directory (tenant) id**.
+2. **Add the permission.** API permissions › Add a permission › Microsoft Graph › **Application
+   permissions** › `Mail.Send` › Add. Then **Grant admin consent for <tenant>** (needs Global,
+   Privileged Role or Cloud Application Administrator). Do not add delegated permissions; none are
+   needed.
+3. **Make a secret.** Certificates & secrets › New client secret:
+   - Description: `DAFA Quality`. Expiry: 12 or 24 months, as DAFA's policy says.
+   - Copy the **value** at once. It is shown only once.
+   - Put it in the app's Key Vault as the secret **`Email--Graph--ClientSecret`**:
+     `az keyvault secret set --vault-name <kv> --name Email--Graph--ClientSecret --value '<value>'`.
+     It is never put in the repository, a parameter file or the app's database.
+4. **Restrict the permission to the one mailbox.** Without this, `Mail.Send` allows sending as any
+   mailbox in the tenant. In Exchange Online PowerShell, use either RBAC for Applications
+   (recommended by Microsoft) or an application access policy.
+   - RBAC for Applications:
+     ```powershell
+     Connect-ExchangeOnline
+     New-ServicePrincipal -AppId <client id> -ObjectId <enterprise application object id> -DisplayName "DAFA Quality mail"
+     New-ManagementScope -Name "DAFA Quality sender" -RecipientRestrictionFilter "PrimarySmtpAddress -eq 'quality-noreply@<domain>'"
+     New-ManagementRoleAssignment -App <client id> -Role "Application Mail.Send" -CustomResourceScope "DAFA Quality sender"
+     Test-ServicePrincipalAuthorization -Identity <client id> -Resource quality-noreply@<domain>
+     ```
+     With RBAC for Applications the Entra consent from step 2 is not needed. If both are present,
+     the Entra consent wins and allows every mailbox, so remove it in that case.
+   - Application access policy, the older way:
+     ```powershell
+     New-DistributionGroup -Name "DAFA Quality senders" -Type Security -Members quality-noreply@<domain>
+     New-ApplicationAccessPolicy -AppId <client id> -PolicyScopeGroupId "DAFA Quality senders" -AccessRight RestrictAccess -Description "DAFA Quality may send only as quality-noreply"
+     Test-ApplicationAccessPolicy -Identity quality-noreply@<domain> -AppId <client id>
+     ```
+5. **Configure the app.**
+   - In the template parameters, put the ids in `extraAppSettings`:
+     `Email__Graph__TenantId: '<tenant id>'` and `Email__Graph__ClientId: '<client id>'`.
+   - Put the secret in `keyVaultReferences`:
+     `Email__Graph__ClientSecret: 'Email--Graph--ClientSecret'`.
+   - Deploy the template again (step 3).
+   - Set all three or none: with only some of them, the app refuses to start and names what is
+     missing.
+   - `Email__Graph__AuthorityHost` is needed only for a national cloud.
+6. **Test.** Open Settings › E-mail as an administrator:
+   - It should say *Microsoft Graph*, *App registration (client secret)*, the client id and
+     *Client secret: Set on the server*.
+   - Press **Send test e-mail**. You get "Sent to … through Microsoft Graph", or the error from
+     Graph. A failed test is not tried again.
+   - Check the inbox, and the junk folder.
+7. **Secret rotation.** Add a new client secret before the old one expires and update the Key
+   Vault secret. The app reads it at the next start, so restart the app or swap the slots. Then
+   delete the old secret (section 9.6). Put the expiry date in DAFA's calendar.
+
+**B. Managed identity (no secret)**
+
+1. Leave `Email__Graph__TenantId`, `ClientId` and `ClientSecret` unset.
+2. Grant the app's managed identity the Graph **application** permission `Mail.Send`. This is done
+   once, as Global or Privileged Role Administrator:
    ```powershell
    Connect-MgGraph -Scopes "AppRoleAssignment.ReadWrite.All","Application.Read.All"
    $mi    = Get-MgServicePrincipal -Filter "displayName eq '<app>'"
@@ -325,29 +401,30 @@ minutes (up to 5 attempts each; failures are visible in Settings › E-mail outb
    $role  = $graph.AppRoles | Where-Object { $_.Value -eq 'Mail.Send' -and $_.AllowedMemberTypes -contains 'Application' }
    New-MgServicePrincipalAppRoleAssignment -ServicePrincipalId $mi.Id -PrincipalId $mi.Id -ResourceId $graph.Id -AppRoleId $role.Id
    ```
-   (`00000003-0000-0000-c000-000000000000` is Microsoft Graph's public application id.) Repeat for the
-   slot identity `<app>/slots/staging` only if you want the staging slot to send; it normally does not
-   (jobs are off there).
-3. **Restrict it to the one mailbox** (otherwise `Mail.Send` allows sending as any mailbox). In Exchange
-   Online PowerShell, either an application access policy:
-   ```powershell
-   New-DistributionGroup -Name "DAFA Quality senders" -Type Security -Members quality-noreply@<domain>
-   New-ApplicationAccessPolicy -AppId <managed identity application id> -PolicyScopeGroupId "DAFA Quality senders" -AccessRight RestrictAccess -Description "DAFA Quality may send only as quality-noreply"
-   Test-ApplicationAccessPolicy -Identity quality-noreply@<domain> -AppId <managed identity application id>
-   ```
-   or the newer RBAC for Applications in Exchange Online (management scope + role "Application
-   Mail.Send"). The managed identity's application id is shown under Entra › Enterprise applications
-   (filter "Managed identities").
-4. Copies are not saved in Sent Items (`Email:Graph:SaveToSentItems=false`); the outbox keeps sent
-   e-mails 90 days (data retention).
+   - `00000003-0000-0000-c000-000000000000` is Microsoft Graph's public application id.
+   - Repeat this for the slot identity `<app>/slots/staging` only if you want the staging slot to
+     send. It normally does not, because jobs are off there.
+3. Restrict it to the one mailbox as in A.4, using the managed identity's application id. You
+   find it under Entra › Enterprise applications, with the filter "Managed identities".
+4. Test as in A.6. Settings › E-mail says *Managed identity*.
 
-**Alternative: SMTP** (`emailProvider = 'Smtp'`): `extraAppSettings` `Email__Smtp__Host`, `Email__Smtp__Port`
-(587), `Email__Smtp__EnableSsl` (`true`), `Email__Smtp__User`, `Email__Smtp__From`; the password as Key
-Vault secret `Email--Smtp--Password` referenced as `Email__Smtp__Password`. Note that Microsoft is
-retiring basic authentication for SMTP AUTH in Exchange Online; use a relay that supports it or Graph.
-Azure Communication Services Email offers an SMTP endpoint and works with this option too.
+**Notes**
 
-`emailProvider = 'Outbox'` sends nothing (useful for a trial).
+- Copies are not saved in Sent Items (`Email:Graph:SaveToSentItems=false`). The outbox keeps sent
+  e-mails 90 days (data retention).
+- **When sending fails**, Settings › E-mail and the outbox show the error. After the cause is
+  fixed, press **Send failed e-mails again** (Settings › E-mail), or **Send again** on one e-mail
+  in the outbox. See section 9.8.
+
+**Alternative: SMTP** (`emailProvider = 'Smtp'`)
+
+- Settings in `extraAppSettings`: `Email__Smtp__Host`, `Email__Smtp__Port` (587),
+  `Email__Smtp__EnableSsl` (`true`), `Email__Smtp__User` and `Email__Smtp__From`.
+- The password is the Key Vault secret `Email--Smtp--Password`, referenced as
+  `Email__Smtp__Password`.
+- Microsoft is retiring basic authentication for SMTP AUTH in Exchange Online. Use a relay that
+  supports it, or use Graph. Azure Communication Services Email offers an SMTP endpoint and works
+  with this option too.
 
 ### Step 8. Orders from the ERP databases
 
@@ -426,6 +503,72 @@ result with no rows changes nothing and is reported as an error; more than 200,0
 7. Rotate the secret before it expires (section 9.6). An expired secret shows as a failed run with
    the sign-in error (e.g. `AADSTS7000222`) on Settings › Data sync and in the audit log.
 
+### Step 8b. Reporting API for Power BI (optional)
+
+Release 4, batch I. The app has a read-only reporting API with flat datasets: inspections,
+defects, CAPAs, NCRs, complaints, self-inspections, monthly supplier scores, sites and suppliers.
+It is at `https://<app>/api/reporting/v1/<dataset>`. Nothing needs to be set up on the server; the
+API works as soon as the app runs.
+
+1. An administrator makes an **API key** per report or tool under **Settings › Reporting API**,
+   with its sites (none ticked means all sites) and an expiry. The key is shown once. Revoke it
+   there when it is no longer needed.
+2. IT builds the Power BI template once from [`docs/powerbi/`](powerbi/README.md). That folder
+   has the Power Query files, the DAX measures, the relationships and the steps.
+3. In the Power BI service, the semantic model's data source credential is **Web API** with the
+   key. No gateway is needed, because the API is on the internet.
+4. Limits: 600 requests per minute per client address (`Reporting:RateLimit`) and 5000 rows per
+   page.
+5. Power BI sends the key as the `api_key` query parameter. The app's telemetry redacts query
+   values, but App Service HTTP logs would keep them, so leave those logs off (App Service's
+   default; the template does not switch them on). Other tools should send the `X-Api-Key` header.
+
+### Step 8c. AI assistance (optional, off until set up)
+
+Release 4, batch I. AI assistance suggests a defect type from the inspector's description, and a
+5-why chain, root cause and actions on a CAPA. It stays hidden, and nothing is sent anywhere, until
+an AI service is set up here **and** an administrator switches it on under **Settings › AI
+assistance**. Requests hold only the text needed: the description, the item, the defect catalogue
+or the CAPA's facts. They never hold user names or e-mail addresses, and their content is not
+logged. Suggestions are proposals, and each accepted suggestion is in the audit log.
+
+**Option 1: Azure OpenAI (recommended: data stays in DAFA's Azure tenant and region)**
+
+1. Create an **Azure OpenAI** resource (Azure AI Foundry) in DAFA's subscription, in an EU region.
+2. Deploy a chat model as a **deployment** and note the deployment name, for example
+   `qc-suggestions`. A small, fast model is enough.
+3. Settings:
+   - `extraAppSettings`: `Ai__Provider: 'AzureOpenAI'`,
+     `Ai__Endpoint: 'https://<resource>.openai.azure.com'` and `Ai__Deployment: '<deployment>'`.
+   - Optionally `Ai__ApiVersion`, which defaults to a GA version built into the app.
+   - Put the resource's key in Key Vault as **`Ai--ApiKey`** and reference it in
+     `keyVaultReferences` as `Ai__ApiKey: 'Ai--ApiKey'`.
+4. Check DAFA's data processing terms for the service. By default Azure OpenAI does not use
+   prompts for training.
+
+**Option 2: Anthropic API**
+
+1. Get an API key for DAFA's Anthropic organisation and choose the model.
+2. Settings:
+   - `extraAppSettings`: `Ai__Provider: 'Anthropic'` and `Ai__Model: '<model name>'`.
+   - `Ai__Endpoint` is optional and defaults to `https://api.anthropic.com`.
+   - The key goes in Key Vault as `Ai--ApiKey`, referenced as `Ai__ApiKey`.
+3. Allow outbound HTTPS to the endpoint, if outbound traffic is restricted.
+
+**Then**
+
+- Restart or swap the app.
+- In **Settings › AI assistance**:
+  - The status should show the service, the endpoint host, the model or deployment and *API key:
+    Set on the server*, with no problems listed.
+  - Press **Test the AI service**.
+  - Switch on **Offer AI suggestions to DAFA users**, and the suggestion types you want.
+- Optional settings: `Ai:TimeoutSeconds` (30) and `Ai:RateLimit` (30 suggestion requests per
+  minute per address).
+- To stop AI assistance, switch it off in Settings, or set `Ai__Provider` to `None`.
+- `Ai:Provider=Demo` gives canned examples without any AI service. The app refuses it outside the
+  test site (`Auth:Mode=Dev`).
+
 ### Step 9. GitHub environment and OIDC (deploys without stored secrets)
 
 1. Create an identity for deployments, either an app registration ("DAFA Quality deploy") or a
@@ -497,6 +640,9 @@ from the parameter named; "KV" = Key Vault reference; "default" = `appsettings.j
 | `Email:Provider` | `Graph`, `Smtp` or `Outbox` | `Graph` | Template (`emailProvider`) |
 | `Email:Graph:Sender` | Mailbox e-mails are sent as | e.g. `quality-noreply@<domain>` | Template (`emailSender`) |
 | `Email:Graph:SaveToSentItems` | Keep a copy in Sent Items | `false` (default) | `extraAppSettings` |
+| `Email:Graph:TenantId`, `ClientId` | Entra app registration for Graph (step 7 A); empty = managed identity | tenant id, client id | `extraAppSettings` |
+| `Email:Graph:ClientSecret` | Secret of that app registration (all three or none) | secret `Email--Graph--ClientSecret` | KV |
+| `Email:Graph:AuthorityHost` | Only for a national cloud | not set | `extraAppSettings` |
 | `Email:Smtp:Host`, `Port`, `EnableSsl`, `User`, `From` | SMTP option | — | `extraAppSettings` |
 | `Email:Smtp:Password` | SMTP option | secret `Email--Smtp--Password` | KV |
 | `Orders:Provider` | `Sql` (ERP) or `Demo` | `Sql` | Template (`ordersProvider`) |
@@ -508,6 +654,11 @@ from the parameter named; "KV" = Key Vault reference; "default" = `appsettings.j
 | `MasterData:Sql:Provider` | `SqlServer` (default) or `Sqlite` (tests) | `SqlServer` | default |
 | `MasterData:PowerBi:ClientSecret` | Secret of the Power BI app registration (never stored in the database or shown) | secret `MasterData--PowerBi--ClientSecret` | KV |
 | `MasterData:PowerBi:AuthorityUrl`, `ApiUrl` | Sign-in and Power BI addresses (tests point them at a stub) | `https://login.microsoftonline.com`, `https://api.powerbi.com` (default) | default |
+| `Reporting:RateLimit` | Reporting API requests per minute per address (step 8b) | `600` (default) | default |
+| `Ai:Provider` | `None` (default, hidden), `AzureOpenAI`, `Anthropic`; `Demo` only on the test site | `None` until set up | `extraAppSettings` |
+| `Ai:Endpoint`, `Deployment`, `ApiVersion`, `Model` | AI service (step 8c): Azure OpenAI endpoint and deployment, or the Anthropic model | per service | `extraAppSettings` |
+| `Ai:ApiKey` | Key of the AI service (never stored in the database or shown) | secret `Ai--ApiKey` | KV |
+| `Ai:TimeoutSeconds`, `Ai:RateLimit` | Timeout per request; suggestion requests per minute per address | `30`, `30` (default) | default |
 | `Jobs:Enabled` | Background jobs in this slot | `true` production, `false` staging (sticky) | Template |
 | `Jobs:TickMinutes`, `Jobs:StartupDelaySeconds` | Scheduler tick, delay after start | `5`, `30` (default) | default |
 | `Logging:LogLevel:*` | Log levels | defaults | default / `extraAppSettings` |
@@ -516,7 +667,9 @@ Retention periods, the deletion switch, hourly rates, FX rates, checklists and t
 changed in the app (Settings), not app settings. So are (Release 4) the logo, the largest upload
 (Settings › General, default 15 MB, at most 25 MB because the API refuses bigger requests), the
 system notification recipients, the sync source per list and schedule, and the Power BI tenant,
-client, workspace and dataset ids and queries (not the secret).
+client, workspace and dataset ids and queries (not the secret). Batch I: the reporting API keys
+(only their hash is stored) and the AI assistance switches are data too; the AI service and its
+key are app settings.
 
 **Instruction documents** (Release 4 batch G) are stored in the same storage account and container
 as photos, under `documents/<document id>/`; the database keeps only the key, type, size and
@@ -530,9 +683,11 @@ owners 30 days before a periodic review; superseded revisions are removed by the
 **Complaint and self-inspection photos** (Release 4 batch H) are stored in the same container under
 `complaints/<id>/` and `self-inspections/<id>/`, with the same upload limit, and are served by the
 API only to users who may see the record. The supplier self-inspection relief rule (Settings ›
-Self-inspection: default reduced inspection, valid 30 days) is data, not an app setting. Complaints
-and self-inspections are not removed by data retention yet. Batch H adds tables and columns, so a
+Self-inspection: default reduced inspection, valid 30 days) is data, not an app setting. Since
+batch I, data retention removes closed complaints and reviewed or cancelled self-inspections after
+10 years (Settings › Data retention), with their photos. Batch H adds tables and columns, so a
 production database needs a migration before deploying it ([section 4](#4-database-schema-go-live-prerequisite)).
+Batch I adds the table `ReportingApiKeys` and the column `Outbox.NextAttemptAt`: the same applies.
 
 ## 7. Data from the test site
 
@@ -677,6 +832,9 @@ For a breaking migration, deploy outside working hours and accept a short interr
 | SMTP password (if used) | Key Vault `Email--Smtp--Password` | Per policy. |
 | Power BI app registration secret (if used) | Key Vault `MasterData--PowerBi--ClientSecret` | Before expiry. |
 | ERP login for the master data sync (if used) | Key Vault `MasterData--Sql--ConnectionString` | Per DAFA policy. |
+| Graph mail app registration secret (if used, step 7 A) | Key Vault `Email--Graph--ClientSecret` | Before expiry; then Send test e-mail. |
+| AI service key (if used, step 8c) | Key Vault `Ai--ApiKey` | Per policy; then Test the AI service. |
+| Reporting API keys | Made in Settings › Reporting API (not in Key Vault) | They expire by themselves; make a new key, update the Power BI credential, revoke the old one. |
 
 Procedure: create the new secret in the app registration (keep the old one), `az keyvault secret set`
 the new value, restart the app (`az webapp restart -g <rg> -n <app>`, and the slot), check sign-in,
@@ -704,15 +862,28 @@ job runs again at its next interval.
 
 ### 9.8 E-mail (outbox) failures
 
-Each e-mail is tried up to 5 times (every 5 minutes). After the fifth failure it stays in the outbox
-with its last error and the "e-mail failed" alert fires.
+- Each e-mail is tried up to 5 times, waiting 5, 15, 60 and 240 minutes between tries, or longer
+  when Graph sends `Retry-After`.
+- After the fifth failure it stays in the outbox as **Failed**, with its last error, and the
+  "e-mail failed" alert fires.
+- Graph's 400 (for example an invalid recipient) is marked failed at once.
+- Settings › E-mail shows the counts (waiting, being retried, failed) and the last error.
 
-- Graph `403 ErrorAccessDenied`: `Mail.Send` not granted, or the application access policy does not
-  include the sender mailbox. `404`: the sender address is not a mailbox. Token errors: the managed
-  identity is disabled or the app was recreated (new identity: grant again).
-- SMTP: authentication disabled for the tenant, wrong host/port, password expired.
-- After fixing, the failed messages are not resent automatically (they reached 5 attempts). Resend in
-  SQL if needed: `UPDATE Outbox SET Attempts = 0 WHERE SentAt IS NULL AND Attempts >= 5 AND CreatedAt > '<date>'`.
+Common causes:
+
+- Graph `403 ErrorAccessDenied`:
+  - `Mail.Send` is not granted, or admin consent is missing.
+  - Or the RBAC scope or application access policy does not include the sender mailbox.
+- Graph `404`: the sender address is not a mailbox.
+- `401`, or token errors:
+  - The client secret expired or is wrong (app registration). Renew it (step 7 A.7).
+  - Or the managed identity is disabled, or the app was recreated. A new identity must be
+    granted again.
+- SMTP: authentication disabled for the tenant, wrong host or port, or the password expired.
+
+After fixing the cause, press **Send failed e-mails again** in Settings › E-mail, or **Send again**
+on one e-mail in the outbox. The e-mails are sent on the next run, within 5 minutes. Use **Send
+test e-mail** first to check the fix. The SQL update of older releases is no longer needed.
 
 ### 9.9 Adding a site
 

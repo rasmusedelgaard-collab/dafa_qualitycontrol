@@ -27,6 +27,30 @@ public sealed class SmtpEmailSender : IEmailSender
 
     public string Name => "Smtp";
 
+    /// <summary>What Settings › E-mail shows about this set-up (never the password).</summary>
+    public static EmailSetup Describe(IConfiguration configuration)
+    {
+        var section = configuration.GetSection("Email:Smtp");
+        var problems = new List<string>();
+        if (string.IsNullOrWhiteSpace(section["Host"]))
+        {
+            problems.Add("Email:Smtp:Host is not set.");
+        }
+        if (string.IsNullOrWhiteSpace(section["From"]))
+        {
+            problems.Add("Email:Smtp:From is not set.");
+        }
+        var user = section["User"];
+        return new EmailSetup
+        {
+            Provider = "Smtp",
+            Sender = string.IsNullOrWhiteSpace(section["From"]) ? null : section["From"]!.Trim(),
+            Authentication = string.IsNullOrWhiteSpace(user) ? "None" : "User name and password",
+            SecretConfigured = !string.IsNullOrWhiteSpace(section["Password"]),
+            Problems = problems
+        };
+    }
+
     public async Task SendAsync(OutboxMessage message, CancellationToken cancellationToken)
     {
         var section = _configuration.GetSection("Email:Smtp");

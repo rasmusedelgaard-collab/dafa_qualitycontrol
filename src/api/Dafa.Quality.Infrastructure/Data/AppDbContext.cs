@@ -20,6 +20,7 @@ public sealed partial class AppDbContext : DbContext, IAppDbContext
     public DbSet<Notification> Notifications => Set<Notification>();
     public DbSet<JobState> JobStates => Set<JobState>();
     public DbSet<AppSetting> Settings => Set<AppSetting>();
+    public DbSet<ReportingApiKey> ReportingApiKeys => Set<ReportingApiKey>();
 
     public string ProviderName => Database.ProviderName?.Contains("Sqlite", StringComparison.OrdinalIgnoreCase) == true ? "Sqlite" : "SqlServer";
 
@@ -106,6 +107,15 @@ public sealed partial class AppDbContext : DbContext, IAppDbContext
             e.Property(x => x.Subject).HasMaxLength(300);
             e.HasIndex(x => x.SentAt);
             e.HasIndex(x => x.CreatedAt);
+        });
+        modelBuilder.Entity<ReportingApiKey>(e =>
+        {
+            e.ToTable("ReportingApiKeys");
+            e.Property(x => x.Name).HasMaxLength(100);
+            e.Property(x => x.Prefix).HasMaxLength(32);
+            e.Property(x => x.KeyHash).HasMaxLength(64);
+            e.Property(x => x.SiteIds).HasMaxLength(2000);
+            e.HasIndex(x => x.Prefix).IsUnique();
         });
         modelBuilder.Entity<Notification>(e =>
         {

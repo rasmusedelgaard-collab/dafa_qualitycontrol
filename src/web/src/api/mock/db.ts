@@ -79,13 +79,35 @@ export interface MockNotification extends AppNotification {
   hidden?: boolean;
 }
 
+/** A reporting API key. Like the server, the mock keeps only the prefix and a hash of the secret. */
+export interface MockReportingKey {
+  id: Id;
+  name: string;
+  prefix: string;
+  keyHash: string;
+  siteIds: Id[];
+  createdAt: string;
+  createdById: Id;
+  expiresAt: string | null;
+  revokedAt: string | null;
+  lastUsedAt: string | null;
+}
+
+export interface MockIntegration {
+  ai: { enabled: boolean; defectSuggestions: boolean; rootCauseSuggestions: boolean };
+  reportingKeys: MockReportingKey[];
+}
+
+/** An outbox row as the mock stores it; attempts, next attempt and status are worked out when read. */
+export type MockOutboxMessage = Omit<OutboxMessage, 'attempts' | 'nextAttemptAt' | 'status'> & { attempts?: number; nextAttemptAt?: string | null };
+
 export interface MockDb {
   users: MockUser[];
   sites: Site[];
   notifications: MockNotification[];
   /** Newest first. */
   audit: MockAuditEvent[];
-  outbox: OutboxMessage[];
+  outbox: MockOutboxMessage[];
   inspectionTypes: InspectionType[];
   productTypes: ProductType[];
   suppliers: Supplier[];
@@ -120,6 +142,8 @@ export interface MockDb {
   complaints: MockComplaint[];
   selfInspections: MockSelfInspection[];
   selfSettings: SelfInspectionSettings;
+  /** Release 4, batch I: AI assistance switches and the reporting API keys (P11, P24). */
+  integration: MockIntegration;
 }
 
 export const DEFAULT_MAX_UPLOAD_MB = 15;
@@ -140,6 +164,8 @@ export const RETENTION_DEFAULTS: RetentionSettings = {
   outboxDays: 90,
   invitationDays: 7,
   auditYears: 10,
+  complaintYears: 10,
+  selfInspectionYears: 10,
 };
 
 /**

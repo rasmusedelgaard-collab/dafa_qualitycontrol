@@ -113,7 +113,7 @@ function normalizeSampling(s: SamplingSettings): SamplingSettings {
 
 type TemplatesApi = Pick<
   Api,
-  'getTemplates' | 'getTemplate' | 'matchTemplates' | 'previewSampling' | 'createTemplate' | 'updateTemplate' | 'publishTemplate' | 'newTemplateVersion' | 'copyTemplate' | 'retireTemplate' | 'deleteTemplate'
+  'getTemplates' | 'getTemplate' | 'matchTemplates' | 'previewSampling' | 'createTemplate' | 'updateTemplate' | 'publishTemplate' | 'newTemplateVersion' | 'copyTemplate' | 'retireTemplate' | 'deleteTemplate' | 'deleteTemplateFamily'
 >;
 
 export function templatesApi(ctx: MockContext): TemplatesApi {
@@ -130,7 +130,13 @@ export function templatesApi(ctx: MockContext): TemplatesApi {
   const visible = () => (isAdmin() ? db.templates : db.templates.filter((t) => t.status === 'Published'));
 
   return {
-    getTemplates: async () => [...visible()].sort((a, b) => a.name.localeCompare(b.name) || b.version - a.version).map(summary),
+    getTemplates: async () => {
+      const admin = isAdmin();
+      const used = (familyId: Id) => db.inspections.filter((i) => db.templates.find((t) => t.id === i.templateId)?.familyId === familyId).length;
+      return [...visible()]
+        .sort((a, b) => a.name.localeCompare(b.name) || b.version - a.version)
+        .map((t) => (admin ? { ...summary(t), inspectionCount: used(t.familyId) } : summary(t)));
+    },
     getTemplate: async (id) => visible().find((t) => t.id === id) ?? fail(404, 'Not found', 'The checklist was not found.'),
     matchTemplates: async (inspectionTypeId, productTypeCode) => {
       reader();
@@ -226,6 +232,15 @@ export function templatesApi(ctx: MockContext): TemplatesApi {
       const t = find(id);
       if (t.status !== 'Draft') conflict('Only a draft can be deleted. Retire a published checklist instead.');
       db.templates = db.templates.filter((x) => x.id !== id);
+    },
+    deleteTemplateFamily: async (id) => {
+      admin();
+      const t = find(id);
+      const used = db.inspections.filter((i) => db.templates.find((x) => x.id === i.templateId)?.familyId === t.familyId).length;
+      if (used > 0) conflict(`This checklist was used by ${used === 1 ? '1 inspection' : `${used} inspections`}, so it cannot be deleted. Retire it instead.`);
+      const versions = db.templates.filter((x) => x.familyId === t.familyId).length;
+      db.templates = db.templates.filter((x) => x.familyId !== t.familyId);
+      ctx.audit('Template', t.id, 'Deleted', `Checklist '${t.name}' deleted with ${versions === 1 ? 'its only version' : `all ${versions} versions`} (never used by an inspection).`);
     },
   };
 }

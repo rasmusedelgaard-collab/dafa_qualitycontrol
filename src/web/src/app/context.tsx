@@ -22,6 +22,8 @@ export const qk = {
   me: ['me'] as const,
   devConfig: ['dev-config'] as const,
   devUsers: ['dev-users'] as const,
+  /** Logo and upload limit (anonymous). */
+  branding: ['branding'] as const,
   sites: ['sites'] as const,
   lookups: ['lookups'] as const,
   notifications: ['notifications'] as const,
@@ -34,7 +36,7 @@ export const qk = {
 };
 
 /** Query keys that are not tied to the signed-in user. */
-const isSessionFree = (key: readonly unknown[]) => key[0] === qk.devConfig[0];
+const isSessionFree = (key: readonly unknown[]) => key[0] === qk.devConfig[0] || key[0] === qk.branding[0];
 
 /**
  * Sign-in, user switch and sign-out, in one place. `signedIn(me)` drops every cached answer of

@@ -85,6 +85,8 @@ export interface Site {
   code: string;
   name: string;
   legalEntity: string;
+  /** Company registration number of the legal entity (Release 4), shown on PDF reports. */
+  registrationNumber?: string | null;
   country: string;
   currency: string;
   hourlyRate: number;
@@ -294,12 +296,16 @@ export type Severity = 'Critical' | 'Major' | 'Minor';
 export const SEVERITIES: Severity[] = ['Critical', 'Major', 'Minor'];
 export type OrderKind = 'Production' | 'Purchase' | 'None';
 
+/** Where master data comes from (Release 4). */
+export type MasterDataSource = 'Manual' | 'Sql' | 'PowerBi';
+
 export interface ProductType {
   id: Id;
   code: string;
   name: Text;
   isActive: boolean;
   sortOrder: number;
+  source?: MasterDataSource;
 }
 
 export interface InspectionType {
@@ -319,9 +325,11 @@ export interface Supplier {
   name: string;
   email: string | null;
   country: string | null;
+  registrationNumber?: string | null;
   responsibleUserId: Id | null;
   responsibleName: string | null;
   isActive: boolean;
+  source?: MasterDataSource;
 }
 
 export interface DefectType {
@@ -386,6 +394,7 @@ export interface SupplierInput {
   name: string;
   email: string | null;
   country: string | null;
+  registrationNumber?: string | null;
   responsibleUserId: Id | null;
   isActive: boolean;
 }
@@ -408,6 +417,7 @@ export interface DefectTypeInput {
 export interface SiteInput {
   name: string;
   legalEntity: string;
+  registrationNumber?: string | null;
   currency: string;
   hourlyRate: number;
   isActive: boolean;
@@ -527,6 +537,8 @@ export interface TemplateSummary {
   createdAt: string;
   publishedAt: string | null;
   publishedByName: string | null;
+  /** Inspections made with any version of the checklist (admins; 0 means it can be deleted). */
+  inspectionCount?: number;
 }
 
 export interface Template extends Omit<TemplateSummary, 'sampling' | 'itemCount'> {
@@ -1455,3 +1467,153 @@ export interface SupplierCapaActionInput {
   description: string;
   dueDate?: string | null;
 }
+
+// ----- Release 4, batch B: settings, master data and sync -----
+
+/** Logo and upload limit (anonymous, also on the sign-in page). */
+export interface Branding {
+  hasLogo: boolean;
+  hasDarkLogo: boolean;
+  logoVersion: string | null;
+  maxUploadMb: number;
+}
+
+export interface LogoInfo {
+  contentType: string;
+  size: number;
+  uploadedAt: string;
+  /** SVG logos: whether a PNG copy for PDF reports is stored. */
+  hasReportImage: boolean;
+}
+
+export interface NotificationAdminSettings {
+  failedToSiteManagers: boolean;
+  failedExtraUserIds: Id[];
+  overdueToSiteManagers: boolean;
+  overdueExtraUserIds: Id[];
+}
+
+export interface GeneralSettings {
+  maxUploadMb: number;
+  maxUploadCeilingMb: number;
+  logo: LogoInfo | null;
+  darkLogo: LogoInfo | null;
+  notifications: NotificationAdminSettings;
+}
+
+export type LogoVariant = 'light' | 'dark';
+
+/** A notification type on My settings (only the ones that concern the user are listed). */
+export type NotificationType =
+  | 'approvalWaiting'
+  | 'inspectionFailed'
+  | 'inspectionReturned'
+  | 'inspectionApproved'
+  | 'capaAssigned'
+  | 'capaActionAssigned'
+  | 'capaDue'
+  | 'capaOverdue'
+  | 'capaVerification'
+  | 'capaReturned'
+  | 'capaClosed'
+  | 'capaSupplierUpdate'
+  | 'inspectionShared'
+  | 'capaEscalated';
+
+export interface NotificationPreference {
+  type: NotificationType;
+  inApp: boolean;
+  email: boolean;
+}
+
+export interface Item {
+  id: Id;
+  number: string;
+  name: string;
+  productTypeCode: string | null;
+  unit: string;
+  isActive: boolean;
+  source: MasterDataSource;
+  syncedAt: string | null;
+}
+
+export interface ItemQuery {
+  q?: string;
+  productTypeCode?: string;
+  active?: boolean;
+  page?: number;
+  pageSize?: number;
+}
+
+export interface ItemInput {
+  number: string;
+  name: string;
+  productTypeCode: string | null;
+  unit: string;
+  isActive: boolean;
+}
+
+export type SyncSource = 'None' | 'Sql' | 'PowerBi';
+export type MasterDataEntity = 'Items' | 'ProductTypes' | 'Suppliers';
+
+export interface PowerBiSettings {
+  tenantId: string;
+  clientId: string;
+  workspaceId: string;
+  datasetId: string;
+  itemsQuery: string;
+  productTypesQuery: string;
+  suppliersQuery: string;
+  /** The secret itself is never sent; only whether the server has it. */
+  clientSecretConfigured: boolean;
+  clientSecretSetting: string;
+}
+
+export type PowerBiSettingsInput = Omit<PowerBiSettings, 'clientSecretConfigured' | 'clientSecretSetting'>;
+
+export interface MasterDataStatus {
+  entity: MasterDataEntity;
+  source: SyncSource;
+  notConfigured: string | null;
+  lastRunAt: string | null;
+  ok: boolean | null;
+  lastSource: SyncSource | null;
+  read: number;
+  added: number;
+  updated: number;
+  deactivated: number;
+  skipped: number;
+  error: string | null;
+  nextRunAt: string | null;
+}
+
+export interface MasterDataSync {
+  items: SyncSource;
+  productTypes: SyncSource;
+  suppliers: SyncSource;
+  scheduleHours: number;
+  scheduleChoices: number[];
+  powerBi: PowerBiSettings;
+  sql: { connectionConfigured: boolean; itemsQuery: boolean; productTypesQuery: boolean; suppliersQuery: boolean };
+  status: MasterDataStatus[];
+}
+
+export interface MasterDataSyncInput {
+  items: SyncSource;
+  productTypes: SyncSource;
+  suppliers: SyncSource;
+  scheduleHours: number;
+}
+
+export interface ConnectionTest {
+  ok: boolean;
+  message: string;
+}
+
+/** May a reference row be deleted, and if not, why. */
+export interface Usage {
+  canDelete: boolean;
+  reason: string | null;
+}
+
+export type UsageKind = 'product-types' | 'defect-categories' | 'defect-types';

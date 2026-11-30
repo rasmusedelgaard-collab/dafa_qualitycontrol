@@ -1,7 +1,7 @@
 // Demo data for the in-browser mock. Same people and sites as the .NET seeder (fictional names).
 import type { Site } from '../types';
-import { addAudit, initials, RETENTION_DEFAULTS, type MockDb, type MockUser } from './db';
-import { demoOrders } from './orders';
+import { addAudit, DEFAULT_MAX_UPLOAD_MB, initials, NOTIFICATION_ADMIN_DEFAULTS, RETENTION_DEFAULTS, type MockDb, type MockUser } from './db';
+import { demoOrders, ITEMS, PURCHASES } from './orders';
 import { seedTemplates } from './templates';
 import { seedCapas } from './capas';
 import { seedDefectCatalogue, seedInspectionTypes, seedProductTypes, seedSuppliers } from './seedReference';
@@ -102,7 +102,21 @@ export function seedDb(): MockDb {
     retentionTypes: {},
     retentionLastRun: null,
     formerUserSeq: 0,
+    items: [],
+    general: { maxUploadMb: DEFAULT_MAX_UPLOAD_MB, logo: null, darkLogo: null },
+    notificationAdmin: { ...NOTIFICATION_ADMIN_DEFAULTS, failedExtraUserIds: [], overdueExtraUserIds: [] },
+    masterData: {
+      sources: { Items: 'None', ProductTypes: 'None', Suppliers: 'None' },
+      scheduleHours: 24,
+      powerBi: { tenantId: '', clientId: '', workspaceId: '', datasetId: '', itemsQuery: '', productTypesQuery: '', suppliersQuery: '' },
+      status: {},
+    },
   };
+  // The item master of the demo orders, as if typed in by hand (like QualitySeed.SeedDemoItemsAsync).
+  db.items = [
+    ...ITEMS.map(([number, name, type, unit]) => ({ number, name, productTypeCode: type as string | null, unit })),
+    ...PURCHASES.map(([, , number, name, unit]) => ({ number, name, productTypeCode: null, unit })),
+  ].map((i, n) => ({ id: `1c000000-0000-4000-8000-${(n + 1).toString().padStart(12, '0')}`, ...i, isActive: true, source: 'Manual' as const, syncedAt: null }));
   db.orders = demoOrders(db.sites);
   const mette = db.users[0]!;
   db.suppliers = seedSuppliers(mette.id, mette.name);

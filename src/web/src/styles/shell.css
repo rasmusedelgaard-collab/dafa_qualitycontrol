@@ -626,3 +626,26 @@
   color: var(--red-fg);
   font-weight: 600;
 }
+
+/* Company logo from Settings › General (Release 4). */
+.brand__with-logo {
+  gap: 4px;
+  min-width: 0;
+}
+.brand__logo {
+  display: block;
+  max-width: 176px;
+  max-height: 40px;
+  width: auto;
+  height: auto;
+  object-fit: contain;
+  object-position: left center;
+}
+.topbar__logo {
+  display: block;
+  max-width: 120px;
+  max-height: 28px;
+  width: auto;
+  height: auto;
+  object-fit: contain;
+}

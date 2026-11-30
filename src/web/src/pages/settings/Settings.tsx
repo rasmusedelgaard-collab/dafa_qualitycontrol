@@ -1,44 +1,78 @@
-import { useNavigate, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import { permissions, useMe } from '../../app/context';
-import { Card, EmptyState, Segmented } from '../../components';
+import { Card, EmptyState, Select } from '../../components';
 import { useT } from '../../i18n';
 import { NotFound } from '../NotFound';
 import { DefectsSection, FxSection, InspectionTypesSection, ProductTypesSection, SitesSection, SuppliersSection } from './ReferenceSections';
 import { OrdersSection } from './OrdersSection';
 import { CapaSection } from './CapaSection';
-import { SystemSection } from './SystemSection';
+import { OutboxSection, SystemSection } from './SystemSection';
 import { AuditSection } from './AuditSection';
 import { RetentionSection } from './RetentionSection';
 import { UsersSection } from './UsersSection';
+import { GeneralSection } from './GeneralSection';
+import { DataSyncSection, ItemsSection, PowerBiSection } from './MasterDataSections';
 
-const SECTIONS = [
-  { value: 'sites', label: 'Sites and rates' },
-  { value: 'users', label: 'Users' },
-  { value: 'inspection-types', label: 'Inspection types' },
-  { value: 'product-types', label: 'Product types' },
-  { value: 'defects', label: 'Defect catalogue' },
-  { value: 'suppliers', label: 'Suppliers' },
-  { value: 'orders', label: 'Orders' },
-  { value: 'fx', label: 'Exchange rates' },
-  { value: 'capa', label: 'CAPA' },
-  { value: 'audit', label: 'Audit log' },
-  { value: 'retention', label: 'Data retention' },
-  { value: 'system', label: 'System' },
+/** The subpages, grouped as the navigation shows them (Release 4: General, Items, Data sync, Power BI and E-mail outbox added). */
+const GROUPS = [
+  {
+    label: 'Organisation',
+    sections: [
+      { value: 'general', label: 'General' },
+      { value: 'sites', label: 'Sites and rates' },
+      { value: 'users', label: 'Users' },
+    ],
+  },
+  {
+    label: 'Master data',
+    sections: [
+      { value: 'items', label: 'Items' },
+      { value: 'product-types', label: 'Product types' },
+      { value: 'suppliers', label: 'Suppliers' },
+      { value: 'data-sync', label: 'Data sync' },
+      { value: 'power-bi', label: 'Power BI' },
+    ],
+  },
+  {
+    label: 'Quality',
+    sections: [
+      { value: 'inspection-types', label: 'Inspection types' },
+      { value: 'defects', label: 'Defect catalogue' },
+      { value: 'capa', label: 'CAPA' },
+      { value: 'orders', label: 'Orders' },
+      { value: 'fx', label: 'Exchange rates' },
+    ],
+  },
+  {
+    label: 'System',
+    sections: [
+      { value: 'audit', label: 'Audit log' },
+      { value: 'retention', label: 'Data retention' },
+      { value: 'outbox', label: 'E-mail outbox' },
+      { value: 'system', label: 'Background jobs' },
+    ],
+  },
 ] as const;
-type Section = (typeof SECTIONS)[number]['value'];
+type Section = (typeof GROUPS)[number]['sections'][number]['value'];
+const SECTIONS = GROUPS.flatMap((g) => g.sections as readonly { value: Section; label: string }[]);
 
 const BODIES: Record<Section, () => React.ReactElement> = {
+  general: GeneralSection,
   sites: SitesSection,
   users: UsersSection,
-  'inspection-types': InspectionTypesSection,
+  items: ItemsSection,
   'product-types': ProductTypesSection,
-  defects: DefectsSection,
   suppliers: SuppliersSection,
+  'data-sync': DataSyncSection,
+  'power-bi': PowerBiSection,
+  'inspection-types': InspectionTypesSection,
+  defects: DefectsSection,
+  capa: CapaSection,
   orders: OrdersSection,
   fx: FxSection,
-  capa: CapaSection,
   audit: AuditSection,
   retention: RetentionSection,
+  outbox: OutboxSection,
   system: SystemSection,
 };
 
@@ -47,7 +81,7 @@ export function Settings() {
   const me = useMe();
   const t = useT();
   const navigate = useNavigate();
-  const { section = 'sites' } = useParams();
+  const { section = 'general' } = useParams();
 
   if (!permissions(me).canSeeSettings) {
     return (
@@ -67,16 +101,31 @@ export function Settings() {
       <header className="page-head page-head--stack">
         <h1 className="h1">{t('nav.settings')}</h1>
       </header>
-      <div className="settings-nav">
-        <Segmented<Section>
-          mode="tabs"
-          ariaLabel="Settings sections"
-          options={SECTIONS.map((s) => ({ value: s.value, label: s.label }))}
-          value={current}
-          onChange={(v) => navigate(`/settings/${v}`)}
-        />
+      <div className="settings-layout">
+        <nav className="settings-menu hide-phone" aria-label="Settings sections">
+          {GROUPS.map((g) => (
+            <div key={g.label} className="settings-menu__group">
+              <span className="settings-menu__heading">{g.label}</span>
+              {g.sections.map((s) => (
+                <Link key={s.value} to={`/settings/${s.value}`} className="settings-menu__link" aria-current={s.value === current ? 'page' : undefined}>
+                  {s.label}
+                </Link>
+              ))}
+            </div>
+          ))}
+        </nav>
+        <div className="settings-picker show-phone">
+          <Select
+            aria-label="Settings section"
+            options={GROUPS.flatMap((g) => g.sections.map((s) => ({ value: s.value, label: `${g.label} › ${s.label}` })))}
+            value={current}
+            onChange={(e) => navigate(`/settings/${e.target.value}`)}
+          />
+        </div>
+        <div className="settings-body">
+          <Body />
+        </div>
       </div>
-      <Body />
     </div>
   );
 }

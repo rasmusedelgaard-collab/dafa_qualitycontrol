@@ -9,7 +9,7 @@ import { useT, type MessageKey } from '../i18n';
 import { GlobalSearch } from './GlobalSearch';
 import { NotificationBell } from './NotificationBell';
 import { UserSwitcher } from './UserSwitcher';
-import { BrandMark } from './Brand';
+import { BrandMark, TopbarMark } from './Brand';
 import type { Api } from '../api/api';
 
 /**
@@ -143,9 +143,7 @@ function TopBar({ onUser }: { onUser: () => void }) {
   return (
     <header className="topbar">
       <Link to="/" className="topbar__brand" aria-label={t('app.name')}>
-        <span className="brand__mark" aria-hidden="true">
-          <Icon name="check" size={16} />
-        </span>
+        <TopbarMark />
       </Link>
       <GlobalSearch />
       <div className="spacer" />

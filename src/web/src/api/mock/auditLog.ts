@@ -6,6 +6,13 @@ import { addAudit, MAX_PAGE_SIZE, type MockAuditEvent, type MockDb } from './db'
 import type { MockContext } from './mockApi';
 
 export const MAX_EXPORT_ROWS = 10_000;
+/** The screen lists the last 30 days (today and the 30 days before); the export takes any range. */
+export const AUDIT_SCREEN_DAYS = 30;
+
+/** The earliest date the audit screen shows (yyyy-mm-dd, UTC). */
+export function auditScreenEarliest(now: Date = new Date()): string {
+  return new Date(Date.parse(now.toISOString().slice(0, 10) + 'T00:00:00Z') - AUDIT_SCREEN_DAYS * 86_400_000).toISOString().slice(0, 10);
+}
 
 /** A CSV cell: formula-safe (leading = + - @ get a '), quoted when it holds ; " or a line break. */
 export function csvCell(value: string | number | null | undefined): string {
@@ -111,7 +118,8 @@ export function auditApi(ctx: MockContext): AuditApi {
   return {
     getAudit: async (query = {}) => {
       admin();
-      const rows = filterAudit(db, query);
+      const earliest = auditScreenEarliest();
+      const rows = filterAudit(db, { ...query, from: !query.from || query.from < earliest ? earliest : query.from });
       const page = Math.max(1, query.page ?? 1);
       const size = Math.min(MAX_PAGE_SIZE, Math.max(1, query.pageSize ?? 50));
       return { items: rows.slice((page - 1) * size, page * size).map((a) => toAuditEvent(db, a)), total: rows.length, page, pageSize: size };

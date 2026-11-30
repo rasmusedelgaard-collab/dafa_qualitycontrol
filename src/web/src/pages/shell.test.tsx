@@ -54,8 +54,10 @@ describe('sign-in and shell', () => {
     await user.click(await screen.findByRole('button', { name: /Sara Dahl/ }));
     const nav = await screen.findByRole('navigation', { name: 'Main' });
     await user.click(within(nav).getByRole('link', { name: /Settings/ }));
-    expect(await screen.findByRole('heading', { name: 'Sites and rates' })).toBeInTheDocument();
-    await user.click(screen.getByRole('tab', { name: 'Audit log' }));
+    expect(await screen.findByRole('heading', { name: 'Logo' })).toBeInTheDocument();
+    const sections = screen.getByRole('navigation', { name: 'Settings sections' });
+    expect(within(sections).getByRole('link', { name: 'General' })).toHaveAttribute('aria-current', 'page');
+    await user.click(within(sections).getByRole('link', { name: 'Audit log' }));
     expect(await screen.findByRole('heading', { name: 'Audit log' })).toBeInTheDocument();
   });
 
@@ -110,7 +112,7 @@ describe('sign-in and shell', () => {
     i = await api.submitInspection(i.id, i.version);
     await api.logout();
 
-    renderApp('/settings/system', api);
+    renderApp('/settings/outbox', api);
     const user = userEvent.setup();
     await user.click(await screen.findByRole('button', { name: /Sara Dahl/ }));
     const table = await screen.findByRole('table', { name: 'E-mail outbox' });

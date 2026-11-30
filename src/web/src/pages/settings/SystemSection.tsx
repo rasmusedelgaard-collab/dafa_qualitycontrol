@@ -14,14 +14,11 @@ const outboxColumns: Column<OutboxMessage>[] = [
   { key: 'sent', header: 'Sent', render: (m) => (m.sentAt ? formatDateTime(m.sentAt) : m.lastError ?? 'Waiting') },
 ];
 
-/** Admin: e-mail outbox and background jobs. Shown under Settings > System (the audit log has its own tab). */
+/** Admin: Settings › Background jobs (the e-mail outbox and the audit log have their own subpages). */
 export function SystemSection() {
   const api = useApi();
-  const t = useT();
   const toast = useToast();
   const client = useQueryClient();
-  const [shown, setShown] = useState<OutboxMessage | null>(null);
-  const outbox = useQuery({ queryKey: qk.admin('outbox'), queryFn: () => api.getOutbox() });
   const jobs = useMutation({
     mutationFn: () => api.runJobs(),
     onSuccess: (results) => {
@@ -32,23 +29,35 @@ export function SystemSection() {
   });
 
   return (
+    <Card pad>
+      <CardTitle
+        action={
+          <Button variant="secondary" size="md" icon="refresh" loading={jobs.isPending} onClick={() => jobs.mutate()}>
+            Run jobs now
+          </Button>
+        }
+      >
+        Background jobs
+      </CardTitle>
+      <p className="muted settings-intro">
+        The jobs run by themselves: e-mails every 5 minutes, order sync and the master data sync check every 15 minutes (each source syncs on the schedule set under <Link to="/settings/data-sync">Data sync</Link>), CAPA reminders every hour and data retention once a day. Run them now to see their result at once. Who did what is in the{' '}
+        <Link to="/settings/audit">audit log</Link>; the e-mails are in the <Link to="/settings/outbox">e-mail outbox</Link>.
+      </p>
+    </Card>
+  );
+}
+
+/** Admin: Settings › E-mail outbox (Release 4: its own subpage). */
+export function OutboxSection() {
+  const api = useApi();
+  const t = useT();
+  const [shown, setShown] = useState<OutboxMessage | null>(null);
+  const outbox = useQuery({ queryKey: qk.admin('outbox'), queryFn: () => api.getOutbox() });
+  return (
     <>
       <Card pad>
-        <CardTitle
-          action={
-            <Button variant="secondary" size="md" icon="refresh" loading={jobs.isPending} onClick={() => jobs.mutate()}>
-              Run jobs now
-            </Button>
-          }
-        >
-          Background jobs
-        </CardTitle>
-        <p className="muted settings-intro">
-          The jobs run by themselves: e-mails every 5 minutes, order sync every 15 minutes, CAPA reminders every hour and data retention once a day. Run them now to see their result at once. Who did what is in the <Link to="/settings/audit">audit log</Link>.
-        </p>
-      </Card>
-      <Card pad>
         <CardTitle>E-mail outbox</CardTitle>
+        <p className="muted settings-intro">Every e-mail the app sends, newest first, with when it was sent or why it failed. On the test site e-mails stay here instead of being sent.</p>
         {outbox.isLoading ? (
           <SkeletonRows rows={3} label={t('common.loading')} />
         ) : outbox.isError ? (

@@ -4,6 +4,7 @@ import { translate } from '../../i18n';
 import type { Id, LanguageCode } from '../types';
 import { newId, nowIso, type MockDb, type MockUser } from './db';
 import type { MockInspection } from './inspections';
+import { channels } from './preferences';
 
 type EventKey = 'submitted' | 'returned' | 'approved' | 'failed';
 
@@ -78,6 +79,8 @@ function send(db: MockDb, event: EventKey, i: MockInspection, actor: MockUser, r
   for (const id of new Set(recipients)) {
     const user = db.users.find((x) => x.id === id && x.active);
     if (!user || user.id === actor.id) continue;
+    const wants = channels(user, KIND[event]);
+    if (!wants.inApp && !wants.email) continue;
     const lang = user.language;
     const result = translate(lang, `result.${i.result}`);
     const title = text(lang, `${event}.title`, i.number);
@@ -85,7 +88,7 @@ function send(db: MockDb, event: EventKey, i: MockInspection, actor: MockUser, r
     let line = [i.orderNo, i.itemName].filter(Boolean).join(' · ');
     if (event === 'submitted') line += ` · ${translate(lang, 'inspect.result')}: ${result}`;
     const body = [intro, line, note ? `“${note}”` : ''].filter(Boolean).join(' ');
-    db.notifications.push({ id: newId(), userId: user.id, createdAt: nowIso(), kind: KIND[event], title, text: body, link, read: false });
+    if (wants.inApp) db.notifications.push({ id: newId(), userId: user.id, createdAt: nowIso(), kind: KIND[event], title, text: body, link, read: false });
     const site = db.sites.find((s) => s.id === i.siteId);
     const lines = [
       title,
@@ -101,7 +104,7 @@ function send(db: MockDb, event: EventKey, i: MockInspection, actor: MockUser, r
       `${text(lang, 'open')}: ${link}`,
       ...(event === 'submitted' ? [`${text(lang, 'approvals')}: /approvals`] : []),
     ];
-    if (user.email) db.outbox.unshift({ id: newId(), createdAt: nowIso(), to: user.email, subject: `DAFA Quality: ${title}`, body: lines.join('\n'), htmlBody: null, sentAt: null, lastError: null });
+    if (wants.email && user.email) db.outbox.unshift({ id: newId(), createdAt: nowIso(), to: user.email, subject: `DAFA Quality: ${title}`, body: lines.join('\n'), htmlBody: null, sentAt: null, lastError: null });
   }
 }
 
@@ -115,9 +118,15 @@ export function notifyReturned(db: MockDb, i: MockInspection, actor: MockUser) {
   send(db, 'returned', i, actor, [i.inspectorId], i.returnComment);
 }
 
-/** Final result Fail: the site's QC managers except the inspector (who gets the approval). */
+/**
+ * Final result Fail: the site's QC managers (when Settings › General says so) and the extra
+ * recipients, except the inspector (who gets the approval).
+ */
 export function notifyFailed(db: MockDb, i: MockInspection, actor: MockUser) {
-  send(db, 'failed', i, actor, siteManagers(db, i.siteId).filter((id) => id !== i.inspectorId), i.overrideComment);
+  const s = db.notificationAdmin;
+  const managers = s.failedToSiteManagers ? siteManagers(db, i.siteId) : [];
+  const extra = s.failedExtraUserIds.filter((id) => db.users.some((u) => u.id === id && u.active && !u.isExternal));
+  send(db, 'failed', i, actor, [...managers, ...extra].filter((id) => id !== i.inspectorId), i.overrideComment);
 }
 
 /** Approved: the inspector; a failed result also goes to the other QC managers. */

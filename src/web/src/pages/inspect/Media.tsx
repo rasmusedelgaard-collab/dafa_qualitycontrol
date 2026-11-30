@@ -1,13 +1,24 @@
 import { useRef, useState } from 'react';
-import { useMutation } from '@tanstack/react-query';
+import { useMutation, useQuery } from '@tanstack/react-query';
+import { ApiError } from '../../api/api';
 import type { Inspection, Photo } from '../../api/types';
-import { useApi, useMe } from '../../app/context';
+import { qk, useApi, useMe } from '../../app/context';
 import { Button, Icon, Modal, PhotoAnnotator, SignaturePad, useToast } from '../../components';
 import { useT } from '../../i18n';
 import { formatDateTime } from '../../lib/dates';
 import { compressImage, takenAt } from '../../lib/images';
 
 type Put = (next: Inspection) => void;
+
+/** The photo is bigger than the upload limit of Settings › General (checked before sending). */
+class PhotoTooLarge extends Error {}
+
+/** The limit named in the server's "too large (at most N MB)" answer, so it can be said in the user's language. */
+function tooLargeMb(error: unknown): number | null {
+  if (!(error instanceof ApiError) || error.status !== 400) return null;
+  const m = /too large \(at most (\d+) MB\)/.exec(error.message);
+  return m ? Number(m[1]) : null;
+}
 
 /** Thumbnails of the photos of one item (or of the inspection), with "Add photo" when editable. */
 export function PhotoStrip({ inspection, photos, itemId, defectId = null, editable, onChange, prominent }: { inspection: Inspection; photos: Photo[]; itemId: string | null; defectId?: string | null; editable: boolean; onChange: Put; prominent?: boolean }) {
@@ -16,10 +27,20 @@ export function PhotoStrip({ inspection, photos, itemId, defectId = null, editab
   const toast = useToast();
   const input = useRef<HTMLInputElement>(null);
   const [open, setOpen] = useState<Photo | null>(null);
+  const branding = useQuery({ queryKey: qk.branding, queryFn: () => api.getBranding(), staleTime: 5 * 60_000, retry: false });
+  const maxMb = branding.data?.maxUploadMb ?? 15;
   const upload = useMutation({
-    mutationFn: async (file: File) => api.addPhoto(inspection.id, await compressImage(file), { itemId, defectId, deviceTakenAt: takenAt(file) }),
+    mutationFn: async (file: File) => {
+      const photo = await compressImage(file);
+      if (photo.size > maxMb * 1024 * 1024) throw new PhotoTooLarge();
+      return api.addPhoto(inspection.id, photo, { itemId, defectId, deviceTakenAt: takenAt(file) });
+    },
     onSuccess: onChange,
-    onError: (e) => toast.error(e),
+    onError: (e) => {
+      const mb = e instanceof PhotoTooLarge ? maxMb : tooLargeMb(e);
+      if (mb !== null) toast.error(undefined, t('inspect.photoTooLarge', { mb }));
+      else toast.error(e);
+    },
   });
 
   if (!editable && photos.length === 0) return null;

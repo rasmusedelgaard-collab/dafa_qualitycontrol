@@ -1,6 +1,6 @@
 import { Suspense, useEffect } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Route, Routes, useLocation } from 'react-router-dom';
+import { Navigate, Route, Routes, useLocation, useParams } from 'react-router-dom';
 import { ApiError } from './api/api';
 import type { DevConfig } from './api/types';
 import { qk, SessionProvider, useApi, useLookupsQuery, useMeQuery } from './app/context';
@@ -10,6 +10,7 @@ import { InvitePage } from './app/Invite';
 import { RouteErrorBoundary } from './components';
 import { browserLanguage, I18nProvider, useT } from './i18n';
 import { lazyPage } from './lib/lazyPage';
+import { applyTheme, readStoredTheme } from './lib/theme';
 import { Home } from './pages/Home';
 import { NotFound } from './pages/NotFound';
 import { AppShell } from './shell/AppShell';
@@ -79,6 +80,11 @@ function SignedOutApp() {
   useEffect(() => {
     if (toHttps) browser.replace(secureUrl());
   }, [toHttps]);
+  // The user's theme follows them from device to device; this browser keeps a copy for the next start.
+  const theme = me.data?.theme;
+  useEffect(() => {
+    if (theme && theme !== readStoredTheme()) applyTheme(theme);
+  }, [theme]);
 
   if (toHttps) return <Splash />;
   // The invitation link works whether or not someone is signed in in this browser.
@@ -123,8 +129,10 @@ function SignedOutApp() {
                   <Route path="/capa/:id" element={<CapaDetail />} />
                   <Route path="/dashboards" element={<Dashboards />} />
                   <Route path="/dashboards/copq" element={<Copq />} />
-                  <Route path="/dashboards/suppliers" element={<Suppliers />} />
-                  <Route path="/dashboards/suppliers/:id" element={<SupplierDetail />} />
+                  <Route path="/suppliers" element={<Suppliers />} />
+                  <Route path="/suppliers/:id" element={<SupplierDetail />} />
+                  <Route path="/dashboards/suppliers" element={<MovedSuppliers />} />
+                  <Route path="/dashboards/suppliers/:id" element={<MovedSuppliers />} />
                   <Route path="/templates" element={<TemplateList />} />
                   <Route path="/templates/:id" element={<TemplateEditor />} />
                   <Route path="*" element={<NotFound />} />
@@ -145,4 +153,11 @@ export function App() {
       <SignedOutApp />
     </I18nProvider>
   );
+}
+
+/** Suppliers moved out of Dashboards (Release 4): old links and bookmarks still work. */
+function MovedSuppliers() {
+  const { id } = useParams();
+  const { search } = useLocation();
+  return <Navigate replace to={`/suppliers${id ? `/${encodeURIComponent(id)}` : ''}${search}`} />;
 }

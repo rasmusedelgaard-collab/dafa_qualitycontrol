@@ -1,21 +1,42 @@
 import { useState } from 'react';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
-import { Link, useLocation } from 'react-router-dom';
+import { useLocation } from 'react-router-dom';
 import type { CopqDashboard, CopqRow, Disposition } from '../../api/types';
 import { permissions, useApi, useMe } from '../../app/context';
-import { Card, CardTitle, EmptyState, ErrorState, Segmented, SkeletonRows, Table, type Column } from '../../components';
+import { Card, CardTitle, EmptyState, ErrorState, Pager, Segmented, SkeletonRows, Table, useTableView, type Column } from '../../components';
 import { useI18n, useText, type MessageKey } from '../../i18n';
-import { formatDate } from '../../lib/dates';
 import { formatNumber } from '../../lib/displayFormat';
 import { formatMoney } from '../../lib/format';
-import { money, pct, useDashboardFilters } from './dashboardUtils';
-import { Bars, DashboardHead, KpiTile, Split, TrendCard } from './shared';
+import { money, monthRange, pct, registerLink, useDashboardFilters, usePeriodText } from './dashboardUtils';
+import { Bars, DashboardHead, FilterNote, KpiTile, Split, TrendCard } from './shared';
 
 type Metric = 'total' | 'labour' | 'material' | 'hours';
 type Rank = 'cost' | 'quantity';
 
 /** A list of cost rows as bars (cost and share). */
-function CostBars({ id, title, rows, currency, label, empty, note, link }: { id: string; title: string; rows: CopqRow[]; currency: string; label: (r: CopqRow) => string; empty: string; note?: string; link?: (r: CopqRow) => string | null }) {
+function CostBars({
+  id,
+  title,
+  rows,
+  currency,
+  label,
+  empty,
+  note,
+  link,
+  pick,
+}: {
+  id: string;
+  title: string;
+  rows: CopqRow[];
+  currency: string;
+  label: (r: CopqRow) => string;
+  empty: string;
+  note?: string;
+  /** Drill-down: the records (or page) behind a bar. */
+  link?: (r: CopqRow) => string | null;
+  /** Drill-down: narrow the dashboard to the bar instead. */
+  pick?: (r: CopqRow) => (() => void) | undefined;
+}) {
   const { t } = useI18n();
   const shown = rows.filter((r) => r.copq.total > 0 || r.copq.defects > 0);
   return (
@@ -30,10 +51,12 @@ function CostBars({ id, title, rows, currency, label, empty, note, link }: { id:
             labelledBy={id}
             headers={[title, t('copq.cost'), t('copq.share')]}
             rows={shown.map((r, i) => {
-              const to = link?.(r);
+              const to = (!r.isOther && link?.(r)) || undefined;
               return {
                 key: r.id ?? (r.isOther ? 'other' : `${r.code ?? 'none'}-${i}`),
-                label: to ? <Link to={to}>{label(r)}</Link> : label(r),
+                label: label(r),
+                to,
+                onPick: to || r.isOther ? undefined : pick?.(r),
                 value: r.copq.total,
                 display: money(r.copq.total, currency),
                 secondary: pct(r.percent),
@@ -53,10 +76,24 @@ export function Copq() {
   const { t } = useI18n();
   const text = useText();
   const location = useLocation();
-  const { query } = useDashboardFilters();
+  const period = usePeriodText();
+  const { query, setFilter, setRange } = useDashboardFilters();
   const [rank, setRank] = useState<Rank>('cost');
   const allowed = permissions(me).canSeeDashboards;
   const dash = useQuery({ queryKey: ['dashboards', 'copq', query], queryFn: () => api.getCopqDashboard(query), enabled: allowed, placeholderData: keepPreviousData });
+  const sites = useTableView<CopqRow>(
+    dash.data?.sites ?? [],
+    [
+      { key: 'site', sort: (r) => r.code ?? '', filter: (r) => (r.id ? { value: r.id, label: r.code ?? '' } : null) },
+      { key: 'defects', sort: (r) => r.copq.defects },
+      { key: 'hours', sort: (r) => r.copq.hours },
+      { key: 'labour', sort: (r) => r.copq.labour },
+      { key: 'material', sort: (r) => r.copq.material },
+      { key: 'total', sort: (r) => r.copq.total },
+      { key: 'share', sort: (r) => r.percent },
+    ],
+    { tableId: 'copq-sites', initialSort: '-total' },
+  );
 
   if (!allowed) {
     return (
@@ -72,6 +109,11 @@ export function Copq() {
   const name = (r: CopqRow, none: MessageKey) => (r.isOther ? t('copq.other') : r.name ? text(r.name) : r.code ? r.code : t(none));
   const metricLabel: Record<Metric, string> = { total: t('copq.total'), labour: t('copq.labour'), material: t('copq.material'), hours: t('copq.hours') };
   type Point = CopqDashboard['trend'][number];
+  const defects = (extra: Record<string, string | undefined> = {}) => registerLink('/defects', query, extra);
+  const onMonth = (month: string) => {
+    const r = monthRange(month, query);
+    setRange(r.from, r.to);
+  };
   const siteColumns: Column<CopqRow>[] = [
     { key: 'site', header: t('common.site'), render: (r) => <strong>{r.code}</strong> },
     { key: 'defects', header: t('copq.defects'), className: 'num', render: (r) => formatNumber(r.copq.defects) },
@@ -90,7 +132,7 @@ export function Copq() {
         title={t('copq.title')}
         subtitle={
           d
-            ? `${t('dash.subtitle', { from: formatDate(d.from), to: formatDate(d.to), prevFrom: formatDate(d.previousFrom), prevTo: formatDate(d.previousTo) })}. ${query.siteId ? t('copq.inSiteCurrency', { currency: cur }) : t('copq.inDkk')}`
+            ? `${period(d)}. ${query.siteId ? t('copq.inSiteCurrency', { currency: cur }) : t('copq.inDkk')}`
             : undefined
         }
         exportFile={d ? () => api.exportCopqDashboard(query) : undefined}
@@ -111,7 +153,7 @@ export function Copq() {
             <KpiTile label={t('copq.labour')} hint={t('copq.hintLabour', { hours: formatNumber(d.current.hours, 1) })} kind="money" currency={cur} current={d.current.labour} previous={d.previous.labour} good="down" />
             <KpiTile label={t('copq.material')} hint={t('copq.hintMaterial')} kind="money" currency={cur} current={d.current.material} previous={d.previous.material} good="down" />
             <KpiTile label={t('copq.perInspection')} hint={t('copq.hintPerInspection', { n: d.inspections })} kind="money" currency={cur} current={d.costPerInspection} previous={d.previousCostPerInspection} good="down" />
-            <KpiTile label={t('copq.defects')} hint={t('copq.hintDefects')} kind="count" current={d.current.defects} previous={d.previous.defects} good="down" />
+            <KpiTile label={t('copq.defects')} hint={t('copq.hintDefects')} kind="count" current={d.current.defects} previous={d.previous.defects} good="down" to={defects()} />
           </section>
 
           {d.current.defects === 0 ? <EmptyState compact title={t('copq.empty')} /> : null}
@@ -123,6 +165,7 @@ export function Copq() {
               points={d.trend}
               metrics={metricLabel}
               initial="total"
+              onMonth={onMonth}
               value={(p, m) => p.copq[m]}
               display={(v, m) => (m === 'hours' ? (v === null ? '–' : formatNumber(v, 1)) : money(v, cur))}
               columns={[
@@ -135,7 +178,7 @@ export function Copq() {
             />
             <Card pad className="dash-card">
               <CardTitle id="copq-types">{t('copq.types')}</CardTitle>
-              <div className="dash-scroll">
+              <div className="dash-seg-wrap">
                 <Segmented<Rank> size="sm" ariaLabel={t('copq.rankBy')} options={[{ value: 'cost', label: t('copq.byCost') }, { value: 'quantity', label: t('copq.byQuantity') }]} value={rank} onChange={setRank} />
               </div>
               {types.length === 0 ? (
@@ -153,6 +196,7 @@ export function Copq() {
                       display: rank === 'cost' ? money(r.copq.total, cur) : formatNumber(r.copq.quantity, 2),
                       secondary: pct(r.cumulativePercent),
                       strong: r.cumulativePercent - r.percent < 80,
+                      to: r.id && !r.isOther ? defects({ dtype: r.id }) : undefined,
                     }))}
                   />
                 </>
@@ -169,7 +213,7 @@ export function Copq() {
                   { key: 'material', label: t('copq.material'), value: d.current.material, color: 'var(--bar-soft)' },
                 ]}
               />
-              <CostBars id="copq-categories" title={t('copq.categories')} rows={d.categories} currency={cur} label={(r) => name(r, 'dash.uncatalogued')} empty={t('copq.empty')} />
+              <CostBars id="copq-categories" title={t('copq.categories')} rows={d.categories} currency={cur} label={(r) => name(r, 'dash.uncatalogued')} empty={t('copq.empty')} link={(r) => (r.id ? defects({ category: r.id }) : null)} />
             </div>
             <div className="dash-pair">
               <CostBars
@@ -179,6 +223,7 @@ export function Copq() {
                 currency={cur}
                 label={(r) => t(`disposition.${r.code as Disposition}` as MessageKey)}
                 empty={t('copq.empty')}
+                link={(r) => (r.code ? defects({ disposition: r.code }) : null)}
               />
               <CostBars
                 id="copq-suppliers"
@@ -188,13 +233,13 @@ export function Copq() {
                 label={(r) => name(r, 'copq.noSupplier')}
                 empty={t('copq.empty')}
                 note={t('copq.suppliersNote')}
-                link={(r) => (r.id ? `/dashboards/suppliers/${r.id}${location.search}` : null)}
+                link={(r) => (r.id ? `/suppliers/${r.id}${location.search}` : null)}
               />
             </div>
             <div className="dash-pair">
-              <CostBars id="copq-products" title={t('copq.productTypes')} rows={d.productTypes} currency={cur} label={(r) => name(r, 'copq.noProductType')} empty={t('copq.empty')} />
+              <CostBars id="copq-products" title={t('copq.productTypes')} rows={d.productTypes} currency={cur} label={(r) => name(r, 'copq.noProductType')} empty={t('copq.empty')} pick={(r) => (r.id && !query.productTypeId ? () => setFilter('productTypeId', r.id!) : undefined)} />
               {d.sites.length > 1 ? (
-                <CostBars id="copq-sites" title={t('dash.sitesShort')} rows={d.sites} currency={cur} label={(r) => r.code ?? ''} empty={t('copq.empty')} />
+                <CostBars id="copq-sites" title={t('dash.sitesShort')} rows={d.sites} currency={cur} label={(r) => r.code ?? ''} empty={t('copq.empty')} pick={(r) => (r.id ? () => setFilter('siteId', r.id!) : undefined)} />
               ) : null}
             </div>
           </div>
@@ -203,8 +248,19 @@ export function Copq() {
             <Card className="dash-card">
               <div className="dash-card__head">
                 <CardTitle>{t('dash.sites')}</CardTitle>
+                <p className="caption">{t('dash.sitesHint')}</p>
+                <FilterNote count={sites.activeFilters} onClear={sites.clearFilters} />
               </div>
-              <Table caption={t('dash.sites')} columns={siteColumns} rows={d.sites} rowKey={(r) => r.id ?? r.code ?? ''} minWidth={640} />
+              <Table
+                caption={t('dash.sites')}
+                columns={sites.decorate(siteColumns)}
+                rows={sites.rows}
+                rowKey={(r) => r.id ?? r.code ?? ''}
+                sort={sites.sort}
+                onSort={sites.setSort}
+                onRowClick={(r) => (r.id ? setFilter('siteId', r.id) : undefined)}
+              />
+              <Pager total={sites.total} paging={sites.paging} label={t('dash.sites')} />
             </Card>
           ) : null}
         </>

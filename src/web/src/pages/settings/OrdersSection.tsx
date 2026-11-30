@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { qk, useApi } from '../../app/context';
-import { Button, Card, CardTitle, ErrorState, Pill, SkeletonRows, Table, useToast, type Column } from '../../components';
+import { Button, Card, CardTitle, ErrorState, Pill, SkeletonRows, PagedTable, useToast, type Column } from '../../components';
 import type { OrderSourceStatus } from '../../api/types';
 import { formatDateTime } from '../../lib/dates';
 
@@ -47,7 +47,7 @@ export function OrdersSection() {
       ) : status.isError ? (
         <ErrorState onRetry={() => void status.refetch()} />
       ) : (
-        <Table caption="Order sources" columns={columns} rows={status.data ?? []} rowKey={(s) => s.siteId} />
+        <PagedTable tableId="admin-order-sources" caption="Order sources" columns={columns} rows={status.data ?? []} rowKey={(s) => s.siteId} />
       )}
     </Card>
   );

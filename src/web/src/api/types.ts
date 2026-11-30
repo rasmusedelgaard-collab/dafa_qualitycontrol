@@ -29,7 +29,37 @@ export interface Me {
   supplierId?: Id | null;
   supplierName?: string | null;
   language: LanguageCode;
+  /** Light, dark or follow the device (Release 4). */
+  theme?: ThemePreference;
   authMode: AuthMode;
+}
+
+export type ThemePreference = 'light' | 'dark' | 'system';
+
+/** Global search (Release 4): results grouped by kind, scoped like the registers. */
+export type SearchKind = 'inspections' | 'capas' | 'defects' | 'orders' | 'suppliers' | 'checklists';
+
+export interface SearchHit {
+  id: Id;
+  title: string;
+  subtitle?: string | null;
+  /** Status, severity or order kind as a code. */
+  status?: string | null;
+  siteCode?: string | null;
+  /** Where the result opens in the app. */
+  link: string;
+}
+
+export interface SearchGroup {
+  kind: SearchKind;
+  /** All matches; `items` holds the first few. */
+  total: number;
+  items: SearchHit[];
+}
+
+export interface SearchResult {
+  q: string;
+  groups: SearchGroup[];
 }
 
 export interface DevConfig {
@@ -678,11 +708,19 @@ export interface InspectionQuery {
   status?: string;
   result?: InspectionResult;
   mine?: boolean;
+  /** The inspection's supplier. */
+  supplierId?: Id;
+  productTypeId?: Id;
+  inspectorId?: Id;
   from?: string;
   to?: string;
+  /** What from/to compare with: started (default) or 'completed' (approved inspections by approval time, as on the dashboards). */
+  dateBasis?: DateBasis;
   page?: number;
   pageSize?: number;
 }
+
+export type DateBasis = 'completed';
 
 export interface CreateInspectionInput {
   inspectionTypeId: Id;
@@ -746,9 +784,15 @@ export interface DefectQuery {
   severity?: Severity;
   disposition?: Disposition;
   defectTypeId?: Id;
+  defectCategoryId?: Id;
   supplierId?: Id;
+  /** Of the defect's inspection. */
+  inspectionTypeId?: Id;
+  productTypeId?: Id;
   from?: string;
   to?: string;
+  /** Logged date (default) or 'completed': approval of the defect's inspection, as on the dashboards. */
+  dateBasis?: DateBasis;
   page?: number;
   pageSize?: number;
 }
@@ -1394,6 +1438,8 @@ export interface SupplierDefectQuery {
 export interface SupplierCapaQuery {
   /** Comma-separated statuses. */
   status?: string;
+  /** Text in the number or title. */
+  q?: string;
   page?: number;
   pageSize?: number;
 }

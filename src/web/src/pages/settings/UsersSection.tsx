@@ -5,7 +5,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { AdminUser, Id, LanguageCode, Role } from '../../api/types';
 import { LANGUAGES } from '../../api/types';
 import { qk, useApi, useLookups, useMe } from '../../app/context';
-import { Button, Card, CardTitle, EmptyState, ErrorState, Field, Modal, Pill, Segmented, Select, SkeletonRows, Table, TextInput, useToast, type Column } from '../../components';
+import { Button, Card, CardTitle, EmptyState, ErrorState, Field, Modal, Pill, Segmented, Select, SkeletonRows, PagedTable, TextInput, useToast, type Column } from '../../components';
 import { formatDate, formatDateTime } from '../../lib/dates';
 import { errorMessage, fieldErrors } from '../../lib/errors';
 import { adminLock } from './adminRules';
@@ -124,7 +124,7 @@ export function UsersSection() {
         ) : rows.length === 0 ? (
           <EmptyState compact title="No users match" />
         ) : (
-          <Table caption="Users" columns={columns} rows={rows} rowKey={(u) => u.id} onRowClick={setEditing} minWidth={760} />
+          <PagedTable tableId="admin-users" resetKey={`${filter}|${search}`} caption="Users" columns={columns} rows={rows} rowKey={(u) => u.id} onRowClick={setEditing} />
         )}
       </Card>
       {editing === 'new-internal' ? <NewInternalDialog onClose={() => setEditing(null)} /> : null}

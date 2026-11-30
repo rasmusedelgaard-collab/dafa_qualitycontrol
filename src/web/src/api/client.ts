@@ -109,6 +109,8 @@ export function createHttpApi(): Api {
     logout: () => post('auth/logout'),
     getMe: () => get('me'),
     setLanguage: (language) => put('me/language', { language }),
+    setTheme: (theme) => put('me/theme', { theme }),
+    search: (q) => get(`search${qs({ q })}`),
     checkInvitation: (token) => post('auth/invitations/check', { token }),
     acceptInvitation: (token, accessCode) => post('dev/invitations/accept', { token, accessCode }, codeHeader(accessCode)),
 

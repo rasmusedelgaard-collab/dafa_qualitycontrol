@@ -54,14 +54,8 @@
 }
 
 /* ----- Settings (T03) ----- */
-.settings-nav {
-  overflow-x: auto;
-  -webkit-overflow-scrolling: touch;
-}
 .settings-nav .seg {
-  flex-wrap: nowrap;
-  max-width: none;
-  white-space: nowrap;
+  flex-wrap: wrap;
 }
 .settings-intro {
   margin: 0 0 12px;
@@ -727,7 +721,7 @@ td.nowrap {
   margin: 0;
 }
 td.cell-wide {
-  min-width: 220px;
+  min-width: 180px;
 }
 
 /* ----- Dashboards (T14) ----- */
@@ -735,14 +729,43 @@ td.cell-wide {
   align-items: center;
   margin-bottom: 0;
 }
-.dash-scroll {
+/* Release 4: nothing scrolls sideways; segmented controls wrap instead. */
+.dash-seg-wrap {
   max-width: 100%;
-  overflow-x: auto;
-  -webkit-overflow-scrolling: touch;
 }
-.dash-scroll .seg {
-  flex-wrap: nowrap;
-  white-space: nowrap;
+.dash-filters {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.dash-period {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+}
+.dash-range {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+.dash-range .field__error {
+  flex-basis: 100%;
+  margin: 0;
+}
+.dash-hint {
+  margin: -6px 0 0;
+}
+.dash-filter-note {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  margin: 4px 0 0;
+}
+.dash-card__head .caption {
+  margin: 2px 0 0;
 }
 .dash-export {
   margin-left: auto;
@@ -852,6 +875,32 @@ td.cell-wide {
   margin-bottom: 8px;
 }
 
+/* KPI tiles that open the records behind them. */
+.kpi-link {
+  display: flex;
+  color: inherit;
+  text-decoration: none;
+  border-radius: 20px;
+  min-width: 0;
+}
+.kpi-link .kpi {
+  flex: 1 1 auto;
+}
+.kpi--link {
+  position: relative;
+  transition: box-shadow 160ms ease, border-color 160ms ease;
+}
+.kpi-link:hover .kpi--link {
+  border-color: var(--primary);
+}
+.kpi-link:hover .kpi__label {
+  color: var(--primary);
+}
+.kpi-link:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
 /* Column chart: one column per month, value on top, baseline at the bottom. */
 .cols {
   list-style: none;
@@ -894,6 +943,47 @@ td.cell-wide {
   text-align: center;
   color: var(--text-2);
 }
+.cols__btn {
+  all: unset;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 4px;
+  height: 100%;
+  width: 100%;
+  cursor: pointer;
+  border-radius: 6px;
+}
+.cols__btn:hover .cols__bar,
+.cols__btn:focus-visible .cols__bar {
+  background: var(--primary);
+}
+.cols__btn:hover .cols__label {
+  color: var(--primary);
+}
+.cols__btn:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+/* Twelve months or more: narrower columns so a year fits a phone without sideways scrolling. */
+.cols--dense {
+  gap: 3px;
+}
+.cols--dense .cols__col {
+  min-width: 0;
+}
+@media (max-width: 720px) {
+  .cols--dense .cols__value {
+    font-size: 9px;
+    writing-mode: vertical-rl;
+    transform: rotate(180deg);
+    margin: 0 auto;
+  }
+  .cols--dense .cols__label {
+    font-size: 10px;
+  }
+}
 
 /* Horizontal bars (Pareto). */
 .bars {
@@ -917,7 +1007,9 @@ td.cell-wide {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  max-width: 100%;
+  /* Takes the cell's width instead of widening the table with long names. */
+  width: 0;
+  min-width: 100%;
 }
 .bars__track {
   display: block;
@@ -934,6 +1026,26 @@ td.cell-wide {
 }
 .bars__bar--strong {
   background: var(--primary);
+}
+.bars__row--click {
+  cursor: pointer;
+}
+.bars__row--click:hover .bars__bar {
+  background: var(--primary);
+}
+.bars__row--click:hover .bars__name a,
+.bars__row--click:hover .bars__pick {
+  text-decoration: underline;
+}
+.bars__pick {
+  font-size: inherit;
+  font-weight: 400;
+  color: var(--primary);
+  text-align: left;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .bars__num {
   font-size: 13px;
@@ -953,6 +1065,12 @@ td.cell-wide {
 .dash-stack__seg {
   display: block;
   min-width: 3px;
+}
+.dash-stack__seg--click {
+  cursor: pointer;
+}
+.dash-stack__seg--click:hover {
+  filter: brightness(1.1);
 }
 .legend {
   list-style: none;
@@ -1611,4 +1729,108 @@ button.audit-card:focus-visible {
 }
 .annotator__text {
   margin-bottom: 10px;
+}
+
+/* ----- My work (Release 4): one big start action, then what is next, then the way to the rest ----- */
+.home-cta {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 20px 22px;
+  border-radius: 20px;
+  background: var(--primary-fill);
+  color: var(--on-primary);
+  text-decoration: none;
+  box-shadow: var(--shadow-card);
+}
+.home-cta .tile--xl {
+  background: rgba(255, 255, 255, 0.16);
+  color: var(--on-primary);
+}
+.home-cta__text {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.home-cta__text strong {
+  font-size: 20px;
+  letter-spacing: -0.01em;
+}
+.home-cta__text span {
+  font-size: 14px;
+  opacity: 0.88;
+}
+.home-cta:hover {
+  background: var(--primary-fill-hover);
+}
+.home-cta:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 3px;
+}
+.home-section {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+.home-section__title {
+  margin: 6px 0 0;
+  font-size: 17px;
+}
+.home-attn {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 12px;
+}
+.home-attn__item,
+.home-tile {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 16px;
+  border-radius: 16px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  color: inherit;
+  text-decoration: none;
+  min-width: 0;
+}
+.home-attn__item > svg {
+  margin-left: auto;
+  color: var(--text-3);
+  flex: 0 0 auto;
+}
+.home-attn__item:hover,
+.home-tile:hover {
+  border-color: var(--primary);
+}
+.home-attn__text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.home-attn__text .caption {
+  margin: 0;
+}
+.tiles--small {
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: 10px;
+}
+@media (max-width: 720px) {
+  .home-cta {
+    padding: 18px;
+    gap: 14px;
+  }
+  .home-cta__text strong {
+    font-size: 19px;
+  }
+  .tiles--small {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .home-tile {
+    padding: 12px;
+  }
 }

@@ -164,10 +164,28 @@ public sealed class InspectionQuery
     public string? Status { get; set; }
     public string? Result { get; set; }
     public bool Mine { get; set; }
+    /// <summary>The inspection's supplier.</summary>
+    public Guid? SupplierId { get; set; }
+    /// <summary>The inspection's product type.</summary>
+    public Guid? ProductTypeId { get; set; }
+    public Guid? InspectorId { get; set; }
     public DateOnly? From { get; set; }
     public DateOnly? To { get; set; }
+    /// <summary>
+    /// What From/To compare with: empty = when the inspection was started; "completed" = when it was
+    /// approved, approved and closed inspections only (the dashboards' period, for their drill-down).
+    /// </summary>
+    public string? DateBasis { get; set; }
     public int Page { get; set; } = 1;
     public int PageSize { get; set; } = 25;
+}
+
+/// <summary>Values of <see cref="InspectionQuery.DateBasis"/> and <see cref="DefectQuery.DateBasis"/>.</summary>
+public static class DateBases
+{
+    public const string Completed = "completed";
+
+    public static bool IsCompleted(string? value) => string.Equals(value?.Trim(), Completed, StringComparison.OrdinalIgnoreCase);
 }
 
 public sealed class CreateInspectionInput
@@ -270,9 +288,17 @@ public sealed class DefectQuery
     public string? Severity { get; set; }
     public string? Disposition { get; set; }
     public Guid? DefectTypeId { get; set; }
+    public Guid? DefectCategoryId { get; set; }
+    /// <summary>The supplier the defect is attributed to.</summary>
     public Guid? SupplierId { get; set; }
+    /// <summary>The type of the defect's inspection.</summary>
+    public Guid? InspectionTypeId { get; set; }
+    /// <summary>The product type of the defect's inspection.</summary>
+    public Guid? ProductTypeId { get; set; }
     public DateOnly? From { get; set; }
     public DateOnly? To { get; set; }
+    /// <summary>Empty = when the defect was logged; "completed" = when its inspection was approved (approved and closed inspections only).</summary>
+    public string? DateBasis { get; set; }
     public int Page { get; set; } = 1;
     public int PageSize { get; set; } = 50;
 }

@@ -1,11 +1,20 @@
-// Applies the saved theme before the first paint (no flash of the light theme). A plain script,
-// not inline, so a strict Content-Security-Policy (script-src 'self') still allows it.
+// Applies the saved theme before the first paint (no flash of the wrong theme). A plain script,
+// not inline, so the Content-Security-Policy (script-src 'self') allows it. Default: the device's.
 (function () {
+  var dark = false;
   try {
-    var pref = localStorage.getItem('dafa.theme') || 'light';
-    var dark = pref === 'dark' || (pref === 'system' && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
-    document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light');
+    var pref = localStorage.getItem('dafa.theme') || 'system';
+    dark = pref === 'dark' || (pref !== 'light' && !!window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
   } catch (e) {
-    document.documentElement.setAttribute('data-theme', 'light');
+    try {
+      dark = !!window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+    } catch (e2) {
+      dark = false;
+    }
+  }
+  document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light');
+  if (dark) {
+    var meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) meta.setAttribute('content', '#0f1620');
   }
 })();

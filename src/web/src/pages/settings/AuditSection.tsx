@@ -6,10 +6,10 @@ import { keepPreviousData, useMutation, useQuery } from '@tanstack/react-query';
 import { Link, useSearchParams } from 'react-router-dom';
 import type { AuditEvent, AuditQuery } from '../../api/types';
 import { qk, useApi, useLookups } from '../../app/context';
-import { Button, Card, CardTitle, ChipSelect, EmptyState, ErrorState, Modal, Pill, SkeletonRows, Table, TextInput, useToast, type Column } from '../../components';
+import { Button, Card, CardTitle, ChipSelect, EmptyState, ErrorState, Modal, Pager, Pill, SkeletonRows, Table, TextInput, usePaging, useToast, type Column } from '../../components';
 import { formatDateTime } from '../../lib/dates';
 import { saveBlob } from '../../lib/format';
-import { AUDIT_PAGE_SIZE, auditEntityLink } from './adminRules';
+import { auditEntityLink } from './adminRules';
 
 /** "InspectionType" → "Inspection type", "Capa" → "CAPA", "AuditLog" → "Audit log". */
 function typeName(t: string): string {
@@ -47,14 +47,15 @@ export function AuditSection() {
   const search = useDeferredValue(q.trim());
   const ref = useDeferredValue(reference.trim());
   const query: AuditQuery = { ...filters, q: search || undefined, reference: ref || undefined };
-  const key = JSON.stringify(query);
   // Back to page 1 whenever the filters change.
-  const [paging, setPaging] = useState({ key, page: 1 });
-  const page = paging.key === key ? paging.page : 1;
-  const goTo = (p: number) => setPaging({ key, page: p });
+  const paging = usePaging('audit', JSON.stringify(query));
   const [shown, setShown] = useState<AuditEvent | null>(null);
 
-  const list = useQuery({ queryKey: qk.admin('audit', query, page), queryFn: () => api.getAudit({ ...query, page, pageSize: AUDIT_PAGE_SIZE }), placeholderData: keepPreviousData });
+  const list = useQuery({
+    queryKey: qk.admin('audit', query, paging.page, paging.pageSize),
+    queryFn: () => api.getAudit({ ...query, page: paging.page, pageSize: paging.pageSize }),
+    placeholderData: keepPreviousData,
+  });
   const options = useQuery({ queryKey: qk.admin('audit-options'), queryFn: () => api.getAuditOptions() });
   const exportCsv = useMutation({ mutationFn: () => api.exportAudit(query), onSuccess: (f) => saveBlob(f.blob, f.fileName), onError: (e) => toast.error(e) });
   const set = (patch: Partial<AuditQuery>) => setFilters((f) => ({ ...f, ...patch }));
@@ -97,9 +98,6 @@ export function AuditSection() {
   ];
 
   const data = list.data;
-  const from = data ? (data.page - 1) * data.pageSize + 1 : 0;
-  const to = data ? from + data.items.length - 1 : 0;
-  const pages = data ? Math.max(1, Math.ceil(data.total / data.pageSize)) : 1;
 
   return (
     <>
@@ -158,7 +156,7 @@ export function AuditSection() {
         ) : (
           <>
             <div className="hide-phone">
-              <Table caption="Audit log" columns={columns} rows={data.items} rowKey={(a) => a.id} onRowClick={setShown} minWidth={900} />
+              <Table caption="Audit log" columns={columns} rows={data.items} rowKey={(a) => a.id} onRowClick={setShown} />
             </div>
             <ul className="inspection-cards show-phone" aria-label="Audit log">
               {data.items.map((a) => (
@@ -183,22 +181,7 @@ export function AuditSection() {
                 </li>
               ))}
             </ul>
-            <nav className="pager" aria-label="Audit log pages">
-              <span className="caption">
-                {from}–{to} of {data.total.toLocaleString('en')}
-              </span>
-              <span className="pager__buttons">
-                <Button variant="secondary" size="sm" icon="chevronLeft" disabled={page <= 1 || list.isFetching} onClick={() => goTo(page - 1)}>
-                  Previous
-                </Button>
-                <span className="caption">
-                  Page {page} of {pages}
-                </span>
-                <Button variant="secondary" size="sm" disabled={page >= pages || list.isFetching} onClick={() => goTo(page + 1)}>
-                  Next
-                </Button>
-              </span>
-            </nav>
+            <Pager total={data.total} paging={paging} label="Audit log" />
           </>
         )}
       </Card>

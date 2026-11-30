@@ -2,7 +2,7 @@
 import type { Api } from '../api';
 import type { Defect, DefectInput, DefectListItem, Disposition, Id, Severity } from '../types';
 import { DISPOSITIONS, SEVERITIES } from '../types';
-import { canSeeSite, newId, nowIso, type MockUser } from './db';
+import { canSeeSite, MAX_PAGE_SIZE, newId, nowIso, type MockUser } from './db';
 import { isEditable, result, toDto, type MockInspection } from './inspections';
 import { fail, invalid, type MockContext } from './mockApi';
 import { defectCost } from '../../lib/defects';
@@ -113,9 +113,17 @@ export function defectsApi(ctx: MockContext): DefectsApi {
       const u = ctx.user();
       if (u.isExternal) fail(403, 'Forbidden', 'Inspections are internal.');
       const q = query.q?.trim().toLowerCase() ?? '';
+      const categoryOf = (typeId: Id | null) => (typeId ? db.defectCategories.find((c) => c.types.some((t) => t.id === typeId))?.id : undefined);
       const rows: DefectListItem[] = db.inspections
         .filter((i) => seesAll(u) || u.siteIds.includes(i.siteId))
         .filter((i) => !query.siteId || i.siteId === query.siteId)
+        .filter((i) => (!query.inspectionTypeId || i.inspectionTypeId === query.inspectionTypeId) && (!query.productTypeId || i.productTypeId === query.productTypeId))
+        // dateBasis 'completed': defects of approved inspections by approval time, as on the dashboards.
+        .filter(
+          (i) =>
+            query.dateBasis !== 'completed' ||
+            ((i.status === 'Approved' || i.status === 'Closed') && !!i.approvedAt && (!query.from || i.approvedAt.slice(0, 10) >= query.from) && (!query.to || i.approvedAt.slice(0, 10) <= query.to)),
+        )
         .flatMap((i) =>
           i.defects.map((d) => ({
             id: d.id,
@@ -144,11 +152,12 @@ export function defectsApi(ctx: MockContext): DefectsApi {
         )
         .filter((d) => (!query.severity || d.severity === query.severity) && (!query.disposition || d.disposition === query.disposition))
         .filter((d) => (!query.defectTypeId || d.defectTypeId === query.defectTypeId) && (!query.supplierId || d.supplierId === query.supplierId))
-        .filter((d) => (!query.from || d.createdAt.slice(0, 10) >= query.from) && (!query.to || d.createdAt.slice(0, 10) <= query.to))
+        .filter((d) => !query.defectCategoryId || categoryOf(d.defectTypeId) === query.defectCategoryId)
+        .filter((d) => query.dateBasis === 'completed' || ((!query.from || d.createdAt.slice(0, 10) >= query.from) && (!query.to || d.createdAt.slice(0, 10) <= query.to)))
         .filter((d) => !q || [d.description, d.inspectionNumber, d.orderNo, d.itemNo, d.itemName].some((v) => v.toLowerCase().includes(q)))
         .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
       const page = Math.max(1, query.page ?? 1);
-      const size = Math.min(200, Math.max(1, query.pageSize ?? 50));
+      const size = Math.min(MAX_PAGE_SIZE, Math.max(1, query.pageSize ?? 50));
       return {
         items: rows.slice((page - 1) * size, page * size),
         total: rows.length,

@@ -47,6 +47,7 @@ public static class ServiceCollectionExtensions
         services.AddScoped<SupplierAccountService>();
         services.AddScoped<UserAdminService>();
         services.AddScoped<SupplierPortalService>();
+        services.AddScoped<Search.SearchService>();
         services.AddScoped<AuditLogService>();
         services.AddScoped<RetentionService>();
         services.AddScoped<IJob, RetentionJob>();

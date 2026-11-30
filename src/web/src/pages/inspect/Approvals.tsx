@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { permissions, qk, useApi, useMe } from '../../app/context';
-import { Card, EmptyState, ErrorState, SkeletonRows } from '../../components';
+import { Card, EmptyState, ErrorState, Pager, SkeletonRows, usePaging } from '../../components';
 import { useT } from '../../i18n';
 import { InspectionTable } from './InspectionList';
 
@@ -9,7 +9,12 @@ export function Approvals() {
   const api = useApi();
   const me = useMe();
   const t = useT();
-  const list = useQuery({ queryKey: qk.inspections('approvals'), queryFn: () => api.getInspections({ status: 'Submitted', pageSize: 100 }), enabled: permissions(me).canApprove });
+  const paging = usePaging('approvals');
+  const list = useQuery({
+    queryKey: qk.inspections('approvals', { page: paging.page, pageSize: paging.pageSize }),
+    queryFn: () => api.getInspections({ status: 'Submitted', page: paging.page, pageSize: paging.pageSize }),
+    enabled: permissions(me).canApprove,
+  });
 
   if (!permissions(me).canApprove) {
     return (
@@ -34,7 +39,10 @@ export function Approvals() {
         ) : (list.data?.items.length ?? 0) === 0 ? (
           <EmptyState icon="check" title={t('approvals.none')} />
         ) : (
-          <InspectionTable caption={t('nav.approvals')} rows={list.data!.items} />
+          <>
+            <InspectionTable caption={t('nav.approvals')} rows={list.data!.items} />
+            <Pager total={list.data!.total} paging={paging} label={t('nav.approvals')} />
+          </>
         )}
       </Card>
     </div>

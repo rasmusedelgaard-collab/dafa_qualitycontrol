@@ -1,7 +1,7 @@
 // In-browser mock database. Plain arrays, mutated by mockApi; seeded by seed.ts.
 import type { MockInspection } from './inspections';
 import type { MockCapa } from './capas';
-import type { AppNotification, AuditChange, DefectCategory, FxRate, Id, InspectionType, LanguageCode, Order, OutboxMessage, RetentionAction, RetentionSettings, Template, ProductType, Role, Site, Supplier, Text } from '../types';
+import type { AppNotification, AuditChange, DefectCategory, FxRate, Id, InspectionType, LanguageCode, Order, OutboxMessage, RetentionAction, RetentionSettings, Template, ProductType, Role, Site, Supplier, Text, ThemePreference } from '../types';
 
 export interface MockUser {
   id: Id;
@@ -23,6 +23,7 @@ export interface MockUser {
   invitationAcceptedAt?: string | null;
   /** Set when an admin anonymised the user ("Former user N"). */
   anonymisedAt?: string | null;
+  theme?: ThemePreference;
 }
 
 /** An audit event as stored (labels, existence and site codes are worked out when it is read). */
@@ -149,6 +150,9 @@ export function initials(name: string): string {
   if (parts.length === 1) return (parts[0] ?? '').slice(0, 2).toUpperCase();
   return `${(parts[0] ?? '')[0] ?? ''}${(parts[parts.length - 1] ?? '')[0] ?? ''}`.toUpperCase();
 }
+
+/** Largest page of every list (Paging.MaxPageSize on the server). */
+export const MAX_PAGE_SIZE = 500;
 
 export function seesAllSites(user: MockUser): boolean {
   return !user.isExternal && (user.roles.includes('Admin') || user.roles.includes('Management'));

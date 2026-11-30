@@ -63,7 +63,7 @@ describe('cost of poor quality and suppliers', () => {
 
   it('lists suppliers, sorts them and opens one supplier', async () => {
     const api = createMockApi({ demoHistory: true });
-    renderApp('/dashboards/suppliers?p=12m', api);
+    renderApp('/suppliers?p=12m', api);
     const user = userEvent.setup();
     await user.click(await screen.findByRole('button', { name: /Sara Dahl/ }));
     const table = await screen.findByRole('table', { name: 'Suppliers' });
@@ -71,16 +71,25 @@ describe('cost of poor quality and suppliers', () => {
     expect(rows.length).toBeGreaterThan(2);
     expect(screen.getByText(/pass rate/i, { selector: '.sup-hint' })).toBeInTheDocument();
 
-    await user.click(within(table).getByRole('button', { name: /Supplier/ }));
+    await user.click(within(table).getByRole('button', { name: /^Supplier/ }));
     const names = within(screen.getByRole('table', { name: 'Suppliers' }))
       .getAllByRole('link')
       .map((a) => a.textContent ?? '');
     expect(names).toEqual([...names].sort((a, b) => a.localeCompare(b)));
 
     await user.click(within(screen.getByRole('table', { name: 'Suppliers' })).getAllByRole('link')[0]!);
-    expect(await screen.findByRole('link', { name: /All suppliers/ })).toHaveAttribute('href', expect.stringContaining('/dashboards/suppliers?p=12m'));
+    expect(await screen.findByRole('link', { name: /All suppliers/ })).toHaveAttribute('href', expect.stringContaining('/suppliers?p=12m'));
     expect(await screen.findByRole('heading', { name: names[0], level: 1 })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Rating' })).toBeInTheDocument();
+  });
+
+  it('keeps the old supplier addresses working', async () => {
+    const api = createMockApi({ demoHistory: true });
+    renderApp('/dashboards/suppliers?p=12m', api);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: /Sara Dahl/ }));
+    expect(await screen.findByRole('table', { name: 'Suppliers' })).toBeInTheDocument();
+    expect(screen.getAllByRole('link', { name: 'Suppliers' })[0]).toHaveAttribute('aria-current', 'page');
   });
 
   it('allows one open CAPA per defect, and raises a CAPA from an inspection without a defect', async () => {

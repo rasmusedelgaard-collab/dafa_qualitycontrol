@@ -106,19 +106,41 @@ public sealed class DefectService
         {
             q = q.Where(d => d.DefectTypeId == typeId);
         }
+        if (query.DefectCategoryId is Guid categoryId)
+        {
+            q = q.Where(d => d.DefectTypeId != null && _db.DefectTypes.Any(t => t.Id == d.DefectTypeId && t.CategoryId == categoryId));
+        }
         if (query.SupplierId is Guid supplierId)
         {
             q = q.Where(d => d.SupplierId == supplierId);
         }
-        if (query.From is DateOnly from)
+        if (query.InspectionTypeId is Guid inspectionTypeId)
         {
-            var start = from.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc);
-            q = q.Where(d => d.CreatedAt >= start);
+            q = q.Where(d => _db.Inspections.Any(i => i.Id == d.InspectionId && i.InspectionTypeId == inspectionTypeId));
         }
-        if (query.To is DateOnly to)
+        if (query.ProductTypeId is Guid productTypeId)
         {
-            var end = to.AddDays(1).ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc);
-            q = q.Where(d => d.CreatedAt < end);
+            q = q.Where(d => _db.Inspections.Any(i => i.Id == d.InspectionId && i.ProductTypeId == productTypeId));
+        }
+        var start = query.From?.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc);
+        var end = query.To?.AddDays(1).ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc);
+        if (DateBases.IsCompleted(query.DateBasis))
+        {
+            // The dashboards' period: defects of approved (or closed) inspections, by approval time.
+            q = q.Where(d => _db.Inspections.Any(i => i.Id == d.InspectionId
+                && (i.Status == InspectionStatus.Approved || i.Status == InspectionStatus.Closed) && i.ApprovedAt != null
+                && (start == null || i.ApprovedAt >= start) && (end == null || i.ApprovedAt < end)));
+        }
+        else
+        {
+            if (start is not null)
+            {
+                q = q.Where(d => d.CreatedAt >= start);
+            }
+            if (end is not null)
+            {
+                q = q.Where(d => d.CreatedAt < end);
+            }
         }
         var text = (query.Q ?? "").Trim();
         if (text.Length > 0)
@@ -131,7 +153,7 @@ public sealed class DefectService
         // Totals in memory: SQLite (tests, local) cannot sum decimals; the filtered set is small.
         var sums = await q.Select(d => new { d.Quantity, d.CostDkk }).ToListAsync(ct);
         var page = Math.Max(1, query.Page);
-        var size = Math.Clamp(query.PageSize, 1, 200);
+        var size = Math.Clamp(query.PageSize, 1, Paging.MaxPageSize);
         var rows = await q.OrderByDescending(d => d.CreatedAt).Skip((page - 1) * size).Take(size).ToListAsync(ct);
 
         var inspectionIds = rows.Select(r => r.InspectionId).Distinct().ToList();

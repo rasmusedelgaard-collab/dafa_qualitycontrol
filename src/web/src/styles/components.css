@@ -458,7 +458,7 @@
   margin: 0;
 }
 
-/* Chip-style select used for register filters */
+/* Chip-style filter (a SearchSelect button: "Site: All") */
 .chip {
   height: 36px;
   padding: 0 32px 0 14px;
@@ -468,7 +468,7 @@
   font-size: 13px;
   color: var(--text);
   appearance: none;
-  max-width: 220px;
+  max-width: 260px;
   text-overflow: ellipsis;
   field-sizing: content;
   background-image: var(--chevron);
@@ -482,9 +482,151 @@
   font-weight: 600;
 }
 
-/* ---------- Table ---------- */
+/* ---------- Searchable select (filters, table headings) ---------- */
+.ssel {
+  position: relative;
+  display: inline-flex;
+  min-width: 0;
+  max-width: 100%;
+}
+.ssel__chip {
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+  max-width: min(260px, 100%);
+  cursor: pointer;
+}
+.ssel__text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ssel__pop {
+  position: absolute;
+  z-index: 40;
+  top: calc(100% + 6px);
+  left: 0;
+  width: max-content;
+  min-width: 220px;
+  max-width: min(340px, calc(100vw - 32px));
+  background: var(--raised);
+  border-radius: 14px;
+  box-shadow: var(--shadow-pop);
+  padding: 6px;
+  font-weight: 400;
+  text-align: left;
+  white-space: normal;
+}
+.ssel__pop--end {
+  left: auto;
+  right: 0;
+}
+.ssel__search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 38px;
+  padding: 0 10px;
+  margin-bottom: 4px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-control-sm);
+  color: var(--text-2);
+}
+.ssel__search:focus-within {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+}
+.ssel__input {
+  flex: 1 1 auto;
+  min-width: 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  font-size: 14px;
+  color: var(--text);
+}
+.ssel__input::placeholder {
+  color: var(--placeholder);
+}
+.ssel__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: min(320px, 50vh);
+  overflow-y: auto;
+  outline: none;
+}
+.ssel__opt {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 36px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  font-size: 14px;
+  color: var(--text);
+  cursor: pointer;
+}
+.ssel__opt--active {
+  background: var(--tint-2);
+}
+.ssel__opt[aria-selected='true'] {
+  color: var(--primary);
+  font-weight: 600;
+}
+.ssel__opt--all {
+  color: var(--text-2);
+}
+.ssel__label {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.ssel__hint {
+  font-size: 12px;
+  color: var(--text-2);
+  font-weight: 400;
+}
+.ssel__empty {
+  padding: 10px;
+  font-size: 13px;
+  color: var(--text-2);
+}
+.th-inner {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.th-filter {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-2);
+  opacity: 0.6;
+  cursor: pointer;
+}
+.th-filter:hover {
+  background: var(--hover-bg);
+  opacity: 1;
+}
+.th-filter--on {
+  color: var(--primary);
+  background: var(--tint);
+  opacity: 1;
+}
+
+/* ---------- Table (Release 4: no scroll area of its own; rows become cards on a phone) ---------- */
 .table-wrap {
-  overflow-x: auto;
+  min-width: 0;
 }
 .table {
   width: 100%;
@@ -495,14 +637,24 @@
   text-align: left;
   color: var(--text-2);
   font-weight: 600;
-  padding: 10px 12px;
+  padding: 10px 9px;
   border-bottom: 1px solid var(--hairline);
-  white-space: nowrap;
+  vertical-align: bottom;
+}
+.table th.num .th-inner,
+.table th.num {
+  text-align: right;
+  justify-content: flex-end;
 }
 .table td {
-  padding: 10px 12px;
+  padding: 10px 9px;
   border-bottom: 1px solid var(--hairline);
   vertical-align: middle;
+  overflow-wrap: anywhere;
+}
+.table td.num,
+.table td.nowrap {
+  overflow-wrap: normal;
 }
 .table th:first-child,
 .table td:first-child {
@@ -561,6 +713,138 @@
 .table__sort[data-active='true'] svg {
   opacity: 1;
 }
+/* Two lines in one cell (order number over the item). */
+.cell-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.cell-stack .caption {
+  margin: 0;
+}
+/* Columns that give way first on narrow screens before the table turns into cards. */
+@media (min-width: 1280px) and (max-width: 1400px) {
+  .table .col-optional {
+    display: none;
+  }
+}
+/* Phone and narrow windows (a tablet beside the sidebar): each row is a card, the column names
+   become labels, so a wide register never needs a scroll area of its own. */
+@media (max-width: 1279px) {
+  .table,
+  .table tbody,
+  .table tr,
+  .table td {
+    display: block;
+    width: 100%;
+  }
+  .table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+  .table colgroup {
+    display: none;
+  }
+  .table tr {
+    padding: 10px 16px;
+    border-bottom: 1px solid var(--hairline);
+  }
+  .table tbody tr:last-child {
+    border-bottom: 0;
+  }
+  .table td,
+  .table td:first-child,
+  .table td:last-child,
+  .table--fixed td {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 12px;
+    padding: 3px 0;
+    border: 0;
+    text-align: right;
+    overflow: visible;
+  }
+  .table td::before {
+    content: attr(data-label);
+    flex: 0 0 auto;
+    max-width: 50%;
+    color: var(--text-2);
+    font-size: 12px;
+    font-weight: 600;
+    text-align: left;
+  }
+  .table td:not([data-label])::before {
+    content: none;
+  }
+  .table td:not([data-label]) {
+    justify-content: flex-start;
+    text-align: left;
+  }
+  .table td:first-child {
+    font-size: 14px;
+  }
+}
+
+/* ---------- Pager ---------- */
+.pager {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px 18px;
+  padding: 12px 18px;
+  border-top: 1px solid var(--hairline);
+  font-size: 13px;
+  color: var(--text-2);
+}
+.pager__range {
+  margin-right: auto;
+}
+.pager__size {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.pager__size .select {
+  width: auto;
+  height: 34px;
+  padding: 0 30px 0 10px;
+  font-size: 13px;
+  background-position: right 10px center;
+}
+.pager__nav {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.pager__btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-control-sm);
+  background: var(--surface);
+  color: var(--text);
+  cursor: pointer;
+}
+.pager__btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.pager__page {
+  white-space: nowrap;
+}
+.card--pad .pager {
+  padding: 12px 0 0;
+}
+
 @media (prefers-reduced-motion: no-preference) {
   .table__row--click,
   .list-row {

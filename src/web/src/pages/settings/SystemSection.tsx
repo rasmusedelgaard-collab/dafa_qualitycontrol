@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { qk, useApi } from '../../app/context';
 import { Link } from 'react-router-dom';
-import { Button, Card, CardTitle, EmptyState, ErrorState, Modal, Segmented, SkeletonRows, Table, useToast, type Column } from '../../components';
+import { Button, Card, CardTitle, EmptyState, ErrorState, Modal, Segmented, SkeletonRows, PagedTable, useToast, type Column } from '../../components';
 import type { OutboxMessage } from '../../api/types';
 import { formatDateTime } from '../../lib/dates';
 import { useT } from '../../i18n';
@@ -58,7 +58,7 @@ export function SystemSection() {
         ) : (
           <>
             <p className="caption">Open an e-mail to read it.</p>
-            <Table caption="E-mail outbox" columns={outboxColumns} rows={outbox.data ?? []} rowKey={(m) => m.id} onRowClick={setShown} />
+            <PagedTable tableId="admin-outbox" caption="E-mail outbox" columns={outboxColumns} rows={outbox.data ?? []} rowKey={(m) => m.id} onRowClick={setShown} />
           </>
         )}
       </Card>

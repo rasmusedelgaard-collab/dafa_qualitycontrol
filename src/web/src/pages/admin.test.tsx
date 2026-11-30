@@ -23,9 +23,11 @@ describe('audit log, data retention and personal data (T20)', () => {
     const table = await screen.findByRole('table', { name: 'Audit log' });
     expect(within(table).getAllByRole('row').length).toBeGreaterThan(1);
 
-    const type = screen.getByRole('combobox', { name: 'Entity type' });
-    await waitFor(() => expect(within(type).getByRole('option', { name: 'Site' })).toBeInTheDocument());
-    await user.selectOptions(type, 'Site');
+    // The entity types come from the audit options.
+    await user.click(screen.getByRole('button', { name: /^Entity type: / }));
+    const types = await screen.findByRole('listbox', { name: 'Entity type' });
+    await waitFor(() => expect(within(types).getByRole('option', { name: 'Site' })).toBeInTheDocument());
+    await user.click(within(types).getByRole('option', { name: 'Site' }));
     const row = await within(screen.getByRole('table', { name: 'Audit log' })).findByText(/1 change/);
     await user.click(row);
     const dialog = await screen.findByRole('dialog');

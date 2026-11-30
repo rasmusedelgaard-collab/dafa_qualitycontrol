@@ -57,6 +57,7 @@ public sealed class MeService
         SupplierId = profile.SupplierId,
         SupplierName = profile.SupplierName,
         Language = LanguageCodes.ToCode(profile.Language),
+        Theme = Themes.Normalize(profile.Theme),
         AuthMode = authMode
     };
 
@@ -71,6 +72,19 @@ public sealed class MeService
         var profile = await _currentUser.GetProfileAsync(cancellationToken);
         var user = await _db.Users.FirstAsync(u => u.Id == profile.UserId, cancellationToken);
         user.Language = language;
+        await _db.SaveChangesAsync(cancellationToken);
+    }
+
+    public async Task SetThemeAsync(string? theme, CancellationToken cancellationToken)
+    {
+        var value = (theme ?? "").Trim().ToLowerInvariant();
+        if (!Themes.IsValid(value))
+        {
+            throw new InputValidationException("theme", "Theme must be one of light, dark, system.");
+        }
+        var profile = await _currentUser.GetProfileAsync(cancellationToken);
+        var user = await _db.Users.FirstAsync(u => u.Id == profile.UserId, cancellationToken);
+        user.Theme = value;
         await _db.SaveChangesAsync(cancellationToken);
     }
 

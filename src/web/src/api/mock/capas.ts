@@ -14,7 +14,7 @@ import type {
   Text,
 } from '../types';
 import { CAPA_ACTION_KINDS, SEVERITIES } from '../types';
-import { canSeeSite, newId, nowIso, type MockDb, type MockUser } from './db';
+import { canSeeSite, MAX_PAGE_SIZE, newId, nowIso, type MockDb, type MockUser } from './db';
 import { fail, invalid, type MockContext } from './mockApi';
 import { notifyCapaEscalated } from './supplierNotify';
 
@@ -427,7 +427,7 @@ export function capasApi(ctx: MockContext): CapasApi {
       const u = internal();
       const rows = filtered(query, u);
       const page = Math.max(1, query.page ?? 1);
-      const size = Math.min(200, Math.max(1, query.pageSize ?? 50));
+      const size = Math.min(MAX_PAGE_SIZE, Math.max(1, query.pageSize ?? 50));
       const today = todayIso();
       return { items: rows.slice((page - 1) * size, page * size).map((c) => toListItem(db, c, today)), total: rows.length, page, pageSize: size };
     },

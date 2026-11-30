@@ -2,7 +2,7 @@
 // production order per day and a purchase order every other day, two weeks back to ten days ahead.
 import type { Api } from '../api';
 import type { Order, Site } from '../types';
-import { canSeeSite, newId, type MockDb } from './db';
+import { canSeeSite, MAX_PAGE_SIZE, newId, type MockDb } from './db';
 import { fail, type MockContext } from './mockApi';
 
 const ITEMS = [
@@ -141,7 +141,7 @@ export function ordersApi(ctx: MockContext): OrdersApi {
         .filter((o) => !q || [o.orderNo, o.itemNo, o.itemName, o.customerName ?? '', o.supplierName ?? ''].some((v) => v.toLowerCase().includes(q)))
         .sort((a, b) => (b.plannedStart ?? '').localeCompare(a.plannedStart ?? '') || b.orderNo.localeCompare(a.orderNo));
       const page = Math.max(1, query.page ?? 1);
-      const size = Math.min(100, Math.max(1, query.pageSize ?? 25));
+      const size = Math.min(MAX_PAGE_SIZE, Math.max(1, query.pageSize ?? 25));
       return { items: rows.slice((page - 1) * size, page * size), total: rows.length, page, pageSize: size };
     },
     lookupOrder: async (code) => {

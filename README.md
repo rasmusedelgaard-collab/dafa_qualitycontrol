@@ -36,6 +36,11 @@ Release 3 adds supplier access (Entra External ID), data retention, anonymisatio
 and prepares production on Azure (`infra/main.bicep`, manual deploy workflow, `docs/RUNBOOK.md`; not
 deployed yet).
 
+Release 4 batch A adds a **Suppliers** page under Manage, global search in the top bar (Ctrl/Cmd+K),
+dashboards with searchable filters, a custom period and drill-down into the registers, heading
+filters, 50 rows per page with a page-size choice on every table, tables that turn into cards
+instead of scrolling sideways, a reordered My work, and a light/dark/system theme per user.
+
 The final review (T22) added browser security headers and a guard against demo sign-in with
 production settings, updated vulnerable packages, made numbers and dates follow the user's language
 (decimal comma in Danish, Polish and Italian), and translated the remaining sign-in and start-up
@@ -161,18 +166,23 @@ his open inspections (in progress or returned) and the tiles to start one.
    the **CAPA** register filters by site, status, severity, responsible and overdue, and exports CSV.
 
 **5. Look around as Sara (5 min).** Switch to **Sara Dahl**.
-1. **Dashboards**: six months of demo history. Change the **Period** (for example *12 months*), the
-   site and the inspection type; switch the trend metric; **Show as table**; **Export CSV**. The
-   **CAPAs** card links into the register.
+1. **Dashboards**: six months of demo history. Change the **Period** (for example *12 months*, or
+   **Custom** with your own dates), the site and the inspection type (type in the list to narrow it);
+   switch the trend metric; **Show as table**; **Export CSV**. Click a bar in **Top defects** to
+   open those defects, a tile to open its inspections, a month to look at that month only, a site
+   row to show that site. The **CAPAs** card links into the register.
 2. **Cost of poor quality**: total, labour and material against the previous period; rank defect
    types **by cost** or **by quantity**; pick one **Site** to see its own currency. Click a supplier
    in **By supplier**.
-3. **Suppliers**: the scorecard, lowest score first (the formula is under the title). Sort by a
-   column, open a supplier for its trend, top defects and open CAPAs, and **Export CSV**.
-4. **Checklists**: open *Final inspection – extruded profiles*. Under **Sampling**, **Try a lot size**
+3. **Suppliers** (under Manage): the scorecard, lowest score first (the formula is under the title).
+   Sort by a column or filter in a heading, open a supplier for its trend, top defects and open
+   CAPAs, and **Export CSV**.
+4. **Search** (top bar, or Ctrl/Cmd+K): type an order, item or inspection number, a supplier or a
+   word from a CAPA; arrows and Enter open a hit. **Theme** (user menu): Light, Dark or System.
+5. **Checklists**: open *Final inspection – extruded profiles*. Under **Sampling**, **Try a lot size**
    (for example 500, then 5,000) to see the sample size and the accept/reject numbers per severity.
    **New version** would create a draft to edit and publish.
-5. **Settings**: **Sites and rates** (hourly rate and currency per site), **Defect catalogue** (names
+6. **Settings**: **Sites and rates** (hourly rate and currency per site), **Defect catalogue** (names
    in four languages), **Orders** (order source per site, **Sync now**), **Exchange rates**, **CAPA**
    (the supplier escalation text in four languages), and
    **System**: the audit log, **Run jobs now** and the **E-mail outbox**. Click an e-mail to read

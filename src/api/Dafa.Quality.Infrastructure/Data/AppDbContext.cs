@@ -49,6 +49,7 @@ public sealed partial class AppDbContext : DbContext, IAppDbContext
             e.Property(x => x.Email).HasMaxLength(320);
             e.Property(x => x.Initials).HasMaxLength(8);
             e.Property(x => x.JobTitle).HasMaxLength(200);
+            e.Property(x => x.Theme).HasMaxLength(8);
             e.Property(x => x.ExternalId).HasMaxLength(200);
             e.HasIndex(x => x.ExternalId).IsUnique();
             e.HasIndex(x => x.Email);

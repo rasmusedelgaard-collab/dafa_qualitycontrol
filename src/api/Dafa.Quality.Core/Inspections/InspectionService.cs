@@ -42,7 +42,7 @@ public sealed class InspectionService
         var profile = await InternalAsync(ct);
         var q = Filter(query, profile);
         var page = Math.Max(1, query.Page);
-        var size = Math.Clamp(query.PageSize, 1, 100);
+        var size = Math.Clamp(query.PageSize, 1, Paging.MaxPageSize);
         var total = await q.CountAsync(ct);
         var rows = await q.OrderByDescending(i => i.CreatedAt).Skip((page - 1) * size).Take(size).ToListAsync(ct);
         var ids2 = rows.Select(r => r.Id).ToList();
@@ -106,6 +106,18 @@ public sealed class InspectionService
         {
             q = q.Where(i => i.InspectorId == profile.UserId);
         }
+        if (query.SupplierId is Guid supplierId)
+        {
+            q = q.Where(i => i.SupplierId == supplierId);
+        }
+        if (query.ProductTypeId is Guid productTypeId)
+        {
+            q = q.Where(i => i.ProductTypeId == productTypeId);
+        }
+        if (query.InspectorId is Guid inspectorId)
+        {
+            q = q.Where(i => i.InspectorId == inspectorId);
+        }
         var statuses = (query.Status ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
             .Select(s => Enum.TryParse<InspectionStatus>(s, true, out var st) ? (InspectionStatus?)st : null).Where(s => s.HasValue).Select(s => s!.Value).ToList();
         if (statuses.Count > 0)
@@ -116,15 +128,33 @@ public sealed class InspectionService
         {
             q = q.Where(i => i.Result == result);
         }
-        if (query.From is DateOnly from)
+        if (DateBases.IsCompleted(query.DateBasis))
         {
-            var start = from.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc);
-            q = q.Where(i => i.CreatedAt >= start);
+            // The dashboards' period: approved (or approved and closed) inspections, by approval time.
+            q = q.Where(i => (i.Status == InspectionStatus.Approved || i.Status == InspectionStatus.Closed) && i.ApprovedAt != null);
+            if (query.From is DateOnly from)
+            {
+                var start = from.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc);
+                q = q.Where(i => i.ApprovedAt >= start);
+            }
+            if (query.To is DateOnly to)
+            {
+                var end = to.AddDays(1).ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc);
+                q = q.Where(i => i.ApprovedAt < end);
+            }
         }
-        if (query.To is DateOnly to)
+        else
         {
-            var end = to.AddDays(1).ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc);
-            q = q.Where(i => i.CreatedAt < end);
+            if (query.From is DateOnly from)
+            {
+                var start = from.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc);
+                q = q.Where(i => i.CreatedAt >= start);
+            }
+            if (query.To is DateOnly to)
+            {
+                var end = to.AddDays(1).ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc);
+                q = q.Where(i => i.CreatedAt < end);
+            }
         }
         var text = (query.Q ?? "").Trim();
         if (text.Length > 0)
@@ -250,7 +280,7 @@ public sealed class InspectionService
         else
         {
             v.Require(input.SiteId is not null, "siteId", "Choose the site.");
-            v.Require(!string.IsNullOrWhiteSpace(input.OrderNo) || !string.IsNullOrWhiteSpace(input.ItemName), "orderNo", "Give an order number or an item name.");
+            v.Require(!string.IsNullOrWhiteSpace(input.OrderNo), "orderNo", "Give the order number.");
             v.Require((input.OrderNo ?? "").Trim().Length <= 64, "orderNo", "Order number can be at most 64 characters.");
             v.Require((input.ItemNo ?? "").Trim().Length <= 64, "itemNo", "Item number can be at most 64 characters.");
             v.Require((input.ItemName ?? "").Trim().Length <= 300, "itemName", "Item name can be at most 300 characters.");

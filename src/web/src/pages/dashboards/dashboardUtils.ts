@@ -2,7 +2,7 @@
 import { useSearchParams } from 'react-router-dom';
 import type { DashboardQuery, SupplierRating, SupplierScore } from '../../api/types';
 import { useI18n, type MessageKey, type Translate } from '../../i18n';
-import { addDays, addMonths, todayIso } from '../../lib/dates';
+import { addDays, addMonths, formatDate, todayIso } from '../../lib/dates';
 import { formatNumber } from '../../lib/displayFormat';
 import { formatMoney, formatMoneyCompact, type Tone } from '../../lib/format';
 import { CRITICAL_PENALTY, OVERDUE_CAPA_PENALTY } from '../../lib/kpi';
@@ -36,36 +36,94 @@ export function presetRange(preset: Preset, today = todayIso()): { from: string;
 
 /** Address parameter of each filter. */
 const PARAM = { siteId: 'site', inspectionTypeId: 'type', productTypeId: 'product', supplierId: 'supplier' } as const;
-type FilterKey = keyof typeof PARAM;
+export type FilterKey = keyof typeof PARAM;
 
-/** The dashboard filters, kept in the address so the tabs and the supplier drill-in share them. */
+/** Longest custom period the API accepts (24 months plus a leap day, DashboardService.MaxDays). */
+export const MAX_DAYS = 732;
+const ISO = /^\d{4}-\d{2}-\d{2}$/;
+
+/** Days from `from` to `to`, both inclusive. */
+export function daysBetween(from: string, to: string): number {
+  return Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000) + 1;
+}
+
+/** Why a custom period cannot be used, or null. */
+export function rangeProblem(from: string, to: string): 'order' | 'long' | null {
+  if (from > to) return 'order';
+  if (daysBetween(from, to) > MAX_DAYS) return 'long';
+  return null;
+}
+
+/**
+ * The dashboard filters, kept in the address so the tabs, the supplier pages and a shared link
+ * show the same thing: `p` (preset) or `from`/`to` (custom period), and the four filters.
+ */
 export function useDashboardFilters() {
   const [params, setParams] = useSearchParams();
   const raw = params.get('p');
-  const preset: Preset = PRESETS.some((p) => p.value === raw) ? (raw as Preset) : '90d';
+  const from = params.get('from') ?? '';
+  const to = params.get('to') ?? '';
+  const custom = ISO.test(from) && ISO.test(to) && rangeProblem(from, to) === null;
+  const preset: Preset | 'custom' = custom ? 'custom' : PRESETS.some((p) => p.value === raw) ? (raw as Preset) : '90d';
   const filters: Pick<DashboardQuery, FilterKey> = {
     siteId: params.get(PARAM.siteId) || undefined,
     inspectionTypeId: params.get(PARAM.inspectionTypeId) || undefined,
     productTypeId: params.get(PARAM.productTypeId) || undefined,
     supplierId: params.get(PARAM.supplierId) || undefined,
   };
-  const update = (key: string, value: string | undefined) =>
+  const update = (patch: Record<string, string | undefined>) =>
     setParams(
       (prev) => {
         const next = new URLSearchParams(prev);
-        if (value) next.set(key, value);
-        else next.delete(key);
+        for (const [key, value] of Object.entries(patch)) {
+          if (value) next.set(key, value);
+          else next.delete(key);
+        }
         return next;
       },
       { replace: true },
     );
+  const range = custom ? { from, to } : presetRange(preset as Preset);
   return {
     preset,
+    range,
     filters,
-    query: { ...presetRange(preset), ...filters } as DashboardQuery,
-    setPreset: (p: Preset) => update('p', p === '90d' ? undefined : p),
-    setFilter: (key: FilterKey, value: string | undefined) => update(PARAM[key], value),
+    query: { ...range, ...filters } as DashboardQuery,
+    /** Any of the four filters set (the period does not count). */
+    filtered: Object.values(filters).some(Boolean),
+    setPreset: (p: Preset) => update({ p: p === '90d' ? undefined : p, from: undefined, to: undefined }),
+    /** A custom period (both days inclusive); the caller checks it with rangeProblem first. */
+    setRange: (f: string, t: string) => update({ from: f, to: t, p: undefined }),
+    setFilter: (key: FilterKey, value: string | undefined) => update({ [PARAM[key]]: value }),
+    clearFilters: () => update({ site: undefined, type: undefined, product: undefined, supplier: undefined }),
   };
+}
+
+/** The register address of what a dashboard figure counts (drill-down): same filters, same period. */
+export function registerLink(path: '/inspections' | '/defects', query: DashboardQuery, extra: Record<string, string | undefined> = {}, completed = true): string {
+  const sp = new URLSearchParams();
+  const add = (k: string, v: string | undefined) => {
+    if (v) sp.set(k, v);
+  };
+  if (completed) {
+    add('basis', 'completed');
+    add('from', query.from);
+    add('to', query.to);
+  }
+  add('site', query.siteId);
+  add(path === '/defects' ? 'itype' : 'type', query.inspectionTypeId);
+  add('product', query.productTypeId);
+  add('supplier', query.supplierId);
+  for (const [k, v] of Object.entries(extra)) add(k, v);
+  const s = sp.toString();
+  return s ? `${path}?${s}` : path;
+}
+
+/** The first and last day of a month ("2026-09"), cut to the period. */
+export function monthRange(yearMonth: string, period: { from?: string; to?: string }): { from: string; to: string } {
+  const first = `${yearMonth}-01`;
+  const last = addDays(addMonths(first, 1), -1);
+  return { from: period.from && period.from > first ? period.from : first, to: period.to && period.to < last ? period.to : last };
 }
 
 // ----- Formatting -----
@@ -138,3 +196,9 @@ export function sortSuppliers(rows: SupplierScore[], sort: string): SupplierScor
   });
 }
 
+/** "1 Sep 2026 – 30 Nov 2026, compared with …" */
+export function usePeriodText() {
+  const { t } = useI18n();
+  return (d: { from: string; to: string; previousFrom: string; previousTo: string }) =>
+    t('dash.subtitle', { from: formatDate(d.from), to: formatDate(d.to), prevFrom: formatDate(d.previousFrom), prevTo: formatDate(d.previousTo) });
+}

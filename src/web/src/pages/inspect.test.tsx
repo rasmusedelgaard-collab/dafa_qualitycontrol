@@ -29,6 +29,39 @@ describe('inspect', () => {
     expect(list.items[0]).toMatchObject({ status: 'Approved', result: 'Fail' });
   });
 
+  it('needs the order number when the order is entered by hand', async () => {
+    const { api } = renderApp('/inspect/new');
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: /Li Wei/ }));
+    await user.click(await screen.findByRole('radio', { name: 'In-line' }));
+    await user.click(await screen.findByRole('button', { name: 'Enter by hand' }));
+    const orderNo = await screen.findByLabelText('Order number');
+    expect(orderNo).toBeRequired();
+    expect(screen.queryByText(/Order number \(optional\)/)).not.toBeInTheDocument();
+    await screen.findByText(/\(v1\)/);
+    await user.click(screen.getByRole('button', { name: 'Start inspection' }));
+    expect(await screen.findByText('Give the order number.')).toBeInTheDocument();
+    expect((await api.getInspections()).total).toBe(0);
+    await user.type(orderNo, 'PO-HAND-1');
+    await user.type(screen.getByLabelText('Lot size'), '40');
+    await user.click(screen.getByRole('button', { name: 'Start inspection' }));
+    await waitFor(async () => expect((await api.getInspections()).items[0]).toMatchObject({ orderNo: 'PO-HAND-1' }));
+  });
+
+  it('starts from an order found in global search', async () => {
+    const { api } = renderApp('/');
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: /Li Wei/ }));
+    const order = (await api.searchOrders({ kind: 'Purchase', pageSize: 1 })).items[0]!;
+    const box = await screen.findByRole('combobox', { name: 'Search everything' });
+    await user.type(box, order.orderNo);
+    const option = await screen.findByRole('option', { name: new RegExp(order.orderNo) });
+    await user.click(option);
+    expect(await screen.findByRole('heading', { name: 'New inspection', level: 1 })).toBeInTheDocument();
+    expect(await screen.findByText(order.orderNo, { exact: false, selector: 'strong' })).toBeInTheDocument();
+    expect(screen.getByRole('radio', { name: 'Incoming goods' })).toBeChecked();
+  });
+
   it('lists my open inspections', async () => {
     renderApp('/inspections');
     const user = userEvent.setup();

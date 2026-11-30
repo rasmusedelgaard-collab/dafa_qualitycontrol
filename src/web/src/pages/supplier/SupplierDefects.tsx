@@ -1,14 +1,15 @@
 import { useDeferredValue, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import type { Severity, SupplierDefect } from '../../api/types';
 import { SEVERITIES } from '../../api/types';
 import { qk, useApi } from '../../app/context';
-import { Card, ChipSelect, EmptyState, ErrorState, Pill, SkeletonRows, Table, TextInput, type Column } from '../../components';
+import { Card, ChipSelect, EmptyState, ErrorState, Pager, Pill, SkeletonRows, Table, TextInput, usePaging, type Column } from '../../components';
 import { useT, type MessageKey } from '../../i18n';
 import { formatDate } from '../../lib/dates';
 import { SEVERITY_TONE } from '../inspect/labels';
 import { formatNumber } from '../../lib/displayFormat';
+import { useUrlSearchText } from '../../lib/urlFilters';
 
 const describe = (d: SupplierDefect) => (d.defectTypeName && d.defectTypeName !== d.description ? `${d.defectTypeName}: ${d.description}` : d.description);
 
@@ -17,10 +18,13 @@ export function SupplierDefectList() {
   const api = useApi();
   const t = useT();
   const navigate = useNavigate();
-  const [q, setQ] = useState('');
+  const [params] = useSearchParams();
+  const [q, setQ] = useUrlSearchText(params.get('q') ?? undefined);
   const [severity, setSeverity] = useState<Severity | ''>('');
   const search = useDeferredValue(q.trim());
-  const query = { q: search || undefined, severity: severity || undefined, pageSize: 200 };
+  const filters = { q: search || undefined, severity: severity || undefined };
+  const paging = usePaging('supplier-defects', JSON.stringify(filters));
+  const query = { ...filters, page: paging.page, pageSize: paging.pageSize };
   const list = useQuery({ queryKey: qk.supplier('defects', query), queryFn: () => api.getSupplierDefects(query) });
   const columns: Column<SupplierDefect>[] = [
     { key: 'date', header: t('defect.date'), className: 'nowrap', render: (d) => formatDate(d.createdAt) },
@@ -52,7 +56,7 @@ export function SupplierDefectList() {
         ) : (
           <>
             <div className="hide-phone">
-              <Table caption={t('nav.defects')} columns={columns} rows={list.data!.items} rowKey={(d) => d.id} onRowClick={(d) => navigate(`/inspections/${d.inspectionId}`)} minWidth={900} />
+              <Table caption={t('nav.defects')} columns={columns} rows={list.data!.items} rowKey={(d) => d.id} onRowClick={(d) => navigate(`/inspections/${d.inspectionId}`)} />
             </div>
             <ul className="inspection-cards show-phone" aria-label={t('nav.defects')}>
               {list.data!.items.map((d) => (
@@ -74,6 +78,7 @@ export function SupplierDefectList() {
                 </li>
               ))}
             </ul>
+            <Pager total={list.data!.total} paging={paging} label={t('nav.defects')} />
           </>
         )}
       </Card>

@@ -21,6 +21,10 @@ import { App } from './App';
 import { ApiProvider } from './app/context';
 import { createQueryClient } from './app/queryClient';
 import { ToastProvider } from './components';
+import { applyTheme, readStoredTheme } from './lib/theme';
+
+// theme-init.js already set the colours; this also follows the device when the choice is "system".
+applyTheme(readStoredTheme());
 
 const queryClient = createQueryClient();
 

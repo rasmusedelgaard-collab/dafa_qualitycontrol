@@ -21,6 +21,13 @@ public sealed partial class AppDbContext
     public DbSet<NumberSequence> Sequences => Set<NumberSequence>();
     public DbSet<Capa> Capas => Set<Capa>();
     public DbSet<CapaAction> CapaActions => Set<CapaAction>();
+    public DbSet<AqlSwitchState> AqlSwitchStates => Set<AqlSwitchState>();
+    public DbSet<AqlSwitchEvent> AqlSwitchEvents => Set<AqlSwitchEvent>();
+    public DbSet<ApprovalRecord> Approvals => Set<ApprovalRecord>();
+    public DbSet<Concession> Concessions => Set<Concession>();
+    public DbSet<Ncr> Ncrs => Set<Ncr>();
+    public DbSet<NcrReview> NcrReviews => Set<NcrReview>();
+    public DbSet<NcrBoardMember> NcrBoardMembers => Set<NcrBoardMember>();
 
     partial void ConfigureDomainConventions(ModelConfigurationBuilder configurationBuilder)
     {
@@ -36,6 +43,10 @@ public sealed partial class AppDbContext
         configurationBuilder.Properties<CapaActionKind>().HaveConversion<string>().HaveMaxLength(16);
         configurationBuilder.Properties<RetentionAction>().HaveConversion<string>().HaveMaxLength(24);
         configurationBuilder.Properties<MasterDataSource>().HaveConversion<string>().HaveMaxLength(16);
+        configurationBuilder.Properties<AqlSeverity>().HaveConversion<string>().HaveMaxLength(16);
+        configurationBuilder.Properties<ConcessionStatus>().HaveConversion<string>().HaveMaxLength(16);
+        configurationBuilder.Properties<NcrStatus>().HaveConversion<string>().HaveMaxLength(16);
+        configurationBuilder.Properties<BoardRole>().HaveConversion<string>().HaveMaxLength(16);
     }
 
     partial void ConfigureDomain(ModelBuilder modelBuilder)
@@ -141,6 +152,9 @@ public sealed partial class AppDbContext
             e.HasIndex(x => x.CreatedAt);
             e.HasIndex(x => x.OrderNo);
             e.HasIndex(x => new { x.SupplierId, x.SharedWithSupplierAt });
+            e.Property(x => x.SamplingSeverity).HasConversion<string>().HasMaxLength(16);
+            e.Property(x => x.SecondApprovalReasons).HasMaxLength(200);
+            e.HasIndex(x => x.OriginalInspectionId);
         });
         modelBuilder.Entity<InspectionAnswer>(e =>
         {
@@ -207,6 +221,81 @@ public sealed partial class AppDbContext
             e.HasIndex(x => x.DefectId);
             e.HasIndex(x => x.SupplierId);
         });
+        modelBuilder.Entity<AqlSwitchState>(e =>
+        {
+            e.ToTable("AqlSwitchStates");
+            e.Property(x => x.RecentLots).HasMaxLength(8);
+            e.Property(x => x.Version).IsConcurrencyToken();
+            e.HasIndex(x => new { x.SupplierId, x.ProductTypeId, x.InspectionTypeId }).IsUnique();
+        });
+        modelBuilder.Entity<AqlSwitchEvent>(e =>
+        {
+            e.ToTable("AqlSwitchEvents");
+            e.Property(x => x.Kind).HasMaxLength(16);
+            e.Property(x => x.InspectionNumber).HasMaxLength(20);
+            e.Property(x => x.Text).HasMaxLength(1000);
+            e.HasIndex(x => new { x.StateId, x.At });
+        });
+        modelBuilder.Entity<ApprovalRecord>(e =>
+        {
+            e.ToTable("ApprovalRecords");
+            e.Property(x => x.EntityType).HasMaxLength(32);
+            e.Property(x => x.Decision).HasMaxLength(16);
+            e.Property(x => x.Result).HasConversion<string>().HasMaxLength(20);
+            e.Property(x => x.Comment).HasMaxLength(2000);
+            e.HasIndex(x => new { x.EntityType, x.EntityId });
+        });
+        modelBuilder.Entity<Concession>(e =>
+        {
+            e.ToTable("Concessions");
+            e.Property(x => x.Number).HasMaxLength(20);
+            e.Property(x => x.ItemNo).HasMaxLength(64);
+            e.Property(x => x.ItemName).HasMaxLength(300);
+            e.Property(x => x.LotNo).HasMaxLength(64);
+            e.Property(x => x.Unit).HasMaxLength(16);
+            e.Property(x => x.Deviation).HasMaxLength(2000);
+            e.Property(x => x.Reason).HasMaxLength(2000);
+            e.Property(x => x.CustomerReference).HasMaxLength(100);
+            e.Property(x => x.DecisionComment).HasMaxLength(2000);
+            e.Property(x => x.Version).IsConcurrencyToken();
+            e.HasIndex(x => x.Number).IsUnique();
+            e.HasIndex(x => new { x.SiteId, x.Status });
+            e.HasIndex(x => x.InspectionId);
+            e.HasIndex(x => x.NcrId);
+        });
+        modelBuilder.Entity<Ncr>(e =>
+        {
+            e.ToTable("Ncrs");
+            e.Property(x => x.Number).HasMaxLength(20);
+            e.Property(x => x.OrderNo).HasMaxLength(64);
+            e.Property(x => x.ItemNo).HasMaxLength(64);
+            e.Property(x => x.ItemName).HasMaxLength(300);
+            e.Property(x => x.Unit).HasMaxLength(16);
+            e.Property(x => x.Location).HasMaxLength(200);
+            e.Property(x => x.Description).HasMaxLength(4000);
+            e.Property(x => x.Disposition).HasConversion<string>().HasMaxLength(20);
+            e.Property(x => x.DecisionComment).HasMaxLength(2000);
+            e.Property(x => x.ClosureComment).HasMaxLength(2000);
+            e.Property(x => x.Version).IsConcurrencyToken();
+            e.HasIndex(x => x.Number).IsUnique();
+            e.HasIndex(x => new { x.SiteId, x.Status });
+            e.HasIndex(x => x.InspectionId);
+            e.HasIndex(x => x.DefectId);
+            e.HasIndex(x => new { x.SupplierId, x.SharedWithSupplierAt });
+        });
+        modelBuilder.Entity<NcrReview>(e =>
+        {
+            e.ToTable("NcrReviews");
+            e.Property(x => x.Recommendation).HasConversion<string>().HasMaxLength(20);
+            e.Property(x => x.Comment).HasMaxLength(2000);
+            e.HasIndex(x => x.NcrId);
+            e.HasIndex(x => x.UserId);
+        });
+        modelBuilder.Entity<NcrBoardMember>(e =>
+        {
+            e.ToTable("NcrBoardMembers");
+            e.HasIndex(x => new { x.SiteId, x.Role, x.UserId }).IsUnique();
+        });
         modelBuilder.Entity<CapaAction>(e =>
         {
             e.ToTable("CapaActions");
@@ -235,6 +324,18 @@ public sealed partial class AppDbContext
                 case Capa capa:
                     capa.Version = Guid.NewGuid();
                     capa.UpdatedAt = DateTime.UtcNow;
+                    break;
+                case Concession concession:
+                    concession.Version = Guid.NewGuid();
+                    concession.UpdatedAt = DateTime.UtcNow;
+                    break;
+                case Ncr ncr:
+                    ncr.Version = Guid.NewGuid();
+                    ncr.UpdatedAt = DateTime.UtcNow;
+                    break;
+                case AqlSwitchState state:
+                    state.Version = Guid.NewGuid();
+                    state.UpdatedAt = DateTime.UtcNow;
                     break;
                 case NumberSequence sequence:
                     sequence.Version = Guid.NewGuid();

@@ -507,6 +507,7 @@ public sealed class RetentionService
             var defects = await _db.Defects.Where(d => ids.Contains(d.InspectionId)).ToListAsync(ct);
             var photos = await _db.Photos.Where(p => ids.Contains(p.InspectionId)).ToListAsync(ct);
             var signatures = await _db.Signatures.Where(s => ids.Contains(s.InspectionId)).ToListAsync(ct);
+            var approvals = await _db.Approvals.Where(a => a.EntityType == "Inspection" && ids.Contains(a.EntityId)).ToListAsync(ct);
             foreach (var inspection in inspections)
             {
                 var myPhotos = photos.Where(p => p.InspectionId == inspection.Id).ToList();
@@ -540,6 +541,7 @@ public sealed class RetentionService
                 _db.Defects.RemoveRange(myDefects);
                 _db.Photos.RemoveRange(myPhotos);
                 _db.Signatures.RemoveRange(mySignatures);
+                _db.Approvals.RemoveRange(approvals.Where(a => a.EntityId == inspection.Id));
                 _db.Inspections.Remove(inspection);
                 removed.Inspections++;
                 removed.Defects += myDefects.Count;

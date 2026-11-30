@@ -27,6 +27,11 @@ export function InspectionCards({ rows, caption, className }: { rows: Inspection
                   {t(`result.${x.result}` as MessageKey)}
                 </Pill>
               ) : null}
+              {x.originalNumber ? (
+                <Pill small tone="gray">
+                  {t('reinspect.short')}
+                </Pill>
+              ) : null}
               {x.score !== null && x.score !== undefined ? (
                 <Pill small tone="blue">
                   {t('list.score')} {formatNumber(x.score, 1)} %

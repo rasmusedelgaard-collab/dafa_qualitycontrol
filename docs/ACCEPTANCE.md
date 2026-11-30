@@ -180,6 +180,7 @@ migrations instead of EnsureCreated.
 | R3 Retention rules and job | Done | T20 | |
 | R3 Audit reports | Done | Settings › Audit log, CSV | |
 | R3 Azure Bicep for production | Done | `infra/main.bicep` | Compiles and lints in CI. |
+| R4 batch F: re-inspection, AQL switching, second approvals, concessions, NCR | Done | Inspection › Follow-up, Suppliers › Sampling level, Approvals, NCR, Concessions, Settings › Approvals / Sampling switching / NCR board | Concession expiry is shown, not enforced; a discontinued supplier is a warning, not a block. Settings screens in English. |
 | Test deployment on monsterasp.net | Done | `deploy-test.yml`, `docs/DEPLOY_TEST.md` | |
 
 ## 8. Production readiness (from T21)

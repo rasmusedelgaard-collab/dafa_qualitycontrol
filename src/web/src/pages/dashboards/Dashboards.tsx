@@ -195,6 +195,14 @@ export function Dashboards() {
             {d.score && (d.score.scored > 0 || d.score.previousScored > 0) ? (
               <KpiTile label={t('dash.avgScore')} hint={t('dash.avgScoreOf', { n: d.score.scored })} kind="pct" current={d.score.average} previous={d.score.previousAverage} good="up" />
             ) : null}
+            {d.reinspections && d.reinspections.completed > 0 ? (
+              <StatTile
+                label={t('dash.reinspections')}
+                value={formatNumber(d.reinspections.completed)}
+                hint={t('dash.reinspectionsHint', { passed: d.reinspections.passed, rate: pct(d.reinspections.passRate) })}
+                to={inspections({ reinspection: 'only' })}
+              />
+            ) : null}
             <StatTile
               label={t('dash.open')}
               value={formatNumber(d.open.total)}

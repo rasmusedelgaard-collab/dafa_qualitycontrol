@@ -43,7 +43,13 @@ public static class ServiceCollectionExtensions
         services.AddScoped<OrderService>();
         services.AddScoped<IJob, OrderSyncJob>();
         services.AddScoped<TemplateService>();
+        services.AddScoped<Flow.FlowSettingsService>();
+        services.AddScoped<Flow.SwitchingService>();
+        services.AddScoped<FlowNotifier>();
         services.AddScoped<InspectionService>();
+        services.AddScoped<Flow.ConcessionService>();
+        services.AddScoped<Flow.NcrService>();
+        services.AddScoped<Flow.ApprovalSummaryService>();
         services.AddScoped<InspectionMediaService>();
         services.AddScoped<DefectService>();
         services.AddScoped<InspectionReportService>();

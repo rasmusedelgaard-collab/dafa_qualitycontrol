@@ -35,13 +35,15 @@ export function useNavigation(): { inspect: NavItem[]; manage: NavItem[]; tabs: 
   const me = useMe();
   const api = useApi();
   const perms = permissions(me);
-  // Waiting approvals, shown as a badge; refreshed every minute and after each approval.
-  const waiting = useQuery({
-    queryKey: qk.inspections('approvals-count'),
-    queryFn: () => api.getInspections({ status: 'Submitted', pageSize: 1 }),
-    enabled: perms.canApprove,
+  // What waits for this user's decision (first and second approvals, concessions, NCR reviews),
+  // shown as badges; refreshed every minute and after each decision.
+  const summary = useQuery({
+    queryKey: qk.approvalSummary,
+    queryFn: () => api.getApprovalSummary(),
+    enabled: perms.canSeeNcr,
     refetchInterval: 60_000,
-  }).data?.total;
+  }).data;
+  const waiting = summary?.total;
   // CAPA badge: what waits for this user. QC managers and admins: CAPAs waiting for verification;
   // everyone else: their open CAPAs and CAPAs with an open action of theirs. Shared with My work.
   const capaBadge = useQuery({
@@ -63,19 +65,25 @@ export function useNavigation(): { inspect: NavItem[]; manage: NavItem[]; tabs: 
       { to: '/inspections', label: 'nav.inspections', icon: 'clipboard' },
       { to: '/defects', label: 'nav.defects', icon: 'flag' },
       { to: '/capa', label: 'nav.capa', icon: 'wrench', badge: supplierBadge || undefined },
+      { to: '/ncr', label: 'nav.ncr', icon: 'alert' },
     ];
-    return { inspect: items, manage: [], tabs: items };
+    // Four tabs fit a phone; shared NCRs are reached from My work there.
+    return { inspect: items, manage: [], tabs: items.filter((x) => x.to !== '/ncr') };
   }
   const capa: NavItem = { to: '/capa', label: 'nav.capa', icon: 'wrench', badge: capaBadge || undefined };
   const approvals: NavItem = { to: '/approvals', label: 'nav.approvals', icon: 'check', badge: waiting || undefined };
+  // Second approvers by rule and concession approvers need not be QC managers (Release 4, P22).
+  const showApprovals = perms.canApprove || (waiting ?? 0) > 0;
   const inspect: NavItem[] = [
     { to: '/', label: 'nav.home', icon: 'home', end: true },
     ...(perms.canInspect ? [{ to: '/inspect/new', label: 'nav.newInspection' as const, icon: 'scan' as const }] : []),
     { to: '/inspections', label: 'nav.inspections', icon: 'clipboard' },
   ];
   const manage: NavItem[] = [
-    ...(perms.canApprove ? [approvals] : []),
+    ...(showApprovals ? [approvals] : []),
     { to: '/defects', label: 'nav.defects', icon: 'flag' },
+    ...(perms.canSeeNcr ? [{ to: '/ncr', label: 'nav.ncr' as const, icon: 'alert' as const, badge: summary?.ncrReviews || undefined }] : []),
+    ...(perms.canSeeNcr ? [{ to: '/concessions', label: 'nav.concessions' as const, icon: 'tag' as const }] : []),
     ...(perms.canSeeCapa ? [capa] : []),
     ...(perms.canSeeDashboards ? [{ to: '/suppliers', label: 'nav.suppliers' as const, icon: 'building' as const }] : []),
     ...(perms.canSeeDashboards ? [{ to: '/dashboards', label: 'nav.dashboards' as const, icon: 'chart' as const }] : []),
@@ -86,7 +94,7 @@ export function useNavigation(): { inspect: NavItem[]; manage: NavItem[]; tabs: 
     inspect[0]!,
     ...(perms.canInspect ? [{ to: '/inspect/new', label: 'nav.newInspection' as const, icon: 'scan' as const }] : []),
     { to: '/inspections', label: 'nav.inspections', icon: 'clipboard' },
-    ...(perms.canApprove ? [approvals] : [{ to: '/defects', label: 'nav.defects' as const, icon: 'flag' as const }]),
+    ...(showApprovals ? [approvals] : [{ to: '/defects', label: 'nav.defects' as const, icon: 'flag' as const }]),
     // No fifth tab for CAPA: the labels no longer fit at 360-390 px in Danish and Polish. On a
     // phone, CAPA is reached from My work (tile with the count, and the list of my CAPAs).
   ];

@@ -135,6 +135,15 @@ export function SupplierHome() {
               <strong>{t('nav.defects')}</strong>
             </span>
           </Link>
+          {/* Release 4 (P14): NCRs DAFA shared with the supplier. */}
+          <Link to="/ncr" className="home-tile">
+            <span className="tile" aria-hidden="true">
+              <Icon name="alert" />
+            </span>
+            <span className="home-attn__text">
+              <strong>{t('nav.ncr')}</strong>
+            </span>
+          </Link>
         </div>
       </section>
     </div>

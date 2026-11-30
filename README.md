@@ -55,6 +55,12 @@ measurements copy at the start of an inspection, conditional rules (follow-up qu
 photo or comment, notifications, skipped sections) and a weighted score with a pass mark, next to or
 instead of AQL.
 
+Release 4 batch F adds the inspection flow after a result: a linked **re-inspection** after rework
+or sorting (kept out of first-time KPIs), **AQL switching** between normal, tightened and reduced
+inspection per supplier by the ISO 2859-1 rules, **second approvals** by rule (Settings › Approvals),
+**concessions** with their own register, and **NCRs** for material on hold with a review board per
+site, a final disposition, CSV export and optional sharing with the supplier.
+
 The final review (T22) added browser security headers and a guard against demo sign-in with
 production settings, updated vulnerable packages, made numbers and dates follow the user's language
 (decimal comma in Danish, Polish and Italian), and translated the remaining sign-in and start-up
@@ -239,6 +245,29 @@ his open inspections (in progress or returned) and the tiles to start one.
    characteristics per product type; saving makes a new revision, and inspections already started
    keep the limits they copied. The register shows the score under the result, and the quality
    dashboard has an **Average score** tile.
+
+**8. After the result: re-inspection, switching, approvals, concessions and NCRs (6 min).**
+1. As **Sara Dahl**, **Approvals** lists what waits for her: inspections to approve, **Second
+   approvals** and **Concessions waiting for you**. Open the inspection under Second approvals: the
+   banner says Mette changed the result to a better one. **Give second approval** (or **Return**);
+   the **Approvals** card and the PDF show both steps. **Settings › Approvals** sets when a second
+   approval is needed and who gives it.
+2. **Inspections** › **All** › filter **Re-inspections: Only re-inspections**. Open one: the
+   **Follow-up** card links its original (a failed incoming inspection), whose card lists the
+   re-inspection and its result. **Re-inspect** on a failed inspection starts one with the same
+   checklist version and a new sample. **Dashboards** shows re-inspections in their own tile; pass
+   rate and first-pass yield count the original.
+3. **Suppliers** › *Baltic Rubber Compounds* (pick **12 months**, or open it from search): the
+   **Sampling level** card shows **Tightened inspection** for incoming goods, the lots behind it and
+   the history. **Set by hand** (admins) changes it with a reason. A new incoming inspection for
+   Baltic shows the level next to its status and uses the tightened acceptance numbers. **Settings ›
+   Sampling switching** chooses the inspection types and where reduced inspection is allowed.
+4. **NCR** (under Manage): material on hold in every status. Open the one **In review**: the review
+   board's recommendations, **Decide** (use as is needs an approved concession: **Request
+   concession**), **Raise CAPA**, and **Share with supplier**. A decided NCR is closed with what was
+   done. **Concessions** has its own register; a concession needs a first and, by default, a second
+   approval. As **Katarzyna Zielińska**, **NCR** on My work shows the NCR shared with Vistula Foam,
+   read-only.
 
 Henrik Vang (management) sees the dashboards and the register for all sites but cannot inspect or
 approve. Freja Lund (production) can run in-line checks.

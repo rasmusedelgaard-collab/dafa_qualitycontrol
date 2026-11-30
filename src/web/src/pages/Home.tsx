@@ -6,6 +6,7 @@ import { useT } from '../i18n';
 import { InspectionCards } from './inspect/InspectionCards';
 import { CapaCards } from './capa/CapaCards';
 import { capaCountQuery } from '../shell/AppShell';
+import { NcrCards } from './flow/NcrCards';
 
 const OPEN_SHOWN = 5;
 
@@ -33,13 +34,20 @@ export function Home() {
       }),
     enabled: perms.canInspect,
   });
-  // Same query as the Approvals badge in the navigation, so both share one request.
-  const waiting = useQuery({
-    queryKey: qk.inspections('approvals-count'),
-    queryFn: () => api.getInspections({ status: 'Submitted', pageSize: 1 }),
-    enabled: perms.canApprove,
+  // Same query as the Approvals and NCR badges in the navigation, so they share one request:
+  // first and second approvals, concessions and NCR reviews waiting for this user (Release 4).
+  const summary = useQuery({
+    queryKey: qk.approvalSummary,
+    queryFn: () => api.getApprovalSummary(),
+    enabled: perms.canSeeNcr,
     refetchInterval: 60_000,
-  }).data?.total;
+  }).data;
+  const waiting = summary?.total;
+  const reviews = useQuery({
+    queryKey: qk.ncrs('home-review'),
+    queryFn: () => api.getNcrs({ reviewByMe: true, status: 'InReview', pageSize: OPEN_SHOWN }),
+    enabled: perms.canSeeNcr && (summary?.ncrReviews ?? 0) > 0,
+  });
   // Same query as the CAPA badge in the navigation.
   const capaCount = useQuery({
     ...capaCountQuery(api, perms.canRaiseCapa),
@@ -60,7 +68,8 @@ export function Home() {
     capaCount === undefined ? '…' : perms.canRaiseCapa ? (capaCount > 0 ? t('home.verify', { n: capaCount }) : t('home.verifyNone')) : capaCount > 0 ? t('home.capaOpen', { n: capaCount }) : t('home.capasNone');
   const showMyCapas = perms.canSeeCapa && (perms.canRaiseCapa || (myCapas.data?.total ?? 0) > 0);
 
-  const attention = perms.canApprove || perms.canSeeCapa;
+  const showApprovals = perms.canApprove || (waiting ?? 0) > 0;
+  const attention = showApprovals || perms.canSeeCapa;
 
   return (
     <div className="page home">
@@ -90,7 +99,7 @@ export function Home() {
         </h2>
         {attention ? (
           <div className="home-attn">
-            {perms.canApprove ? (
+            {showApprovals ? (
               <Link to="/approvals" className="home-attn__item">
                 <span className={`tile${waiting ? ' tone-amber' : ''}`} aria-hidden="true">
                   <Icon name="check" />
@@ -115,6 +124,22 @@ export function Home() {
               </Link>
             ) : null}
           </div>
+        ) : null}
+        {(reviews.data?.items.length ?? 0) > 0 ? (
+          <Card pad>
+            <CardTitle
+              action={
+                reviews.data!.total > OPEN_SHOWN ? (
+                  <Link to="/ncr?review=1" className="link-btn">
+                    {t('home.showAll', { n: reviews.data!.total })}
+                  </Link>
+                ) : null
+              }
+            >
+              {t('home.ncrReviews')}
+            </CardTitle>
+            <NcrCards caption={t('home.ncrReviews')} rows={reviews.data!.items} />
+          </Card>
         ) : null}
         {perms.canInspect ? (
           <Card pad>
@@ -174,6 +199,8 @@ export function Home() {
         <div className="tiles tiles--small">
           <HomeTile to="/inspections" icon="clipboard" label={t('nav.inspections')} />
           <HomeTile to="/defects" icon="flag" label={t('nav.defects')} />
+          {perms.canSeeNcr ? <HomeTile to="/ncr" icon="alert" label={t('nav.ncr')} /> : null}
+          {perms.canSeeNcr ? <HomeTile to="/concessions" icon="tag" label={t('nav.concessions')} /> : null}
           {perms.canSeeDashboards ? (
             // The phone tab bar has no Dashboards tab; this tile is the way in for QC managers and management.
             <HomeTile to="/dashboards" icon="chart" label={t('nav.dashboards')} />

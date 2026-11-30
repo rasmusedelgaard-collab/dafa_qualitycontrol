@@ -66,6 +66,10 @@ public static class ProblemTypes
     public const string Stale = "https://dafa.dk/problems/stale";
     /// <summary>The defect already has a CAPA that is not closed.</summary>
     public const string CapaExists = "https://dafa.dk/problems/capa-exists";
+    /// <summary>Release 4 (P01): the lot already has a re-inspection that is not completed.</summary>
+    public const string ReinspectionExists = "https://dafa.dk/problems/reinspection-exists";
+    /// <summary>Release 4 (P14): the defect already has an NCR that is not closed.</summary>
+    public const string NcrExists = "https://dafa.dk/problems/ncr-exists";
 }
 
 /// <summary>Collects field errors and throws one <see cref="InputValidationException"/>.</summary>

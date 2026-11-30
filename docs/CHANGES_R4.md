@@ -41,6 +41,13 @@ Status is ticked in this file by the builder of each batch.
 - [x] P10 Conditional logic in checklists: rules on an answer (fail, a choice, a value outside a range) show follow-up questions, require a photo or note, notify someone, or skip a section.
 - [x] P13 Weighted scoring: points per item and section with weights, a score (%) per inspection with a pass threshold, next to or instead of AQL.
 
+## Batch F: inspection flow (2026-11-30)
+
+- [x] P01 Re-inspection after rework or sorting: **Re-inspect** on a completed inspection that failed or has defects on hold, rework or sorting creates a linked re-inspection (same order and lot, same checklist version, a new sample under today's sampling rules). The original lists its re-inspections and their result; the re-inspection names its original. Pass rate, first-pass yield and the supplier score count the original; the dashboard shows re-inspections and their pass rate apart. Register filter "Re-inspections".
+- [x] P06 AQL switching (ISO 2859-1): normal, tightened or reduced inspection per supplier, product type and inspection type with the standard's rules; shown and used when an inspection starts and copied onto it; history per supplier on the supplier page; admin override with a reason (audited); Settings › Sampling switching per inspection type (on for incoming goods by default).
+- [x] P22 Multi-level approvals and concessions: Settings › Approvals rules; a second approver by rule; status "Waiting for second approval"; both approvals in the history and the PDF; concessions with the same approval mechanism and their own register; notifications.
+- [x] P14 NCR with hold review: Open → In review → Decided → Closed; review board per site; final disposition (use as is needs an approved concession, rework and sorting offer a re-inspection); optional CAPA; register under Manage with filters and CSV; notifications; the supplier sees an NCR only when it is shared; My work shows NCRs waiting for my review.
+
 ## Approved additions: full list, defaults and build order
 
 Source: go/no-go page and approval of the instruction-documents mockup.

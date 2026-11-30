@@ -8,6 +8,7 @@ type Concerns = (u: MockUser, s: NotificationAdminSettings) => boolean;
 const internal: Concerns = (u) => !u.isExternal;
 const inspects: Concerns = (u) => !u.isExternal && (u.roles.includes('Inspector') || u.roles.includes('ProductionUser') || u.roles.includes('QcManager'));
 const manages: Concerns = (u) => !u.isExternal && (u.roles.includes('QcManager') || u.roles.includes('Admin'));
+const approves: Concerns = (u, s) => manages(u, s) || (!u.isExternal && u.roles.includes('Management'));
 const getsFailed: Concerns = (u, s) => manages(u, s) || s.failedExtraUserIds.includes(u.id);
 const supplier: Concerns = (u) => u.isExternal;
 
@@ -18,6 +19,11 @@ export const NOTIFICATION_TYPES: { type: NotificationType; kinds: string[]; conc
   { type: 'inspectionReturned', kinds: ['InspectionReturned'], concerns: inspects },
   { type: 'inspectionApproved', kinds: ['InspectionApproved'], concerns: inspects },
   { type: 'checklistAlert', kinds: ['ChecklistAlert'], concerns: internal },
+  { type: 'secondApproval', kinds: ['InspectionSecondApproval'], concerns: approves },
+  { type: 'concessionWaiting', kinds: ['ConcessionWaiting'], concerns: approves },
+  { type: 'concessionDecided', kinds: ['ConcessionDecided'], concerns: internal },
+  { type: 'ncrReview', kinds: ['NcrReview'], concerns: internal },
+  { type: 'ncrDecided', kinds: ['NcrDecided'], concerns: internal },
   { type: 'capaAssigned', kinds: ['CapaAssigned'], concerns: internal },
   { type: 'capaActionAssigned', kinds: ['CapaActionAssigned'], concerns: internal },
   { type: 'capaDue', kinds: ['CapaDueSoon', 'CapaActionDueSoon'], concerns: internal },

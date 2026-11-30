@@ -20,6 +20,7 @@ import { auditApi } from './auditLog';
 import { RETENTION_JOB, retentionApi, runRetention } from './retention';
 import { searchApi } from './search';
 import { mockLogoUrl, settingsApi } from './settings';
+import { flowApi, seedFlowDemo } from './flow';
 
 export interface MockOptions {
   latencyMs?: number;
@@ -78,6 +79,7 @@ export function createMockApi(options: MockOptions = {}): Api & { ctx: MockConte
     seedHistory(db);
     linkDemoCapa(db);
     seedSupplierDemo(db);
+    seedFlowDemo(db);
   }
   supplierNameOf = (user) => (user.isExternal ? (db.suppliers.find((s) => s.id === user.supplierId)?.name ?? null) : null);
   const latency = options.latencyMs ?? 0;
@@ -173,6 +175,7 @@ export function createMockApi(options: MockOptions = {}): Api & { ctx: MockConte
     ...wrap(defects, {}),
     ...wrap(dashboardsApi(ctx), {}),
     ...wrap(capas, {}),
+    ...wrap(flowApi(ctx), { allow: ['getSupplierNcrs', 'getSupplierNcr'] }),
     ...wrap(usersApi(ctx), {}),
     ...wrap(auditApi(ctx), {}),
     ...wrap(retentionApi(ctx), {}),

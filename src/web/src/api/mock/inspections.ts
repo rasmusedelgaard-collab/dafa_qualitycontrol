@@ -1,6 +1,6 @@
 // Inspection endpoints of the mock, with the same rules as InspectionService / InspectionRules.
 import type { Api } from '../api';
-import type { InspectionQuery, Answer, Defect, Id, Inspection, InspectionResult, InspectionSpec, InspectionStatus, InspectionSummary, Photo, SamplingResult, SamplingSettings, SeverityCount, Signature, TemplateContent } from '../types';
+import type { AqlSeverity, SecondApprovalReason, InspectionQuery, Answer, Defect, Id, Inspection, InspectionResult, InspectionSpec, InspectionStatus, InspectionSummary, Photo, SamplingResult, SamplingSettings, SeverityCount, Signature, TemplateContent } from '../types';
 import { checklistState, counts as countsOf, evaluate, factsOf, isNumeric, missing as missingOf, normalizeContent, range, resultByDefects, resultByRule, score as scoreOf, stepOf, usesScore } from '../../lib/checklist';
 import { canSeeSite, MAX_PAGE_SIZE, newId, nowIso, type MockDb, type MockUser } from './db';
 import { fail, invalid, type MockContext } from './mockApi';
@@ -8,6 +8,8 @@ import { computeSampling } from './templates';
 import { placeholderPdf } from './reportPdf';
 import { notifyApproved, notifyFailed, notifyReturned, notifyRule, notifySubmitted } from './notifications';
 import { applySpecifications } from './specifications';
+import { canReinspect, countLot, firstApproval, inspectionFlow, isSecondApprover, notifyFlow, secondApprovalReasons, secondApprovers, stateFor } from './flow';
+import { translate } from '../../i18n';
 
 /** What the mock stores: the inspection without derived fields. */
 export interface MockInspection {
@@ -56,6 +58,14 @@ export interface MockInspection {
   specification?: InspectionSpec | null;
   /** Rule notifications already sent (once per inspection, item and rule). */
   ruleAlerts?: string[];
+  /** Release 4 (P01): the original inspection when this is a re-inspection. */
+  originalInspectionId?: Id | null;
+  /** Release 4 (P06): severity from the supplier's switching state, the state, and whether the lot was counted. */
+  samplingSeverity?: AqlSeverity | null;
+  switchStateId?: Id | null;
+  switchCounted?: boolean;
+  /** Release 4 (P22): why a second approval is needed while it waits for one. */
+  secondApprovalReasons?: SecondApprovalReason[];
 }
 
 const allItems = (c: TemplateContent) => c.sections.flatMap((s) => s.items);
@@ -92,10 +102,15 @@ export function toDto(db: MockDb, i: MockInspection, u: MockUser): Inspection {
   const site = db.sites.find((s) => s.id === i.siteId)!;
   const name = (id: Id | null) => db.users.find((x) => x.id === id)?.name ?? '';
   const editable = isEditable(i, u);
-  const { samplingSettings: _s, returnCount: _r, ruleAlerts: _ra, approvedById, sharedWithSupplierById, answers, photos, signatures, ...rest } = i;
+  const { samplingSettings: _s, returnCount: _r, ruleAlerts: _ra, originalInspectionId: _o, switchStateId: _ss, switchCounted: _sc, secondApprovalReasons: _sr, approvedById, sharedWithSupplierById, answers, photos, signatures, ...rest } = i;
   void _s;
   void _r;
   void _ra;
+  void _o;
+  void _ss;
+  void _sc;
+  void _sr;
+  const { canSecondApprove, canReinspect: reinspectable, ...flow } = inspectionFlow(db, i, u);
   const a = assess(i);
   const visible = (id: string) => !a.state.hiddenItems.has(id);
   return {
@@ -119,11 +134,12 @@ export function toDto(db: MockDb, i: MockInspection, u: MockUser): Inspection {
     hiddenSectionIds: [...a.state.hiddenSections],
     photoRequiredItemIds: [...a.state.photoRequired].filter(visible),
     commentRequiredItemIds: [...a.state.commentRequired].filter(visible),
-    can: { canEdit: editable, canSubmit: editable, canApprove: isApprover(i, u), canDelete: editable && !i.submittedAt, canShare: canShare(i, u) },
+    ...flow,
+    can: { canEdit: editable, canSubmit: editable, canApprove: isApprover(i, u), canDelete: editable && !i.submittedAt, canShare: canShare(i, u), canSecondApprove, canReinspect: reinspectable },
   };
 }
 
-type InspectionsApi = Pick<Api, 'getInspections' | 'exportInspections' | 'downloadReport' | 'getInspection' | 'createInspection' | 'updateInspection' | 'answer' | 'submitInspection' | 'approveInspection' | 'returnInspection' | 'deleteInspection'>;
+type InspectionsApi = Pick<Api, 'reinspect' | 'getInspections' | 'exportInspections' | 'downloadReport' | 'getInspection' | 'createInspection' | 'updateInspection' | 'answer' | 'submitInspection' | 'approveInspection' | 'returnInspection' | 'deleteInspection'>;
 
 export function inspectionsApi(ctx: MockContext): InspectionsApi {
   const { db } = ctx;
@@ -172,6 +188,9 @@ export function inspectionsApi(ctx: MockContext): InspectionsApi {
         }
         return (!query.from || i.createdAt.slice(0, 10) >= query.from) && (!query.to || i.createdAt.slice(0, 10) <= query.to);
       })
+      .filter((i) => (query.reinspection === 'only' ? !!i.originalInspectionId : query.reinspection === 'exclude' ? !i.originalInspectionId : true))
+      .filter((i) => !query.originalInspectionId || i.originalInspectionId === query.originalInspectionId)
+      .filter((i) => !query.secondApprovalForMe || (i.status === 'SecondApproval' && isSecondApprover(db.flow.approvals, u, i.siteId, firstApproval(db, i.id)?.userId ?? null)))
       .filter((i) => !q || [i.number, i.orderNo, i.itemNo, i.itemName, i.templateName].some((v) => v.toLowerCase().includes(q)))
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
     return rows;
@@ -204,6 +223,9 @@ export function inspectionsApi(ctx: MockContext): InspectionsApi {
         result: i.result,
         defectCount: i.defects.length,
         score: assess(i).score?.percent ?? null,
+        originalInspectionId: i.originalInspectionId ?? null,
+        originalNumber: i.originalInspectionId ? (db.inspections.find((x) => x.id === i.originalInspectionId)?.number ?? null) : null,
+        samplingSeverity: i.samplingSeverity ?? null,
         createdAt: i.createdAt,
         submittedAt: i.submittedAt,
         approvedAt: i.approvedAt,
@@ -218,7 +240,7 @@ export function inspectionsApi(ctx: MockContext): InspectionsApi {
         const safe = /^[=+\-@\t\r]/.test(x) ? `'${x}` : x;
         return /[;"\n\r]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
       };
-      const head = ['Number', 'Site', 'Inspection type', 'Status', 'Result', 'Order', 'Item no', 'Item name', 'Supplier', 'Checklist', 'Lot size', 'Sample size', 'Defects', 'Score (%)', 'Inspector', 'Created (UTC)'];
+      const head = ['Number', 'Site', 'Inspection type', 'Status', 'Result', 'Order', 'Item no', 'Item name', 'Supplier', 'Checklist', 'Lot size', 'Sample size', 'Defects', 'Score (%)', 'Inspector', 'Created (UTC)', 'Re-inspection of', 'Sampling severity'];
       const lines = filtered(query, u).map((i) =>
         [
           i.number,
@@ -240,6 +262,8 @@ export function inspectionsApi(ctx: MockContext): InspectionsApi {
           })(),
           db.users.find((x) => x.id === i.inspectorId)?.name,
           i.createdAt.slice(0, 16).replace('T', ' '),
+          i.originalInspectionId ? db.inspections.find((x) => x.id === i.originalInspectionId)?.number : '',
+          i.samplingSeverity ?? '',
         ]
           .map(cell)
           .join(';'),
@@ -310,7 +334,9 @@ export function inspectionsApi(ctx: MockContext): InspectionsApi {
       }
       const lot = input.lotSize ?? defaultLot;
       if (template.sampling.method !== 'None' && !(lot >= 1)) invalid('lotSize', 'Give the lot size: the checklist samples from it.');
-      const sampling = computeSampling(template.sampling, Math.ceil(lot));
+      // Release 4 (P06): the supplier's switching state chooses normal, tightened or reduced.
+      const state = stateFor(db, type.id, base.supplierId, base.productTypeId, template.sampling);
+      const sampling = computeSampling(template.sampling, Math.ceil(lot), state?.severity ?? null);
       const content = normalizeContent(structuredClone(template.content));
       const specification = applySpecifications(db, content, base.productTypeId);
       const year = new Date().getUTCFullYear();
@@ -329,6 +355,8 @@ export function inspectionsApi(ctx: MockContext): InspectionsApi {
         sampling,
         lotSize: lot,
         sampleSize: sampling.sampleSize ?? 0,
+        samplingSeverity: state?.severity ?? null,
+        switchStateId: state?.id ?? null,
         inspectorId: u.id,
         status: 'InProgress',
         computedResult: 'Pass',
@@ -360,7 +388,7 @@ export function inspectionsApi(ctx: MockContext): InspectionsApi {
       if (i.samplingSettings.method !== 'None' && !(input.lotSize >= 1)) invalid('lotSize', 'Give the lot size: the checklist samples from it.');
       if (input.lotSize !== i.lotSize) {
         i.lotSize = input.lotSize;
-        i.sampling = computeSampling(i.samplingSettings, Math.ceil(input.lotSize));
+        i.sampling = computeSampling(i.samplingSettings, Math.ceil(input.lotSize), i.samplingSeverity ?? null);
         i.sampleSize = i.sampling.sampleSize ?? 0;
       }
       i.comment = input.comment?.trim() || null;
@@ -441,7 +469,9 @@ export function inspectionsApi(ctx: MockContext): InspectionsApi {
         i.status = 'Approved';
         i.approvedAt = nowIso();
         if (i.result === 'Fail') notifyFailed(db, i, u);
+        countLot(ctx, i);
       }
+      i.secondApprovalReasons = [];
       touch(i);
       ctx.audit('Inspection', i.id, 'Submitted', `Inspection ${i.number} submitted, result ${label(i.result)}.`);
       return toDto(db, i, u);
@@ -450,34 +480,81 @@ export function inspectionsApi(ctx: MockContext): InspectionsApi {
     approveInspection: async (id, input) => {
       const u = internal();
       const i = find(id, u);
+      const rules = db.flow.approvals;
+      if (i.status === 'SecondApproval') {
+        // Release 4 (P22): the second approval confirms the first approver's result.
+        const first = firstApproval(db, i.id);
+        forbid(isSecondApprover(rules, u, i.siteId, first?.userId ?? null), 'A second approval must be given by another person the approval rules name.');
+        checkVersion(i, input.version);
+        if (input.result && input.result !== i.result) invalid('result', 'The second approval confirms the result; return the inspection to change it.');
+        const at = nowIso();
+        db.flow.approvalRecords.push({ id: newId(), entityType: 'Inspection', entityId: i.id, level: 2, decision: 'Approved', result: i.result, userId: u.id, at, comment: input.comment?.trim() || null, superseded: false });
+        i.status = 'Approved';
+        i.approvedAt = at;
+        i.approvedById = u.id;
+        i.secondApprovalReasons = [];
+        touch(i);
+        ctx.audit('Inspection', i.id, 'Second approval', `Inspection ${i.number} approved as ${label(i.result)} (second approval).`);
+        notifyApproved(db, i, u);
+        countLot(ctx, i);
+        return toDto(db, i, u);
+      }
       forbid(isApprover(i, u), 'Only a QC manager of the site can approve this inspection.');
       checkVersion(i, input.version);
       const r = input.result || i.computedResult;
       if (r !== i.computedResult && !input.comment?.trim()) invalid('comment', 'Explain why the result differs from the computed result.');
-      i.status = 'Approved';
+      const at = nowIso();
+      db.flow.approvalRecords.push({ id: newId(), entityType: 'Inspection', entityId: i.id, level: 1, decision: 'Approved', result: r, userId: u.id, at, comment: input.comment?.trim() || null, superseded: false });
       i.result = r;
       i.overrideComment = input.comment?.trim() || null;
-      i.approvedAt = nowIso();
+      const reasons = secondApprovalReasons(rules, i.computedResult, r, i.defects);
+      if (reasons.length > 0) {
+        i.status = 'SecondApproval';
+        i.secondApprovalReasons = reasons;
+        touch(i);
+        ctx.audit('Inspection', i.id, 'First approval', `Inspection ${i.number} approved as ${label(r)}; waiting for a second approval (${reasons.join(', ')}).`);
+        notifyFlow(db, 'InspectionSecondApproval', secondApprovers(db, i.siteId, u.id).map((x) => x.id), u, `/inspections/${i.id}`, (l) => translate(l, 'flow.notify.secondApproval', { number: i.number }), (l) => reasons.map((x) => translate(l, `approval2.reason.${x}`)).join(', '));
+        return toDto(db, i, u);
+      }
+      i.status = 'Approved';
+      i.approvedAt = at;
       i.approvedById = u.id;
       touch(i);
       ctx.audit('Inspection', i.id, 'Approved', `Inspection ${i.number} approved as ${label(r)}.`);
       notifyApproved(db, i, u);
+      countLot(ctx, i);
       return toDto(db, i, u);
     },
 
     returnInspection: async (id, input) => {
       const u = internal();
       const i = find(id, u);
-      forbid(isApprover(i, u), 'Only a QC manager of the site can return this inspection.');
+      const level = i.status === 'SecondApproval' ? 2 : 1;
+      if (level === 2) forbid(isSecondApprover(db.flow.approvals, u, i.siteId, firstApproval(db, i.id)?.userId ?? null), 'Only a second approver can return this inspection.');
+      else forbid(isApprover(i, u), 'Only a QC manager of the site can return this inspection.');
       checkVersion(i, input.version);
       if (!input.comment?.trim()) invalid('comment', 'Comment is required.');
+      for (const a of db.flow.approvalRecords) if (a.entityId === i.id) a.superseded = true;
+      db.flow.approvalRecords.push({ id: newId(), entityType: 'Inspection', entityId: i.id, level, decision: 'Returned', result: null, userId: u.id, at: nowIso(), comment: input.comment.trim(), superseded: true });
       i.status = 'Returned';
       i.returnComment = input.comment.trim();
       i.returnCount += 1;
+      i.secondApprovalReasons = [];
+      if (level === 2) {
+        i.result = i.computedResult;
+        i.overrideComment = null;
+      }
       touch(i);
-      ctx.audit('Inspection', i.id, 'Returned', `Inspection ${i.number} returned: ${i.returnComment}`);
+      ctx.audit('Inspection', i.id, 'Returned', `Inspection ${i.number} returned${level === 2 ? ' at the second approval' : ''}: ${i.returnComment}`);
       notifyReturned(db, i, u);
       return toDto(db, i, u);
+    },
+
+    reinspect: async (id, input) => {
+      const u = internal();
+      const original = find(id, u);
+      forbid(canReinspect(original, u), 'Only a completed inspection that failed or has defects on hold, rework or sorting can be inspected again.');
+      return toDto(db, startReinspection(ctx, original, u, input?.lotSize ?? null), u);
     },
 
     deleteInspection: async (id) => {
@@ -488,4 +565,71 @@ export function inspectionsApi(ctx: MockContext): InspectionsApi {
       ctx.audit('Inspection', id, 'Deleted', `Inspection ${i.number} deleted before submission.`);
     },
   };
+}
+
+/**
+ * Release 4 (P01): a linked re-inspection of the same order and lot, with the same checklist
+ * version (snapshot) and a new sample under today's switching state. One open re-inspection at a time.
+ */
+export function startReinspection(ctx: MockContext, original: MockInspection, u: MockUser, lotSize: number | null = null): MockInspection {
+  const { db } = ctx;
+  const rootId = original.originalInspectionId ?? original.id;
+  const open = db.inspections.find((x) => x.originalInspectionId === rootId && x.status !== 'Approved' && x.status !== 'Closed');
+  if (open) fail(409, 'Conflict', `A re-inspection is already open (${open.number}).`);
+  const root = db.inspections.find((x) => x.id === rootId) ?? original;
+  const lot = lotSize ?? root.lotSize;
+  if (root.samplingSettings.method !== 'None' && !(lot >= 1)) invalid('lotSize', 'Give the lot size: the checklist samples from it.');
+  const state = root.switchStateId ? db.flow.states.find((x) => x.id === root.switchStateId) : null;
+  const severity = state?.severity ?? root.samplingSeverity ?? null;
+  const sampling = computeSampling(root.samplingSettings, Math.ceil(lot), severity);
+  const year = new Date().getUTCFullYear();
+  const seq = db.inspections.filter((x) => x.number.startsWith(`QC-${year}-`)).length + 1;
+  const i: MockInspection = {
+    id: newId(),
+    number: `QC-${year}-${String(seq).padStart(5, '0')}`,
+    siteId: root.siteId,
+    inspectionTypeId: root.inspectionTypeId,
+    orderId: root.orderId,
+    orderKind: root.orderKind,
+    orderNo: root.orderNo,
+    itemNo: root.itemNo,
+    itemName: root.itemName,
+    productTypeId: root.productTypeId,
+    supplierId: root.supplierId,
+    customerName: root.customerName,
+    templateId: root.templateId,
+    templateName: root.templateName,
+    templateVersion: root.templateVersion,
+    content: structuredClone(root.content),
+    specification: root.specification ?? null,
+    samplingSettings: structuredClone(root.samplingSettings),
+    sampling,
+    lotSize: lot,
+    sampleSize: sampling.sampleSize ?? 0,
+    samplingSeverity: severity,
+    switchStateId: null,
+    originalInspectionId: rootId,
+    inspectorId: u.id,
+    status: 'InProgress',
+    computedResult: 'Pass',
+    result: 'None',
+    overrideComment: null,
+    comment: null,
+    returnComment: null,
+    returnCount: 0,
+    createdAt: nowIso(),
+    submittedAt: null,
+    approvedAt: null,
+    approvedById: null,
+    version: newId(),
+    answers: [],
+    defects: [],
+    photos: [],
+    signatures: [],
+  };
+  i.computedResult = result(i);
+  db.inspections.push(i);
+  ctx.audit('Inspection', i.id, 'Re-inspection started', `Re-inspection ${i.number} of ${root.number} started (${i.templateName} v${i.templateVersion}).`);
+  ctx.audit('Inspection', root.id, 'Re-inspection started', `Re-inspection ${i.number} started after rework or sorting.`);
+  return i;
 }

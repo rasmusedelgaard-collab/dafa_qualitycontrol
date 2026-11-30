@@ -28,19 +28,31 @@ export function codeLetter(lotSize: number, level: AqlLevel = 'II'): string {
   return LETTERS[level === 'I' ? row[1] : level === 'III' ? row[3] : row[2]]!;
 }
 
-export function samplingPlan(lotSize: number, level: AqlLevel, aql: number, tightened = false): SamplingPlan {
+export type AqlSeverityName = 'Normal' | 'Tightened' | 'Reduced';
+
+/**
+ * The plan for a lot, level, AQL and severity. Reduced (ISO 2859-1:1999 Table II-C) is the normal
+ * table two code letters lower, with Re = Ac + 1, reported under the lot's own code letter.
+ */
+export function samplingPlan(lotSize: number, level: AqlLevel, aql: number, severity: boolean | AqlSeverityName = false): SamplingPlan {
   const column = AQL_VALUES.indexOf(aql);
   if (column < 0) throw new Error('AQL must be an ISO 2859-1 table value from 0.010 to 10.');
-  let row = LETTERS.indexOf(codeLetter(lotSize, level));
+  const tightened = severity === true || severity === 'Tightened';
+  const reduced = severity === 'Reduced';
+  const letter = LETTERS.indexOf(codeLetter(lotSize, level));
+  const shift = reduced ? 2 : 0;
+  let row = Math.max(0, letter - shift);
+  const startRow = row;
   const run = tightened ? TIGHTENED_RUN : NORMAL_RUN;
   const zeroColumn = tightened ? 16 : 14;
-  const lastRow = tightened ? 16 : 15;
+  const lastRow = tightened ? 16 : reduced ? 13 : 15;
   let direction = 0;
   for (let guard = 0; guard < 40; guard++) {
     const k = column + row - zeroColumn;
     const cell: Cell = k < 0 ? 'down' : k < run.length ? run[k]! : 'up';
     if (Array.isArray(cell)) {
-      return { codeLetter: LETTERS[row]!, sampleSize: Math.min(SAMPLE_SIZES[row]!, Math.max(lotSize, 1)), accept: cell[0], reject: cell[1] };
+      const code = reduced ? (row === startRow ? LETTERS[letter]! : LETTERS[Math.min(row + shift, LETTERS.length - 1)]!) : LETTERS[row]!;
+      return { codeLetter: code, sampleSize: Math.min(SAMPLE_SIZES[row]!, Math.max(lotSize, 1)), accept: cell[0], reject: cell[1] };
     }
     let step = cell === 'up' ? -1 : 1;
     if (direction !== 0 && step !== direction) step = direction;
@@ -49,4 +61,15 @@ export function samplingPlan(lotSize: number, level: AqlLevel, aql: number, tigh
     row += step;
   }
   throw new Error('No sampling plan found.');
+}
+
+/** Normal acceptance number one AQL step tighter for the same code letter (switching score); null for an arrow. */
+export function acceptOneStepTighter(code: string, aql: number): number | null {
+  const column = AQL_VALUES.indexOf(aql);
+  const row = LETTERS.indexOf(code.charAt(0) || '?');
+  if (column <= 0 || row < 0) return null;
+  const k = column - 1 + row - 14;
+  if (k < 0 || k >= NORMAL_RUN.length) return null;
+  const cell = NORMAL_RUN[k]!;
+  return Array.isArray(cell) ? cell[0] : null;
 }

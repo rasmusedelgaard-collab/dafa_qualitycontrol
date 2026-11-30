@@ -71,6 +71,8 @@ public sealed partial class DashboardService
         /// <summary>Completed inspections (supplier filter: the inspection's supplier).</summary>
         public List<Row> Current { get; init; } = new();
         public List<Row> Previous { get; init; } = new();
+        /// <summary>Release 4 (P01): completed re-inspections in the period (kept out of the first-time KPIs).</summary>
+        public List<Row> CurrentReinspections { get; init; } = new();
         /// <summary>Their defects (supplier filter: the supplier the defect is attributed to).</summary>
         public List<DefectRow> CurrentDefects { get; init; } = new();
         public List<DefectRow> PreviousDefects { get; init; } = new();
@@ -84,7 +86,7 @@ public sealed partial class DashboardService
         var currentDefects = data.CurrentDefects;
 
         var open = (await Scope(query, data.Profile, bySupplier: true).Where(i => i.Status == InspectionStatus.Draft || i.Status == InspectionStatus.InProgress
-                || i.Status == InspectionStatus.Submitted || i.Status == InspectionStatus.Returned)
+                || i.Status == InspectionStatus.Submitted || i.Status == InspectionStatus.SecondApproval || i.Status == InspectionStatus.Returned)
             .Select(i => new { i.SiteId, i.InspectorId, i.Status })
             .ToListAsync(ct))
             .Select(i => new OpenRow(i.SiteId, i.InspectorId, i.Status))
@@ -125,7 +127,8 @@ public sealed partial class DashboardService
                 ConditionalPass = current.Count(r => r.Kpi.Result == InspectionResult.ConditionalPass),
                 Fail = current.Count(r => r.Kpi.Result == InspectionResult.Fail)
             },
-            Capas = DashboardMath.Capas(capas.Select(c => c.Capa).ToList(), Today, period.Start, period.End)
+            Capas = DashboardMath.Capas(capas.Select(c => c.Capa).ToList(), Today, period.Start, period.End),
+            Reinspections = Reinspections(data.CurrentReinspections)
         };
 
         var sites = await VisibleSitesAsync(query, data.Profile, ct);
@@ -145,7 +148,7 @@ public sealed partial class DashboardService
             UserId = id,
             Name = names.GetValueOrDefault(id, ""),
             InProgress = open.Count(o => o.InspectorId == id && (o.Status == InspectionStatus.Draft || o.Status == InspectionStatus.InProgress)),
-            WaitingApproval = open.Count(o => o.InspectorId == id && o.Status == InspectionStatus.Submitted),
+            WaitingApproval = open.Count(o => o.InspectorId == id && (o.Status == InspectionStatus.Submitted || o.Status == InspectionStatus.SecondApproval)),
             Returned = open.Count(o => o.InspectorId == id && o.Status == InspectionStatus.Returned),
             Completed = current.Count(r => r.InspectorId == id)
         })
@@ -154,6 +157,18 @@ public sealed partial class DashboardService
             .Take(100)
             .ToList();
         return dto;
+    }
+
+    /// <summary>Release 4 (P01): re-inspections completed in the period and how many passed (Pass or Conditional pass).</summary>
+    private static ReinspectionStatsDto Reinspections(IReadOnlyCollection<Row> rows)
+    {
+        var passed = rows.Count(r => r.Kpi.Result is InspectionResult.Pass or InspectionResult.ConditionalPass);
+        return new ReinspectionStatsDto
+        {
+            Completed = rows.Count,
+            Passed = passed,
+            PassRate = DashboardMath.Percent(passed, rows.Count)
+        };
     }
 
     // ----- Loading -----
@@ -170,7 +185,7 @@ public sealed partial class DashboardService
         var completedQuery = Scope(query, profile, bySupplier: false).Where(i => (i.Status == InspectionStatus.Approved || i.Status == InspectionStatus.Closed)
             && i.ApprovedAt != null && i.ApprovedAt >= previousStart && i.ApprovedAt < end);
         var raw = await completedQuery
-            .Select(i => new { i.Id, i.SiteId, i.InspectorId, i.SupplierId, i.ProductTypeId, i.Result, i.ReturnCount, i.CreatedAt, i.SubmittedAt, i.ApprovedAt, i.ApprovedById, i.LotSize, i.SampleSize, i.Score })
+            .Select(i => new { i.Id, i.SiteId, i.InspectorId, i.SupplierId, i.ProductTypeId, i.Result, i.ReturnCount, i.CreatedAt, i.SubmittedAt, i.ApprovedAt, i.ApprovedById, i.LotSize, i.SampleSize, i.Score, i.OriginalInspectionId })
             .ToListAsync(ct);
         var rawDefects = await _db.Defects.AsNoTracking()
             .Where(d => completedQuery.Any(i => i.Id == d.InspectionId))
@@ -180,9 +195,9 @@ public sealed partial class DashboardService
         var supplierId = query.SupplierId;
         var byId = raw.ToDictionary(i => i.Id);
         var defectQty = rawDefects.GroupBy(d => d.InspectionId).ToDictionary(g => g.Key, g => g.Sum(d => d.Quantity));
-        var rows = raw
+        var all = raw
             .Where(i => supplierId == null || i.SupplierId == supplierId)
-            .Select(i => new Row(i.Id, i.SiteId, i.InspectorId, i.SupplierId, new KpiInput(
+            .Select(i => (Reinspection: i.OriginalInspectionId != null, Row: new Row(i.Id, i.SiteId, i.InspectorId, i.SupplierId, new KpiInput(
                 i.Result,
                 i.ReturnCount > 0,
                 i.CreatedAt,
@@ -190,8 +205,12 @@ public sealed partial class DashboardService
                 i.ApprovedAt!.Value,
                 i.ApprovedById != null,
                 i.SampleSize > 0 ? i.SampleSize : i.LotSize,
-                defectQty.GetValueOrDefault(i.Id)), i.Score))
+                defectQty.GetValueOrDefault(i.Id)), i.Score)))
             .ToList();
+        // Release 4 (P01): the first-time KPIs (pass rate, first-pass yield, supplier score) count the
+        // original inspection of a lot; re-inspections after rework or sorting are counted apart.
+        var rows = all.Where(x => !x.Reinspection).Select(x => x.Row).ToList();
+        var reinspections = all.Where(x => x.Reinspection && x.Row.Kpi.CompletedAt >= start).Select(x => x.Row).ToList();
         var defects = new List<DefectRow>();
         foreach (var d in rawDefects)
         {
@@ -208,6 +227,7 @@ public sealed partial class DashboardService
             Period = period,
             Current = rows.Where(r => r.Kpi.CompletedAt >= start).ToList(),
             Previous = rows.Where(r => r.Kpi.CompletedAt < start).ToList(),
+            CurrentReinspections = reinspections,
             CurrentDefects = defects.Where(d => d.CompletedAt >= start).ToList(),
             PreviousDefects = defects.Where(d => d.CompletedAt < start).ToList()
         };
@@ -342,7 +362,7 @@ public sealed partial class DashboardService
         var w = new OpenWorkloadDto
         {
             InProgress = list.Count(o => o.Status is InspectionStatus.Draft or InspectionStatus.InProgress),
-            WaitingApproval = list.Count(o => o.Status == InspectionStatus.Submitted),
+            WaitingApproval = list.Count(o => o.Status == InspectionStatus.Submitted || o.Status == InspectionStatus.SecondApproval),
             Returned = list.Count(o => o.Status == InspectionStatus.Returned)
         };
         w.Total = w.InProgress + w.WaitingApproval + w.Returned;

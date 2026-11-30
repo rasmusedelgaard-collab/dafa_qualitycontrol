@@ -102,6 +102,25 @@ import type {
   PowerBiSettingsInput,
   Usage,
   UsageKind,
+  ApprovalSummary,
+  Concession,
+  ConcessionDecisionInput,
+  ConcessionListItem,
+  ConcessionQuery,
+  CreateConcessionInput,
+  CreateNcrInput,
+  FlowSettings,
+  ApprovalRules,
+  NcrBoard,
+  Ncr,
+  NcrDisposition,
+  NcrListItem,
+  NcrQuery,
+  SupplierNcr,
+  SupplierSampling,
+  SwitchingSettings,
+  SwitchOverrideInput,
+  UpdateNcrInput,
 } from './types';
 
 function firstFieldMessage(problem: ProblemDetails): string | undefined {
@@ -225,6 +244,8 @@ export interface Api {
   deleteInspection(id: Id): Promise<void>;
   /** Share an approved or closed inspection with its supplier, or take it back (QC manager of the site or admin). */
   shareInspection(id: Id, input: { version: Id; shared: boolean }): Promise<Inspection>;
+  /** Release 4 (P01): a linked re-inspection of a failed lot or one with defects on hold, rework or sorting. */
+  reinspect(id: Id, input?: { lotSize?: number | null }): Promise<Inspection>;
   /** The register as CSV (same filters as getInspections). */
   exportInspections(query?: InspectionQuery): Promise<FileDownload>;
   /** The inspection report as PDF in the given language (any status; drafts are marked as not approved). */
@@ -284,6 +305,39 @@ export interface Api {
   /** Admin. */
   saveSupplierEscalationText(text: Text): Promise<SupplierEscalationText>;
 
+  // Release 4, batch F: what waits for the user, switching, concessions and NCRs
+  /** First approvals, second approvals, concessions and NCR reviews waiting for the user. */
+  getApprovalSummary(): Promise<ApprovalSummary>;
+  /** AQL switching states and history of a supplier (internal users; admins override). */
+  getSupplierSampling(supplierId: Id): Promise<SupplierSampling>;
+  overrideSampling(stateId: Id, input: SwitchOverrideInput): Promise<SupplierSampling>;
+  /** Admin: Settings › Approvals, sampling switching and NCR review boards. */
+  getFlowSettings(): Promise<FlowSettings>;
+  saveSwitchingSettings(input: SwitchingSettings): Promise<FlowSettings>;
+  saveApprovalRules(input: ApprovalRules): Promise<FlowSettings>;
+  saveNcrBoard(input: NcrBoard): Promise<FlowSettings>;
+  getConcessions(query?: ConcessionQuery): Promise<Paged<ConcessionListItem>>;
+  exportConcessions(query?: ConcessionQuery): Promise<FileDownload>;
+  getConcession(id: Id): Promise<Concession>;
+  createConcession(input: CreateConcessionInput): Promise<Concession>;
+  decideConcession(id: Id, input: ConcessionDecisionInput): Promise<Concession>;
+  withdrawConcession(id: Id, version: Id): Promise<Concession>;
+  getNcrs(query?: NcrQuery): Promise<Paged<NcrListItem>>;
+  exportNcrs(query?: NcrQuery): Promise<FileDownload>;
+  getNcr(id: Id): Promise<Ncr>;
+  createNcr(input: CreateNcrInput): Promise<Ncr>;
+  updateNcr(id: Id, input: UpdateNcrInput): Promise<Ncr>;
+  /** Open → In review: the site's board members are asked for a recommendation. */
+  startNcrReview(id: Id, version: Id): Promise<Ncr>;
+  recommendNcr(id: Id, input: { recommendation: NcrDisposition; comment?: string | null }): Promise<Ncr>;
+  /** In review → Decided (QC manager); use as is needs an approved concession. */
+  decideNcr(id: Id, input: { version: Id; disposition: NcrDisposition; comment?: string | null }): Promise<Ncr>;
+  closeNcr(id: Id, input: { version: Id; comment?: string | null }): Promise<Ncr>;
+  shareNcr(id: Id, input: { version: Id; shared: boolean }): Promise<Ncr>;
+  raiseNcrCapa(id: Id): Promise<Ncr>;
+  requestNcrConcession(id: Id, input: CreateConcessionInput): Promise<Ncr>;
+  reinspectNcr(id: Id): Promise<Ncr>;
+
   // Supplier portal (supplier users only; everything is limited to their own supplier)
   getSupplierSummary(): Promise<SupplierSummary>;
   getSupplierInspections(query?: SupplierInspectionQuery): Promise<Paged<SupplierInspectionSummary>>;
@@ -298,6 +352,9 @@ export interface Api {
   updateSupplierCapaAction(id: Id, actionId: Id, input: SupplierCapaActionInput): Promise<SupplierCapa>;
   completeSupplierCapaAction(id: Id, actionId: Id, input: { done: boolean; note?: string | null }): Promise<SupplierCapa>;
   deleteSupplierCapaAction(id: Id, actionId: Id): Promise<SupplierCapa>;
+  /** NCRs DAFA shared with the supplier. */
+  getSupplierNcrs(query?: { page?: number; pageSize?: number }): Promise<Paged<SupplierNcr>>;
+  getSupplierNcr(id: Id): Promise<SupplierNcr>;
 
   // User administration (admins)
   getUsers(): Promise<AdminUser[]>;

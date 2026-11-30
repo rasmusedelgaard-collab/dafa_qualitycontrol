@@ -2,6 +2,7 @@
 import type { MockInspection } from './inspections';
 import type { MockSpec } from './specifications';
 import type { MockCapa } from './capas';
+import type { MockFlow } from './flow';
 import type { AppNotification, AuditChange, Item, LogoInfo, MasterDataEntity, MasterDataStatus, NotificationAdminSettings, NotificationType, PowerBiSettingsInput, SyncSource, DefectCategory, FxRate, Id, InspectionType, LanguageCode, Order, OutboxMessage, RetentionAction, RetentionSettings, Template, ProductType, Role, Site, Supplier, Text, ThemePreference } from '../types';
 
 export interface MockUser {
@@ -108,6 +109,8 @@ export interface MockDb {
   masterData: MockMasterData;
   /** Release 4 (P05): specifications by product type id. */
   specs: Record<Id, MockSpec>;
+  /** Release 4, batch F: switching states, approval records, concessions, NCRs and their settings. */
+  flow: MockFlow;
 }
 
 export const DEFAULT_MAX_UPLOAD_MB = 15;

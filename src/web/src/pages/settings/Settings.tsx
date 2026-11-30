@@ -6,6 +6,7 @@ import { NotFound } from '../NotFound';
 import { DefectsSection, FxSection, InspectionTypesSection, ProductTypesSection, SitesSection, SuppliersSection } from './ReferenceSections';
 import { OrdersSection } from './OrdersSection';
 import { CapaSection } from './CapaSection';
+import { ApprovalsSection, NcrBoardSection, SwitchingSection } from './FlowSections';
 import { OutboxSection, SystemSection } from './SystemSection';
 import { AuditSection } from './AuditSection';
 import { RetentionSection } from './RetentionSection';
@@ -39,6 +40,9 @@ const GROUPS = [
       { value: 'inspection-types', label: 'Inspection types' },
       { value: 'defects', label: 'Defect catalogue' },
       { value: 'capa', label: 'CAPA' },
+      { value: 'approvals', label: 'Approvals' },
+      { value: 'switching', label: 'Sampling switching' },
+      { value: 'ncr-board', label: 'NCR board' },
       { value: 'orders', label: 'Orders' },
       { value: 'fx', label: 'Exchange rates' },
     ],
@@ -68,6 +72,9 @@ const BODIES: Record<Section, () => React.ReactElement> = {
   'inspection-types': InspectionTypesSection,
   defects: DefectsSection,
   capa: CapaSection,
+  approvals: ApprovalsSection,
+  switching: SwitchingSection,
+  'ncr-board': NcrBoardSection,
   orders: OrdersSection,
   fx: FxSection,
   audit: AuditSection,

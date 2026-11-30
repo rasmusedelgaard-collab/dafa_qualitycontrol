@@ -75,6 +75,10 @@ public class InspectionsController : ApiControllerBase
     [HttpPost("{id:guid}/return")]
     public Task<InspectionDto> Return(Guid id, [FromBody] ReturnInput input, CancellationToken ct) => _service.ReturnAsync(id, input, ct);
 
+    /// <summary>Inspect the same lot again after rework or sorting (Release 4, P01).</summary>
+    [HttpPost("{id:guid}/reinspect")]
+    public Task<InspectionDto> Reinspect(Guid id, [FromBody] ReinspectInput input, CancellationToken ct) => _service.ReinspectAsync(id, input, ct);
+
     /// <summary>Share the approved result with the supplier (or take it back).</summary>
     [HttpPost("{id:guid}/share")]
     public Task<InspectionDto> Share(Guid id, [FromBody] ShareInspectionInput input, CancellationToken ct) => _service.ShareAsync(id, input, ct);

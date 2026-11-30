@@ -31,6 +31,7 @@ public static class NotificationPreferences
     private static bool Manages(AccessProfile p, NotificationAdminSettings s) => !p.IsExternal && (p.Has(AppRole.QcManager) || p.Has(AppRole.Admin));
     private static bool GetsFailed(AccessProfile p, NotificationAdminSettings s) => Manages(p, s) || s.FailedExtraUserIds.Contains(p.UserId);
     private static bool Supplier(AccessProfile p, NotificationAdminSettings s) => p.IsSupplier;
+    private static bool Approves(AccessProfile p, NotificationAdminSettings s) => Manages(p, s) || (!p.IsExternal && p.Has(AppRole.Management));
 
     /// <summary>All types, in the order the settings page shows them.</summary>
     public static readonly IReadOnlyList<TypeInfo> Types = new List<TypeInfo>
@@ -40,6 +41,11 @@ public static class NotificationPreferences
         new("inspectionReturned", new[] { InspectionNotifier.KindReturned }, Inspects),
         new("inspectionApproved", new[] { InspectionNotifier.KindApproved }, Inspects),
         new("checklistAlert", new[] { InspectionNotifier.KindChecklistAlert }, Internal),
+        new("secondApproval", new[] { FlowNotifier.KindSecondApproval }, Approves),
+        new("concessionWaiting", new[] { FlowNotifier.KindConcessionWaiting }, Approves),
+        new("concessionDecided", new[] { FlowNotifier.KindConcessionDecided }, Internal),
+        new("ncrReview", new[] { FlowNotifier.KindNcrReview }, Internal),
+        new("ncrDecided", new[] { FlowNotifier.KindNcrDecided }, Internal),
         new("capaAssigned", new[] { CapaNotifier.KindAssigned }, Internal),
         new("capaActionAssigned", new[] { CapaNotifier.KindActionAssigned }, Internal),
         new("capaDue", new[] { CapaNotifier.KindDueSoon, CapaNotifier.KindActionDueSoon }, Internal),

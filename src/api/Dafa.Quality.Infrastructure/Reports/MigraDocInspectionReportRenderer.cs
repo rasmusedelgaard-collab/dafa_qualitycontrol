@@ -315,6 +315,18 @@ public sealed class MigraDocInspectionReportRenderer : IInspectionReportRenderer
             facts.Add((T("lotSize"), Num(_i.LotSize)));
             var method = T("sampling." + Known(_i.Sampling.Method, "None"));
             facts.Add((T("sampleSize"), _i.SampleSize > 0 ? $"{Num(_i.SampleSize)} · {method}" : method));
+            if (!string.IsNullOrEmpty(_i.SamplingSeverity))
+            {
+                facts.Add((T("samplingSeverity"), T("aqlSeverity." + _i.SamplingSeverity)));
+            }
+            if (_i.Original is { } original)
+            {
+                facts.Add((T("reinspectionOf"), $"{original.Number} · {T("result." + Known(original.Result, "None"))}"));
+            }
+            if (_i.Reinspections.Count > 0)
+            {
+                facts.Add((T("reinspections"), string.Join(", ", _i.Reinspections.Select(r => $"{r.Number} ({(r.Result == "None" ? T("status." + Known(r.Status, "InProgress")) : T("result." + Known(r.Result, "None"))) })"))));
+            }
             if (_i.Specification is { } spec)
             {
                 facts.Add((T("specification"), F("specRevision", spec.ProductTypeCode, spec.Revision)));
@@ -329,7 +341,17 @@ public sealed class MigraDocInspectionReportRenderer : IInspectionReportRenderer
             {
                 facts.Add((T("submitted"), Time(_i.SubmittedAt)));
             }
-            if (_i.ApprovedAt is not null)
+            // Release 4 (P22): each approval step with name and time; without steps (types without
+            // approval, older data) the approval time as before.
+            var steps = _i.Approvals.Where(a => a.Decision == "Approved").ToList();
+            if (steps.Count > 0)
+            {
+                foreach (var a in steps)
+                {
+                    facts.Add((T(a.Level == 2 ? "approval2" : "approval1"), F("approvedBy", Time(a.At), a.UserName)));
+                }
+            }
+            else if (_i.ApprovedAt is not null)
             {
                 facts.Add((T("approved"), string.IsNullOrWhiteSpace(_i.ApprovedByName) ? Time(_i.ApprovedAt) : F("approvedBy", Time(_i.ApprovedAt), _i.ApprovedByName)));
             }
@@ -347,6 +369,10 @@ public sealed class MigraDocInspectionReportRenderer : IInspectionReportRenderer
             if (!string.IsNullOrWhiteSpace(_i.OverrideComment))
             {
                 WideFact(table, T("overrideComment"), _i.OverrideComment!);
+            }
+            foreach (var a in steps.Where(a => a.Level == 2 && !string.IsNullOrWhiteSpace(a.Comment)))
+            {
+                WideFact(table, T("approval2"), a.Comment!);
             }
             if (!string.IsNullOrWhiteSpace(_i.Comment))
             {

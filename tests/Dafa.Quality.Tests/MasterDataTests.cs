@@ -148,8 +148,9 @@ public sealed class MasterDataTests : IClassFixture<MasterDataApiFactory>
         Assert.True(overview.Sql.CustomersQuery);
         Assert.Equal(new[] { "PL" }, overview.Sql.CustomerSites);
 
-        // The demo complaint typed as "Harbour Marine Service ApS" is not linked yet.
-        var before = (await admin.GetFromJsonAsync<Paged<ComplaintListItemDto>>("/api/complaints?linked=false"))!;
+        // A complaint typed as "Harbour Marine Service ApS" before the customer list existed is not linked yet.
+        await LegacyComplaints.AddAsync(_factory, FlowSteps.SiteDk, "Harbour Marine Service ApS");
+        var before = (await admin.GetFromJsonAsync<Paged<ComplaintListItemDto>>("/api/complaints?linked=false&pageSize=500"))!;
         var legacy = Assert.Single(before.Items, c => c.CustomerName == "Harbour Marine Service ApS");
         Assert.Null(legacy.CustomerId);
 

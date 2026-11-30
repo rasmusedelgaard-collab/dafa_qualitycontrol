@@ -319,9 +319,11 @@ public sealed class ComplaintTests : IClassFixture<ApiFactory>
         edit.CustomerId = polish.Id;
         Assert.Equal(HttpStatusCode.BadRequest, await FlowSteps.StatusAsync(mette.PutAsJsonAsync($"/api/complaints/{c.Id}", edit)));
 
-        // The demo complaint typed before the list existed stays "not linked" and keeps its text when edited.
-        var legacy = (await mette.GetFromJsonAsync<Paged<ComplaintListItemDto>>("/api/complaints?linked=false"))!.Items
+        // A complaint typed before the list existed stays "not linked" and keeps its text when edited.
+        var legacyId = await LegacyComplaints.AddAsync(_factory, FlowSteps.SiteDk, "Harbour Marine Service ApS");
+        var legacy = (await mette.GetFromJsonAsync<Paged<ComplaintListItemDto>>("/api/complaints?linked=false&pageSize=500"))!.Items
             .Single(x => x.CustomerName == "Harbour Marine Service ApS");
+        Assert.Equal(legacyId, legacy.Id);
         Assert.Null(legacy.CustomerNo);
         var full = (await mette.GetFromJsonAsync<ComplaintDto>($"/api/complaints/{legacy.Id}"))!;
         if (full.Can.CanEdit)

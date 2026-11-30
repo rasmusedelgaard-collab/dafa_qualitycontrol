@@ -147,6 +147,29 @@ public sealed class ProductionConfigTests : IClassFixture<ApiFactory>, IDisposab
     {
         await using var db = SqliteDb(name);
         await Initializer(db, Config(new() { ["Auth:Mode"] = "Dev", ["Seed:DemoData"] = "true" })).InitializeAsync();
+        // Data of the old version: complaints (the demo ones need Seed:DemoHistory and a file
+        // store, which this initializer has not) and a complaint photo.
+        var owner = Guid.NewGuid();
+        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        var site = await db.Sites.Select(s => s.Id).FirstAsync();
+        foreach (var (number, customer) in new[] { ("CC-2025-00001", "Harbour Marine Ltd."), ("CC-2025-00002", "Typed Customer ApS") })
+        {
+            var complaint = new Complaint
+            {
+                Id = Guid.NewGuid(),
+                Number = number,
+                SiteId = site,
+                CustomerName = customer,
+                ReceivedOn = today.AddDays(-10),
+                Description = "Kept across the upgrade.",
+                OwnerId = owner,
+                ResponseDue = today.AddDays(4),
+                CreatedById = owner
+            };
+            db.Complaints.Add(complaint);
+            db.ComplaintAttachments.Add(new ComplaintAttachment { Id = Guid.NewGuid(), ComplaintId = complaint.Id, FileKey = $"complaints/{complaint.Id}/photo.jpg", Size = 1234, UploadedById = owner });
+        }
+        await db.SaveChangesAsync();
         await db.Database.ExecuteSqlRawAsync("DROP TABLE \"Customers\"");
         await db.Database.ExecuteSqlRawAsync("DROP INDEX \"IX_Complaints_CustomerId\"");
         await db.Database.ExecuteSqlRawAsync("ALTER TABLE \"Complaints\" DROP COLUMN \"CustomerId\"");

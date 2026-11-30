@@ -1,43 +1,21 @@
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
-import { useApi, useMe } from '../app/context';
+import { useApi } from '../app/context';
 import type { SearchGroup, SearchHit, SearchKind } from '../api/types';
 import { Icon } from '../components';
-import { useT, type MessageKey } from '../i18n';
+import { useT } from '../i18n';
 import { formatNumber } from '../lib/displayFormat';
+import { KIND_LABEL, SEARCH_MIN, searchPageLink, useHitMeta } from './searchKinds';
 
-const MIN = 2;
 const DEBOUNCE_MS = 250;
 
-const KIND_LABEL: Record<SearchKind, MessageKey> = {
-  inspections: 'nav.inspections',
-  capas: 'nav.capa',
-  defects: 'nav.defects',
-  orders: 'search.orders',
-  suppliers: 'search.suppliers',
-  checklists: 'nav.templates',
-  complaints: 'nav.complaints',
-  selfInspections: 'nav.selfInspections',
-};
-
-/** The register that lists every match of a group, when there is one. */
-function allLink(kind: SearchKind, q: string, supplier: boolean): string | null {
-  const enc = encodeURIComponent(q);
-  if (kind === 'inspections') return `/inspections?q=${enc}`;
-  if (kind === 'defects') return `/defects?q=${enc}`;
-  if (kind === 'capas') return supplier ? null : `/capa?q=${enc}`;
-  if (kind === 'complaints') return `/complaints?q=${enc}`;
-  if (kind === 'selfInspections') return supplier ? null : `/self-inspections?q=${enc}`;
-  return null;
-}
-
-/** One row of the list: a result, or "show all" of a group. */
+/** One row of the list: a result, "show all" of a group, or (last) every result in the full view. */
 interface Row {
   key: string;
   link: string;
   hit?: SearchHit;
-  kind: SearchKind;
+  kind?: SearchKind;
   more?: number;
 }
 
@@ -49,8 +27,8 @@ interface Row {
  */
 export function GlobalSearch() {
   const api = useApi();
-  const me = useMe();
   const t = useT();
+  const hitMeta = useHitMeta();
   const navigate = useNavigate();
   const id = useId();
   const listId = `${id}-results`;
@@ -72,7 +50,7 @@ export function GlobalSearch() {
   const search = useQuery({
     queryKey: ['search', debounced],
     queryFn: () => api.search(debounced),
-    enabled: debounced.length >= MIN,
+    enabled: debounced.length >= SEARCH_MIN,
     placeholderData: keepPreviousData,
     staleTime: 30_000,
   });
@@ -108,16 +86,17 @@ export function GlobalSearch() {
     if (phoneOpen) inputRef.current?.focus();
   }, [phoneOpen]);
 
-  const groups: SearchGroup[] = useMemo(() => (debounced.length >= MIN && search.data?.q === debounced ? search.data.groups : []), [debounced, search.data]);
+  const groups: SearchGroup[] = useMemo(() => (debounced.length >= SEARCH_MIN && search.data?.q === debounced ? search.data.groups : []), [debounced, search.data]);
   const rows: Row[] = useMemo(() => {
     const out: Row[] = [];
     for (const g of groups) {
       for (const hit of g.items) out.push({ key: `${g.kind}-${hit.id}`, link: hit.link, hit, kind: g.kind });
-      const all = allLink(g.kind, debounced, me.isExternal);
-      if (all && g.total > g.items.length) out.push({ key: `${g.kind}-all`, link: all, kind: g.kind, more: g.total });
+      // Round 3, batch A: "show all" opens the group in the full results view.
+      if (g.total > g.items.length) out.push({ key: `${g.kind}-all`, link: searchPageLink(debounced, g.kind), kind: g.kind, more: g.total });
     }
+    if (out.length > 0) out.push({ key: 'everything', link: searchPageLink(debounced) });
     return out;
-  }, [groups, debounced, me.isExternal]);
+  }, [groups, debounced]);
 
   const go = (row: Row) => {
     setOpen(false);
@@ -157,19 +136,7 @@ export function GlobalSearch() {
     document.getElementById(`${id}-r${active}`)?.scrollIntoView?.({ block: 'nearest' });
   }, [active, id]);
 
-  const status = (kind: SearchKind, code?: string | null): string | null => {
-    if (!code) return null;
-    if (kind === 'inspections') return t(`status.${code}` as MessageKey);
-    if (kind === 'capas') return t(`capaStatus.${code}` as MessageKey);
-    if (kind === 'defects') return t(`severity.${code}` as MessageKey);
-    if (kind === 'orders') return t(code === 'Purchase' ? 'search.purchaseOrder' : 'search.productionOrder');
-    if (kind === 'suppliers') return t('search.inactive');
-    if (kind === 'complaints') return t(`complaint.status.${code}` as MessageKey);
-    if (kind === 'selfInspections') return t(`self.status.${code}` as MessageKey);
-    return code;
-  };
-
-  const showList = open && q.length >= MIN;
+  const showList = open && q.length >= SEARCH_MIN;
   const waiting = q !== debounced || (search.isFetching && groups.length === 0);
 
   return (
@@ -251,7 +218,7 @@ export function GlobalSearch() {
                     .filter((r) => r.kind === g.kind)
                     .map((r) => {
                       const i = rows.indexOf(r);
-                      const label = status(g.kind, r.hit?.status);
+                      const label = r.hit ? hitMeta(g.kind, r.hit) : null;
                       return (
                         <li
                           key={r.key}
@@ -283,6 +250,20 @@ export function GlobalSearch() {
                 </ul>
               </li>
             ))}
+            {rows.length > 0 ? (
+              <li
+                id={`${id}-r${rows.length - 1}`}
+                role="option"
+                aria-selected={active === rows.length - 1}
+                className={`gsearch__opt gsearch__opt--more gsearch__opt--all${active === rows.length - 1 ? ' gsearch__opt--active' : ''}`}
+                onMouseMove={() => setActive(rows.length - 1)}
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => go(rows[rows.length - 1]!)}
+              >
+                <Icon name="search" size={15} />
+                <span className="gsearch__title">{t('search.allResults', { q: debounced })}</span>
+              </li>
+            ) : null}
           </ul>
         </div>
       ) : null}

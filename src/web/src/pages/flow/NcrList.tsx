@@ -3,11 +3,12 @@ import { useMutation, useQuery } from '@tanstack/react-query';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import type { NcrListItem, NcrQuery } from '../../api/types';
 import { permissions, qk, useApi, useLookups, useMe, useSites } from '../../app/context';
-import { Button, Card, ChipSelect, EmptyState, ErrorState, Pager, SearchSelect, SkeletonRows, Table, TextInput, usePaging, useToast, type Column } from '../../components';
+import { Button, Card, ChipSelect, ClearFilters, EmptyState, ErrorState, Pager, SearchSelect, SkeletonRows, Table, TextInput, usePaging, useToast, type Column } from '../../components';
 import { useT, type MessageKey } from '../../i18n';
 import { formatDate } from '../../lib/dates';
 import { formatNumber } from '../../lib/displayFormat';
 import { saveBlob } from '../../lib/format';
+import { filtersDiffer } from '../../lib/urlFilters';
 import { NewNcrDialog } from './FlowDialogs';
 import { NCR_DISPOSITIONS, NCR_NOT_CLOSED, NCR_STATUSES } from './labels';
 import { NcrCards, NcrPills } from './NcrCards';
@@ -44,6 +45,12 @@ export function NcrList() {
   });
   const exportCsv = useMutation({ mutationFn: () => api.exportNcrs(query), onSuccess: (f) => saveBlob(f.blob, f.fileName), onError: (e) => toast.error(e) });
   const set = (patch: Partial<NcrQuery>) => setFilters((f) => ({ ...f, ...patch }));
+  // Round 3, batch A: the default view is every NCR that is not closed.
+  const defaults: NcrQuery = { status: NCR_NOT_CLOSED };
+  const clear = () => {
+    setFilters(defaults);
+    setQ('');
+  };
   const all = t('inspect.all');
   const statusOpts = [{ value: NCR_NOT_CLOSED, label: t('ncr.notClosed') }, ...NCR_STATUSES.map((s) => ({ value: s, label: t(`ncr.status.${s}` as MessageKey) }))];
   const dispositionOpts = NCR_DISPOSITIONS.map((d) => ({ value: d, label: t(`disposition.${d}` as MessageKey) }));
@@ -102,6 +109,7 @@ export function NcrList() {
           <ChipSelect allLabel={all} label={t('ncr.disposition')} options={dispositionOpts} value={filters.disposition} onChange={(v) => set({ disposition: v || undefined })} />
           <ChipSelect allLabel={all} label={t('ncr.review')} options={reviewOpts} value={filters.reviewByMe ? MINE : undefined} onChange={(v) => set({ reviewByMe: v === MINE || undefined })} />
           <ChipSelect allLabel={all} label={t('defect.supplier')} options={supplierOpts} value={filters.supplierId} onChange={(v) => set({ supplierId: v || undefined })} />
+          <ClearFilters active={q.trim() !== '' || filtersDiffer(filters, defaults)} onClear={clear} />
         </div>
         {list.isLoading ? (
           <SkeletonRows rows={5} label={t('common.loading')} />

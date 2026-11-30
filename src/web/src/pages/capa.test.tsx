@@ -35,6 +35,12 @@ describe('CAPA', () => {
     await chooseFilter(user, 'Status', 'Closed');
     expect(await within(screen.getByRole('table', { name: 'CAPA' })).findByText('Adhesive residue on release liner')).toBeInTheDocument();
 
+    // Round 3, batch A: "Clear filters" shows only while a filter differs from the default and puts it back.
+    await user.click(screen.getByRole('button', { name: 'Clear filters' }));
+    await waitFor(() => expect(within(screen.getByRole('table', { name: 'CAPA' })).getAllByRole('row')).toHaveLength(5));
+    expect(screen.queryByRole('button', { name: 'Clear filters' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^Status: / })).toHaveTextContent('Not closed');
+
     // Sara verifies (admin): the badge counts CAPAs waiting for verification.
     const nav = screen.getByRole('navigation', { name: 'Main' });
     expect(await within(nav).findByText('1')).toHaveClass('nav-badge');

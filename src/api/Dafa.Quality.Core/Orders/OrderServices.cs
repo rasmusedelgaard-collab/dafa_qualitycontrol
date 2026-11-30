@@ -169,15 +169,21 @@ public sealed class OrderService
         {
             orders = orders.Where(o => o.Kind == kind);
         }
+        // Round 3, batch A: the orders of one item or one customer (from the search).
+        var itemNo = (query.ItemNo ?? "").Trim();
+        if (itemNo.Length > 0)
+        {
+            orders = orders.Where(o => o.ItemNo == itemNo);
+        }
+        var customer = (query.Customer ?? "").Trim();
+        if (customer.Length > 0)
+        {
+            orders = orders.Where(o => o.CustomerName == customer);
+        }
         var q = (query.Q ?? "").Trim();
         if (q.Length > 0)
         {
-            var like = "%" + q.Replace("[", "[[]").Replace("%", "[%]").Replace("_", "[_]") + "%";
-            if (_db.ProviderName.Contains("Sqlite", StringComparison.OrdinalIgnoreCase))
-            {
-                // Sqlite LIKE has no [] escapes; its LIKE is case-insensitive for ASCII already.
-                like = "%" + q + "%";
-            }
+            var like = Like(q);
             orders = orders.Where(o => EF.Functions.Like(o.OrderNo, like) || EF.Functions.Like(o.ItemNo, like) || EF.Functions.Like(o.ItemName, like)
                 || (o.CustomerName != null && EF.Functions.Like(o.CustomerName, like)) || (o.SupplierName != null && EF.Functions.Like(o.SupplierName, like)));
         }
@@ -187,6 +193,62 @@ public sealed class OrderService
         var rows = await orders.OrderByDescending(o => o.PlannedStart).ThenByDescending(o => o.OrderNo)
             .Skip((page - 1) * size).Take(size).ToListAsync(cancellationToken);
         return new Paged<OrderDto> { Items = rows.Select(o => ToDto(o, sites)).ToList(), Total = total, Page = page, PageSize = size };
+    }
+
+    /// <summary>
+    /// Round 3, batch A: the items (item number and name) of the orders the user can see whose number
+    /// or name matches, with how many orders each has. For the global search.
+    /// </summary>
+    public async Task<Paged<OrderGroupDto>> ItemsAsync(string text, int page, int pageSize, CancellationToken cancellationToken)
+    {
+        var (orders, _) = await VisibleAsync(cancellationToken);
+        var like = Like(text);
+        var matching = orders.Where(o => o.ItemNo != "" && (EF.Functions.Like(o.ItemNo, like) || EF.Functions.Like(o.ItemName, like)));
+        var total = await matching.Select(o => o.ItemNo).Distinct().CountAsync(cancellationToken);
+        var (p, size) = Window(page, pageSize);
+        var rows = await matching.GroupBy(o => o.ItemNo)
+            .Select(g => new { g.Key, Name = g.Max(o => o.ItemName), Count = g.Count() })
+            .OrderBy(g => g.Key).Skip((p - 1) * size).Take(size).ToListAsync(cancellationToken);
+        return new Paged<OrderGroupDto>
+        {
+            Items = rows.Select(r => new OrderGroupDto { Key = r.Key, Name = r.Name, Orders = r.Count }).ToList(),
+            Total = total,
+            Page = p,
+            PageSize = size
+        };
+    }
+
+    /// <summary>Round 3, batch A: the customers on the orders the user can see whose name matches, with how many orders each has.</summary>
+    public async Task<Paged<OrderGroupDto>> CustomersAsync(string text, int page, int pageSize, CancellationToken cancellationToken)
+    {
+        var (orders, _) = await VisibleAsync(cancellationToken);
+        var like = Like(text);
+        var matching = orders.Where(o => o.CustomerName != null && o.CustomerName != "" && EF.Functions.Like(o.CustomerName, like));
+        var total = await matching.Select(o => o.CustomerName).Distinct().CountAsync(cancellationToken);
+        var (p, size) = Window(page, pageSize);
+        var rows = await matching.GroupBy(o => o.CustomerName!)
+            .Select(g => new { g.Key, Count = g.Count() })
+            .OrderBy(g => g.Key).Skip((p - 1) * size).Take(size).ToListAsync(cancellationToken);
+        return new Paged<OrderGroupDto>
+        {
+            Items = rows.Select(r => new OrderGroupDto { Key = r.Key, Orders = r.Count }).ToList(),
+            Total = total,
+            Page = p,
+            PageSize = size
+        };
+    }
+
+    private static (int Page, int Size) Window(int page, int pageSize) => (Math.Max(1, page), Math.Clamp(pageSize, 1, Paging.MaxPageSize));
+
+    /// <summary>A LIKE pattern for "contains", with the provider's escapes.</summary>
+    private string Like(string text)
+    {
+        if (_db.ProviderName.Contains("Sqlite", StringComparison.OrdinalIgnoreCase))
+        {
+            // Sqlite LIKE has no [] escapes; its LIKE is case-insensitive for ASCII already.
+            return "%" + text + "%";
+        }
+        return "%" + text.Replace("[", "[[]").Replace("%", "[%]").Replace("_", "[_]") + "%";
     }
 
     public async Task<OrderDto> GetAsync(Guid id, CancellationToken cancellationToken)

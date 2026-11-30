@@ -81,18 +81,6 @@ describe('Release 4 batch H screens', () => {
     expect(screen.getByText('The incoming inspection of this order samples on reduced inspection.')).toBeInTheDocument();
   });
 
-  it('shows the defect photos and leads to the inspection', async () => {
-    renderApp('/gallery', demo());
-    const user = await signIn(/Sara Dahl/);
-    const grid = await screen.findByRole('list', { name: 'Defect photos' });
-    const tiles = within(grid).getAllByRole('button');
-    expect(tiles.length).toBeGreaterThan(9);
-    await user.click(tiles[0]!);
-    const dialog = await screen.findByRole('dialog');
-    await user.click(within(dialog).getByRole('link', { name: 'Open the inspection' }));
-    expect(await screen.findByRole('heading', { level: 1, name: /^QC-/ })).toBeInTheDocument();
-  });
-
   it('saves the self-inspection rule in Settings', async () => {
     renderApp('/settings/self-inspection', demo());
     const user = await signIn(/Sara Dahl/);

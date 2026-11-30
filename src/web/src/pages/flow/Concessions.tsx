@@ -4,12 +4,13 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { ApiError } from '../../api/api';
 import type { Approval, Concession, ConcessionListItem, ConcessionQuery } from '../../api/types';
 import { permissions, qk, useApi, useLookups, useMe, useSites } from '../../app/context';
-import { Button, Card, CardTitle, ChipSelect, EmptyState, ErrorState, Icon, Pager, Pill, SearchSelect, SkeletonRows, Table, TextInput, usePaging, useToast, type Column } from '../../components';
+import { Button, Card, CardTitle, ChipSelect, ClearFilters, EmptyState, ErrorState, Icon, Pager, Pill, SearchSelect, SkeletonRows, Table, TextInput, usePaging, useToast, type Column } from '../../components';
 import { useT, type MessageKey } from '../../i18n';
 import { formatDate, formatDateTime } from '../../lib/dates';
 import { formatNumber } from '../../lib/displayFormat';
 import { isConflict } from '../../lib/errors';
 import { saveBlob } from '../../lib/format';
+import { filtersDiffer } from '../../lib/urlFilters';
 import { NotFound } from '../NotFound';
 import { ConcessionDecisionDialog, NewConcessionDialog } from './FlowDialogs';
 import { CONCESSION_STATUS_TONE, CONCESSION_STATUSES, CONCESSION_WAITING } from './labels';
@@ -86,6 +87,12 @@ export function ConcessionList() {
   });
   const exportCsv = useMutation({ mutationFn: () => api.exportConcessions(query), onSuccess: (f) => saveBlob(f.blob, f.fileName), onError: (e) => toast.error(e) });
   const set = (patch: Partial<ConcessionQuery>) => setFilters((f) => ({ ...f, ...patch }));
+  // Round 3, batch A: the default view is every concession.
+  const defaults: ConcessionQuery = {};
+  const clear = () => {
+    setFilters(defaults);
+    setQ('');
+  };
   const all = t('inspect.all');
   const statusOpts = [{ value: CONCESSION_WAITING, label: t('concession.waiting') }, ...CONCESSION_STATUSES.map((s) => ({ value: s, label: t(`concession.status.${s}` as MessageKey) }))];
   const siteOpts = sites.map((s) => ({ value: s.id, label: s.code }));
@@ -138,6 +145,7 @@ export function ConcessionList() {
           <ChipSelect allLabel={all} label={t('inspect.status')} options={statusOpts} value={filters.status} onChange={(v) => set({ status: v || undefined })} />
           <ChipSelect allLabel={all} label={t('approvals.mine')} options={[{ value: MINE, label: t('concession.waitingForMe') }]} value={filters.waitingForMe ? MINE : undefined} onChange={(v) => set({ waitingForMe: v === MINE || undefined })} />
           <ChipSelect allLabel={all} label={t('defect.supplier')} options={supplierOpts} value={filters.supplierId} onChange={(v) => set({ supplierId: v || undefined })} />
+          <ClearFilters active={q.trim() !== '' || filtersDiffer(filters, defaults)} onClear={clear} />
         </div>
         {list.isLoading ? (
           <SkeletonRows rows={5} label={t('common.loading')} />

@@ -3,11 +3,12 @@ import { useMutation, useQuery } from '@tanstack/react-query';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import type { DocumentListItem, DocumentQuery, DocumentTarget } from '../../api/types';
 import { permissions, qk, useApi, useLookups, useMe, useSites } from '../../app/context';
-import { Button, Card, EmptyState, ErrorState, Field, Pager, Pill, Select, SkeletonRows, Table, TextInput, usePaging, useToast, type Column } from '../../components';
+import { Button, Card, ClearFilters, EmptyState, ErrorState, Field, Pager, Pill, Select, SkeletonRows, Table, TextInput, usePaging, useToast, type Column } from '../../components';
 import { useT, type MessageKey } from '../../i18n';
 import { formatDate } from '../../lib/dates';
 import { formatNumber } from '../../lib/displayFormat';
 import { saveBlob } from '../../lib/format';
+import { filtersDiffer } from '../../lib/urlFilters';
 import { StatTile } from '../dashboards/shared';
 import { NewDocumentDialog } from './DocumentDialogs';
 import { DOC_STATUS_FILTERS, DocStatusPill, FileBadge, ReadBar } from './labels';
@@ -48,6 +49,12 @@ export function DocumentList() {
   const summary = useQuery({ queryKey: qk.documents('summary'), queryFn: () => api.getDocumentSummary() });
   const exportCsv = useMutation({ mutationFn: () => api.exportDocuments(query), onSuccess: (f) => saveBlob(f.blob, f.fileName), onError: (e) => toast.error(e) });
   const set = (patch: Partial<DocumentQuery>) => setFilters((f) => ({ ...f, ...patch }));
+  // Round 3, batch A: the default view is every document that is not retired.
+  const defaults: DocumentQuery = { status: 'NotRetired' };
+  const clear = () => {
+    setFilters(defaults);
+    setQ('');
+  };
 
   const s = summary.data;
   const owners = users.filter((u) => u.roles.includes('QcManager') || u.roles.includes('Admin') || u.id === filters.ownerId).sort((a, b) => a.name.localeCompare(b.name));
@@ -182,6 +189,7 @@ export function DocumentList() {
             {(p) => <Select {...p} placeholder={t('doc.allSites')} options={siteOpts} value={filters.site ?? ''} onChange={(e) => set({ site: e.target.value || undefined })} />}
           </Field>
         </div>
+        <ClearFilters className="doc-filters__clear" active={q.trim() !== '' || filtersDiffer(filters, defaults)} onClear={clear} />
         {s?.waitingForMe ? (
           <label className="check doc-waiting">
             <input type="checkbox" checked={!!filters.waitingForMe} onChange={(e) => set({ waitingForMe: e.target.checked || undefined })} />

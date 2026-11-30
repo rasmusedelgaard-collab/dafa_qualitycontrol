@@ -110,7 +110,7 @@ export function createHttpApi(): Api {
     getMe: () => get('me'),
     setLanguage: (language) => put('me/language', { language }),
     setTheme: (theme) => put('me/theme', { theme }),
-    search: (q) => get(`search${qs({ q })}`),
+    search: (q, options) => get(`search${qs({ q, ...options })}`),
     checkInvitation: (token) => post('auth/invitations/check', { token }),
     acceptInvitation: (token, accessCode) => post('dev/invitations/accept', { token, accessCode }, codeHeader(accessCode)),
 
@@ -153,6 +153,7 @@ export function createHttpApi(): Api {
     searchOrders: (query) => get(`orders${qs(query)}`),
     lookupOrder: (code) => get(`orders/lookup${qs({ code })}`),
     getOrder: (id) => get(`orders/${id}`),
+    getOrderHistory: (id) => get(`orders/${id}/history`),
     getOrderSourceStatus: () => get('admin/orders/status'),
     syncOrders: () => post('admin/orders/sync'),
 
@@ -259,8 +260,6 @@ export function createHttpApi(): Api {
     deleteSelfInspectionPhoto: (id, photoId) => json(`supplier/self-inspections/${id}/photos/${photoId}`, { method: 'DELETE' }),
     supplierSelfInspectionPhotoUrl: (id, photoId) => `${BASE}/supplier/self-inspections/${id}/photos/${photoId}`,
     submitSelfInspection: (id, input) => post(`supplier/self-inspections/${id}/submit`, input),
-    getGallery: (query) => get(`gallery${qs(query)}`),
-    getSupplierGallery: (query) => get(`supplier/gallery${qs(query)}`),
 
     getSupplierInspections: (query) => get(`supplier/inspections${qs(query)}`),
     getSupplierInspection: (id) => get(`supplier/inspections/${id}`),

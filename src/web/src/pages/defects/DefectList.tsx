@@ -4,7 +4,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import type { DateBasis, DefectListItem, DefectQuery, Disposition, Severity } from '../../api/types';
 import { DISPOSITIONS, SEVERITIES } from '../../api/types';
 import { permissions, qk, useApi, useLookups, useMe, useSites } from '../../app/context';
-import { Card, ChipSelect, EmptyState, ErrorState, Pager, Pill, SearchSelect, SkeletonRows, Table, TextInput, usePaging, type Column } from '../../components';
+import { Card, ChipSelect, ClearFilters, EmptyState, ErrorState, Pager, Pill, SearchSelect, SkeletonRows, Table, TextInput, usePaging, type Column } from '../../components';
 import { useT, useText, type MessageKey } from '../../i18n';
 import { formatDate } from '../../lib/dates';
 import { formatMoney } from '../../lib/format';
@@ -274,11 +274,13 @@ export function DefectList() {
             <span>{t('inspect.to')}</span>
             <input type="date" className="input input--sm" value={filters.to ?? ''} onChange={(e) => url.set({ to: e.target.value || undefined })} />
           </label>
-          {filtered ? (
-            <button type="button" className="link-btn" onClick={() => url.set(Object.fromEntries(FILTER_PARAMS.map((k) => [k, undefined])))}>
-              {t('filter.clearAll')}
-            </button>
-          ) : null}
+          <ClearFilters
+            active={filtered || q.trim() !== ''}
+            onClear={() => {
+              setQ('');
+              url.set({ ...Object.fromEntries(FILTER_PARAMS.map((k) => [k, undefined])), q: undefined });
+            }}
+          />
         </div>
         {list.isLoading ? (
           <SkeletonRows rows={5} label={t('common.loading')} />

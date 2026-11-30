@@ -1,5 +1,5 @@
 /// <reference types="vitest/config" />
-import { defineConfig, loadEnv } from 'vite';
+import { defineConfig, loadEnv, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 
 // API mode: `mock` (in-browser mock, default for `npm run dev`) or `real` (.NET API).
@@ -28,11 +28,28 @@ const CONTENT_SECURITY_POLICY = [
   "frame-ancestors 'none'",
 ].join('; ');
 
+// The first screen always needs the `latin` Inter file, but the browser only finds it after it has
+// read the style sheet. This adds a preload for it to index.html (the file name has a hash, so it
+// is taken from the build). The `latin-ext` file (Polish) is deliberately not preloaded.
+function preloadLatinFont(): Plugin {
+  return {
+    name: 'preload-latin-font',
+    transformIndexHtml: {
+      order: 'post',
+      handler(_html, ctx) {
+        const file = Object.keys(ctx.bundle ?? {}).find((name) => /inter-latin-wght-normal-.*\.woff2$/.test(name));
+        if (!file) return [];
+        return [{ tag: 'link', attrs: { rel: 'preload', as: 'font', type: 'font/woff2', crossorigin: '', href: `/${file}` }, injectTo: 'head-prepend' as const }];
+      },
+    },
+  };
+}
+
 export default defineConfig(({ mode }) => {
   const env = { ...loadEnv(mode, process.cwd(), 'VITE_'), ...process.env };
   const apiMode = env.VITE_API_MODE ?? MODE_DEFAULT[mode] ?? 'mock';
   return {
-    plugins: [react()],
+    plugins: [react(), preloadLatinFont()],
     define: {
       __API_MODE__: JSON.stringify(apiMode),
       __BUILD_ID__: JSON.stringify(mode === 'test' ? 'test' : `${new Date().toISOString().slice(0, 16)}Z ${apiMode}`),

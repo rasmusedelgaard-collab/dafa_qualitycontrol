@@ -38,6 +38,11 @@ function useLogo(): string | null {
   return src && failed !== src ? src : null;
 }
 
+// The logo is shown at most this big (CSS max-width/max-height keep the real proportions). The
+// attributes reserve the space before the file arrives, so the top bar does not jump.
+const LOGO_WIDTH = 120;
+const LOGO_HEIGHT = 28;
+
 /** App mark (or the company logo) at the top of the menu and on the sign-in screen. */
 export function BrandMark() {
   const t = useT();
@@ -45,7 +50,7 @@ export function BrandMark() {
   if (logo) {
     return (
       <span className="stack brand__with-logo">
-        <img className="brand__logo" src={logo} alt={t('app.name')} />
+        <img className="brand__logo" src={logo} alt={t('app.name')} width={LOGO_WIDTH} height={LOGO_HEIGHT} />
         <span className="caption">{t('app.subtitle')}</span>
       </span>
     );
@@ -67,7 +72,7 @@ export function BrandMark() {
 export function TopbarMark() {
   const t = useT();
   const logo = useLogo();
-  if (logo) return <img className="topbar__logo" src={logo} alt={t('app.name')} />;
+  if (logo) return <img className="topbar__logo" src={logo} alt={t('app.name')} width={LOGO_WIDTH} height={LOGO_HEIGHT} />;
   return (
     <span className="brand__mark" aria-hidden="true">
       <Icon name="check" size={16} />

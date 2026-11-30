@@ -168,3 +168,56 @@ itself. Raise a budget only on purpose, and write why here.
   later, can take over compression.
 - **Measure again** on the test site from an office PC and a phone over 4G. These numbers are from
   a local stub.
+
+## Lighthouse round (live test site, Lighthouse 13.5)
+
+Baseline, measured on the live test site (signed in, Danish UI):
+
+| | Perf | A11y | Best practices | SEO | FCP | LCP | TBT | CLS |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Desktop | 100 | 100 | 100 | 91 | 0.4 s | 0.5 s | 0 | 0.036 |
+| Mobile | 96 | 100 | 100 | 91 | 2.0 s | 2.4 s | 0 | 0.039 |
+
+What the reports pointed at, and what was done:
+
+| Audit | Cause | Change |
+| --- | --- | --- |
+| meta-description (the whole SEO loss) | No `<meta name="description">`. | Added to `index.html`. |
+| Six Inter files (about 180 kB, from about 550 ms) | `@fontsource/inter/latin-400.css` and `latin-ext-*.css` have no `unicode-range`, so both subsets, in every used weight, load on every page, Polish letters or not. | `src/styles/fonts.css`: the variable Inter files (`@fontsource-variable/inter`) with the subsets' `unicode-range`. The `latin` file (48 kB, all weights) loads on every page and is preloaded from `index.html` by a small Vite plugin (the hash is taken from the build). `latin-ext` (85 kB) loads only when the page shows a character in its range (Polish: ą ć ę ł ń ś ź ż). The `@fontsource/inter` dependency is removed. |
+| label-content-name-mismatch | The avatar button shows the initials ("SD"), its `aria-label` was "Sara Dahl. …". | The label now starts with the initials: "SD Sara Dahl. …" (`AppShell.tsx`, one line). |
+| unsized-images | The logo `<img>` had no `width`/`height`. | `width="120" height="28"` (the CSS maximum) in `Brand.tsx`; CSS still keeps the real proportions. The attributes also reserve the space. |
+| cache-insight | The logo is cached for 1 day although its address carries `?v=`. | A versioned logo address gets `public, max-age=31536000, immutable` (`PerformanceSupport.LogoCacheControl`, used by `BrandingController`); without `?v=` it stays at one day. |
+| unminified-javascript (60 kB) | All listed files are `chrome-extension://` scripts of the tester's browser (an ad blocker). Our own scripts (`theme-init.js` 552 B, `boot-guard.js` 1.1 kB) are not listed. | None. |
+| render-blocking-insight | The style sheet (150 ms on mobile) and the two tiny scripts. | None: the style sheet is needed for the first paint. `theme-init.js` must run before the first paint (no theme flash) and the CSP (`script-src 'self'`) forbids inlining it. `boot-guard.js` costs one parallel request. |
+| network-dependency-tree | HTML, then style sheet, then fonts (the longest chain, 623 ms). | The font is now one file and preloaded, so it no longer waits for the style sheet. The language chunk and the first API calls are already started in parallel with the first render. |
+
+Left alone, on purpose:
+
+- **image-delivery-insight** (the logo is a 2136 × 739 px PNG shown at 81 × 28). Resizing needs an
+  image library on the server, or converting at upload; it is a separate feature. The logo is now
+  cached for a year, so it costs one download per version. Tip: upload a logo about 300 px wide.
+- **unused-javascript** (vendor chunk, about 50 kB: React and the router, used partly) and
+  **unused-css-rules** (19 kB: the style sheet covers every page): fixing these means
+  restructuring the bundle or the CSS, not a cheap win.
+- Compression, HTTP/2 and the first-byte time are the host's (IIS on runasp.net).
+
+Local numbers (not the live site): `vite preview` of the demo build, Lighthouse 13 with Chrome
+headless, 3 runs, medians. The demo build resets its sign-in on every navigation, so these runs
+measure the sign-in page, not the signed-in home page, and the local SEO score has an extra
+point lost to `robots.txt` (the preview server answers it with HTML). Compare before and after
+only with each other, not with the live numbers above.
+
+| Local, sign-in page | Before | After |
+| --- | ---: | ---: |
+| Mobile: performance | 98 | 99 |
+| Mobile: SEO | 82 | 91 |
+| Mobile: FCP / LCP | 0.90 / 1.39 s | 0.91 / 1.41 s |
+| Mobile: TBT | 162 ms | 133 ms |
+| Desktop: performance / SEO | 99 / 82 | 99 / 91 |
+| First (cold) mobile run: requests / transferred | 27 / 531 KB | 23 / 483 KB |
+
+The sign-in page shows Polish demo names, so it loads `latin-ext` too (that is the on-demand
+behaviour working). A signed-in Danish or English page with no Polish text loads the one `latin`
+file; in a local check after signing in as a Danish user no `latin-ext` letter was on the page.
+Measure the live site again after deploying. The expected gain there is about 130 kB less data
+and 5 fewer requests in the first 600 ms, plus SEO 100.

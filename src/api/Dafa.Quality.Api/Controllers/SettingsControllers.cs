@@ -1,3 +1,4 @@
+using Dafa.Quality.Api.Hosting;
 using Dafa.Quality.Core.Common;
 using Dafa.Quality.Core.Dtos;
 using Dafa.Quality.Core.Inspections;
@@ -46,8 +47,9 @@ public class BrandingController : ApiControllerBase
         {
             Response.Headers["Content-Security-Policy"] = SvgPolicy;
         }
-        // The address carries the version (?v=), so the browser may keep it for a day.
-        Response.Headers["Cache-Control"] = "public, max-age=86400";
+        // The address carries the version (?v=): a versioned address never changes, so the browser may
+        // keep it for a year; without a version, for a day.
+        Response.Headers["Cache-Control"] = PerformanceSupport.LogoCacheControl(Request.Query.ContainsKey("v"));
         return File(content, contentType);
     }
 }

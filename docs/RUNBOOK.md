@@ -527,6 +527,13 @@ blob access. The hourly *Document reviews* job brings scheduled revisions into f
 owners 30 days before a periodic review; superseded revisions are removed by the retention run after
 10 years when no inspection refers to them.
 
+**Complaint and self-inspection photos** (Release 4 batch H) are stored in the same container under
+`complaints/<id>/` and `self-inspections/<id>/`, with the same upload limit, and are served by the
+API only to users who may see the record. The supplier self-inspection relief rule (Settings ›
+Self-inspection: default reduced inspection, valid 30 days) is data, not an app setting. Complaints
+and self-inspections are not removed by data retention yet. Batch H adds tables and columns, so a
+production database needs a migration before deploying it ([section 4](#4-database-schema-go-live-prerequisite)).
+
 ## 7. Data from the test site
 
 The test site holds **demo data only** (fictional users, orders, inspections and suppliers). It is

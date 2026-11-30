@@ -535,7 +535,8 @@ function toDto(db: MockDb, d: MockDocument, u: MockUser): InstructionDocument {
 
 const LIVE = new Set(['InProgress', 'Returned', 'Draft']);
 
-function applicable(db: MockDb, i: MockInspection): { d: MockDocument; r: MockRevision }[] {
+/** What applies (also to a supplier self-inspection, which has the same fields). */
+export function applicable(db: MockDb, i: Pick<MockInspection, 'itemNo' | 'inspectionTypeId' | 'productTypeId' | 'content' | 'siteId'>): { d: MockDocument; r: MockRevision }[] {
   const item = db.items.find((x) => x.number === i.itemNo);
   const links = db.docs.links.filter(
     (l) =>

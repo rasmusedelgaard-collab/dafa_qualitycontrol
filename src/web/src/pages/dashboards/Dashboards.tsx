@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
-import type { CapaStats, InspectorWorkload, ParetoRow, QualityDashboard, QualityExportTable, SiteKpi } from '../../api/types';
+import type { CapaStats, ComplaintStats, InspectorWorkload, ParetoRow, QualityDashboard, QualityExportTable, SiteKpi } from '../../api/types';
 import { permissions, useApi, useMe } from '../../app/context';
 import { Card, CardTitle, EmptyState, ErrorState, Pager, SkeletonRows, Table, useTableView, type Column } from '../../components';
 import { useI18n, useText, type MessageKey } from '../../i18n';
@@ -86,6 +86,55 @@ function CapaCard({ capas, siteId, supplierId }: { capas: CapaStats; siteId?: st
         </div>
       </dl>
       <p className="caption">{t('dash.capaNote', { n: capas.closedInPeriod })}</p>
+    </Card>
+  );
+}
+
+/** Release 4 (P18): customer complaints received in the period and open now, with links into the register. */
+function ComplaintCard({ stats, siteId, supplierId }: { stats: ComplaintStats; siteId?: string; supplierId?: string }) {
+  const { t } = useI18n();
+  const to = (extra?: string) => `/complaints?${[siteId ? `site=${siteId}` : '', supplierId ? `supplier=${supplierId}` : '', extra ?? ''].filter(Boolean).join('&')}`;
+  return (
+    <Card pad className="dash-card dash-full">
+      <CardTitle
+        id="dash-complaints"
+        action={
+          <Link className="link-btn" to={to()}>
+            {t('dash.complaintRegister')}
+          </Link>
+        }
+      >
+        {t('nav.complaints')}
+      </CardTitle>
+      <dl className="dash-stats" aria-labelledby="dash-complaints">
+        <div>
+          <dt>{t('dash.complaintsReceived')}</dt>
+          <dd>
+            {formatNumber(stats.received)}
+            <span className="caption"> · {t('dash.complaintsBefore', { n: stats.previousReceived })}</span>
+          </dd>
+        </div>
+        <div>
+          <dt>{t('dash.complaintsOpen')}</dt>
+          <dd>
+            <Link to={to()}>{formatNumber(stats.open)}</Link>
+          </dd>
+        </div>
+        <div>
+          <dt>{t('capa.overdue')}</dt>
+          <dd className={stats.overdue > 0 ? 'dash-stats__bad' : undefined}>
+            <Link to={to('overdue=1')}>{formatNumber(stats.overdue)}</Link>
+          </dd>
+        </div>
+        <div>
+          <dt>{t('dash.complaintsJustified')}</dt>
+          <dd>{stats.justifiedRate === null ? '–' : `${formatNumber(stats.justifiedRate, 1)} %`}</dd>
+        </div>
+        <div>
+          <dt>{t('dash.complaintsDays')}</dt>
+          <dd>{stats.avgDaysToRespond === null ? '–' : t('dash.days', { n: formatNumber(stats.avgDaysToRespond, 1) })}</dd>
+        </div>
+      </dl>
     </Card>
   );
 }
@@ -259,6 +308,7 @@ export function Dashboards() {
               />
             </div>
             <CapaCard capas={d.capas} siteId={query.siteId} supplierId={query.supplierId} />
+            {d.complaints ? <ComplaintCard stats={d.complaints} siteId={query.siteId} supplierId={query.supplierId} /> : null}
           </div>
 
           {d.sites.length > 1 ? (

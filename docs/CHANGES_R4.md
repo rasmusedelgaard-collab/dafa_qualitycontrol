@@ -65,6 +65,14 @@ Status is ticked in this file by the builder of each batch.
   - [x] Superseded revisions are removed by data retention after 10 years when no inspection refers to them.
   - [x] Mock and demo data (nine documents in every state, readers, how-to-check links).
 
+## Batch H: 8D, customer complaints, supplier self-inspection, defect photo gallery (2026-11-30)
+
+- [x] P07 8D report on a CAPA: optional; D1–D8 each with a responsible person, a due date, a status and a text; D1–D7 done before verification, D8 before closing; the new owner of a discipline is notified; the 8D is in the new CAPA PDF (four languages).
+- [x] P18 Customer complaints: register under Manage (customer, item, order, lot, quantity, defect type, severity, photos, owner, answer due date); Open → Investigating → Answered → Closed with "justified" recorded with the answer; links to inspections, an NCR and a CAPA (by number or raised from the complaint); filters, CSV, notifications and a dashboard tile; logged from an inspection too.
+- [x] P15 Supplier self-inspection before shipment: QC managers assign a checklist for a purchase order; the supplier performs it in the portal with the documents shared with suppliers, adds photos and submits; QC accepts, sends back or rejects; a rule in Settings › Self-inspection reduces (or replaces) the incoming inspection of the same order; the supplier scorecard shows self-inspections apart from the score.
+- [x] P12 Defect photo gallery: filters for site, supplier, item, product type, defect type, severity and date; a photo leads to its inspection; internal users by site, supplier users only their shared inspections.
+- [x] Mock and demo data (complaints, the 8D, self-inspections in every state, defect photos); API and web tests.
+
 ## Approved additions: full list, defaults and build order
 
 Source: go/no-go page and approval of the instruction-documents mockup.

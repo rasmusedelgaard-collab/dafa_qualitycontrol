@@ -825,6 +825,10 @@ export interface Inspection {
   approvals?: Approval[];
   ncrs?: LinkedRecord[];
   concessions?: LinkedRecord[];
+  /** Release 4 (P15): the accepted supplier self-inspection this incoming inspection used; `status` holds the relief. */
+  selfInspection?: LinkedRecord | null;
+  /** Release 4 (P18): customer complaints that point at this inspection. */
+  complaints?: LinkedRecord[];
   /** Release 4 (D1): instructions that apply, with the inspector's read state. */
   instructions?: InspectionInstruction[];
   can: {
@@ -1487,6 +1491,8 @@ export interface QualityDashboard {
   score?: ScoreKpi;
   /** Release 4 (P01): re-inspections completed in the period (not in the KPIs above). */
   reinspections?: { completed: number; passed: number; passRate: number | null };
+  /** Release 4 (P18): customer complaints. */
+  complaints?: ComplaintStats;
 }
 
 export interface ScoreKpi {
@@ -1569,6 +1575,8 @@ export interface SupplierScore {
   /** 0–100; null without completed inspections. */
   score: number | null;
   rating: SupplierRating | null;
+  /** Release 4 (P15): self-inspections reviewed in the period, apart from the score; null when none. */
+  selfInspections?: SelfInspectionScore | null;
 }
 
 export interface SupplierScorecard {
@@ -1654,6 +1662,10 @@ export interface CapaPermissions {
   /** Close as effective or send back (QC manager of the site or admin). */
   canVerify: boolean;
   canDelete: boolean;
+  /** Release 4 (P07): switch the 8D report on (owner or QC manager, open or in progress). */
+  canStartEightD?: boolean;
+  /** Switch it off again (QC manager, while no discipline is done). */
+  canStopEightD?: boolean;
 }
 
 export interface CapaHistoryEntry {
@@ -1708,6 +1720,10 @@ export interface Capa {
   actions: CapaAction[];
   /** Audit trail, newest first. */
   history: CapaHistoryEntry[];
+  /** Release 4 (P07): the CAPA is worked as an 8D report. */
+  eightD?: boolean;
+  /** D1 … D8 when `eightD` is on. */
+  disciplines?: CapaDiscipline[];
   can: CapaPermissions;
 }
 
@@ -2093,7 +2109,10 @@ export type NotificationType =
   | 'documentApproval'
   | 'documentDecided'
   | 'documentRead'
-  | 'documentReview';
+  | 'documentReview'
+  | 'complaintNew'
+  | 'complaintAssigned'
+  | 'selfInspectionSubmitted';
 
 export interface NotificationPreference {
   type: NotificationType;
@@ -2467,4 +2486,362 @@ export interface SupplierDocument {
   fileType: DocumentFileType | null;
   languages: DocumentLanguage[];
   linkedTo: string[];
+}
+
+// ----- Release 4, batch H: 8D (P07), customer complaints (P18), supplier self-inspection (P15), photo gallery (P12) -----
+
+export type DisciplineStatus = 'NotStarted' | 'InProgress' | 'Done';
+export const DISCIPLINE_STATUSES: DisciplineStatus[] = ['NotStarted', 'InProgress', 'Done'];
+
+export interface CapaDiscipline {
+  id: Id;
+  /** 1 … 8 (D1 team … D8 recognise the team). */
+  step: number;
+  ownerId: Id | null;
+  ownerName: string | null;
+  dueDate: string | null;
+  status: DisciplineStatus;
+  text: string | null;
+  /** D1: the team. */
+  teamUserIds: Id[];
+  teamNames: string[];
+  overdue: boolean;
+  completedAt: string | null;
+  completedByName: string | null;
+  /** Text and status. */
+  canEdit: boolean;
+  /** Owner, due date and team. */
+  canAssign: boolean;
+}
+
+export interface CapaDisciplineInput {
+  /** Left out keeps the text; empty clears it. */
+  text?: string | null;
+  status?: DisciplineStatus | null;
+  ownerId?: Id | null;
+  dueDate?: string | null;
+  teamUserIds?: Id[] | null;
+}
+
+export type ComplaintStatus = 'Open' | 'Investigating' | 'Responded' | 'Closed';
+export const COMPLAINT_STATUSES: ComplaintStatus[] = ['Open', 'Investigating', 'Responded', 'Closed'];
+
+export interface ComplaintListItem {
+  id: Id;
+  number: string;
+  siteId: Id;
+  siteCode: string;
+  customerName: string;
+  customerReference: string | null;
+  receivedOn: string;
+  orderNo: string;
+  itemNo: string;
+  itemName: string;
+  lotNo: string;
+  defectTypeId: Id | null;
+  supplierName: string | null;
+  severity: Severity;
+  status: ComplaintStatus;
+  ownerId: Id;
+  ownerName: string;
+  responseDue: string;
+  overdue: boolean;
+  justified: boolean | null;
+  photos: number;
+  description: string;
+  createdAt: string;
+}
+
+export interface ComplaintPhoto {
+  id: Id;
+  caption: string | null;
+  uploadedAt: string;
+  uploadedByName: string;
+}
+
+export interface ComplaintPermissions {
+  canEdit: boolean;
+  canAssign: boolean;
+  canStart: boolean;
+  canRespond: boolean;
+  canClose: boolean;
+  canReopen: boolean;
+  /** Link inspections, raise or link an NCR and a CAPA, add photos. */
+  canLink: boolean;
+  canRaiseCapa: boolean;
+}
+
+export interface Complaint {
+  id: Id;
+  number: string;
+  siteId: Id;
+  siteCode: string;
+  customerName: string;
+  customerReference: string | null;
+  receivedOn: string;
+  orderNo: string;
+  itemNo: string;
+  itemName: string;
+  lotNo: string;
+  quantity: number | null;
+  unit: string;
+  defectTypeId: Id | null;
+  supplierId: Id | null;
+  supplierName: string | null;
+  description: string;
+  severity: Severity;
+  status: ComplaintStatus;
+  ownerId: Id;
+  ownerName: string;
+  responseDue: string;
+  overdue: boolean;
+  justified: boolean | null;
+  response: string | null;
+  respondedAt: string | null;
+  closureComment: string | null;
+  closedAt: string | null;
+  closedByName: string | null;
+  ncr: LinkedRecord | null;
+  capa: LinkedRecord | null;
+  inspections: LinkedInspection[];
+  photos: ComplaintPhoto[];
+  createdByName: string;
+  createdAt: string;
+  history: CapaHistoryEntry[];
+  version: Id;
+  can: ComplaintPermissions;
+}
+
+export interface ComplaintQuery {
+  q?: string;
+  siteId?: Id;
+  /** One status or several separated by commas. */
+  status?: string;
+  severity?: Severity;
+  customer?: string;
+  supplierId?: Id;
+  defectTypeId?: Id;
+  ownerId?: Id;
+  mine?: boolean;
+  overdue?: boolean;
+  inspectionId?: Id;
+  from?: string;
+  to?: string;
+  page?: number;
+  pageSize?: number;
+}
+
+export interface ComplaintInput {
+  /** Create only. */
+  siteId?: Id | null;
+  /** Update only. */
+  version?: Id;
+  customerName?: string | null;
+  customerReference?: string | null;
+  receivedOn?: string | null;
+  orderNo?: string | null;
+  itemNo?: string | null;
+  itemName?: string | null;
+  lotNo?: string | null;
+  quantity?: number | null;
+  unit?: string | null;
+  defectTypeId?: Id | null;
+  supplierId?: Id | null;
+  description?: string | null;
+  severity?: Severity | null;
+  ownerId?: Id | null;
+  responseDue?: string | null;
+  /** Create only: link this inspection. */
+  inspectionId?: Id | null;
+}
+
+export type ComplaintLinkKind = 'Inspection' | 'Ncr' | 'Capa';
+
+export interface ComplaintStats {
+  received: number;
+  previousReceived: number;
+  open: number;
+  overdue: number;
+  justifiedRate: number | null;
+  avgDaysToRespond: number | null;
+}
+
+export type SelfInspectionStatus = 'Assigned' | 'InProgress' | 'Submitted' | 'Accepted' | 'Rejected' | 'Cancelled';
+export const SELF_INSPECTION_STATUSES: SelfInspectionStatus[] = ['Assigned', 'InProgress', 'Submitted', 'Accepted', 'Rejected', 'Cancelled'];
+export type ReliefKind = 'None' | 'Reduced' | 'Replace';
+export const RELIEF_KINDS: ReliefKind[] = ['None', 'Reduced', 'Replace'];
+
+export interface SelfInspectionListItem {
+  id: Id;
+  number: string;
+  siteId: Id;
+  siteCode: string;
+  supplierId: Id;
+  supplierName: string;
+  orderNo: string;
+  itemNo: string;
+  itemName: string;
+  quantity: number;
+  unit: string;
+  shipDate: string | null;
+  dueDate: string;
+  status: SelfInspectionStatus;
+  result: 'None' | 'Pass' | 'Fail';
+  relief: ReliefKind;
+  overdue: boolean;
+  templateName: string;
+  usedByInspectionNumber: string | null;
+  submittedAt: string | null;
+  createdAt: string;
+}
+
+export interface SelfInspectionAnswer {
+  itemId: string;
+  outcome: AnswerOutcome;
+  numberValue: number | null;
+  textValue: string | null;
+  choices: string[];
+  comment: string | null;
+}
+
+export interface SelfInspectionPhoto {
+  id: Id;
+  itemId: string | null;
+  uploadedAt: string;
+}
+
+export interface SelfInspectionDocument {
+  id: Id;
+  number: string;
+  title: string;
+  revision: string;
+}
+
+export interface SelfInspection {
+  id: Id;
+  number: string;
+  siteId: Id;
+  siteCode: string;
+  siteName: string;
+  supplierId: Id;
+  supplierName: string;
+  orderNo: string;
+  itemNo: string;
+  itemName: string;
+  quantity: number;
+  unit: string;
+  shipDate: string | null;
+  dueDate: string;
+  overdue: boolean;
+  instructions: string | null;
+  templateId: Id;
+  templateName: string;
+  templateVersion: number;
+  content: TemplateContent;
+  status: SelfInspectionStatus;
+  result: 'None' | 'Pass' | 'Fail';
+  performedBy: string | null;
+  supplierComment: string | null;
+  returnComment: string | null;
+  submittedAt: string | null;
+  reviewedAt: string | null;
+  reviewedByName: string | null;
+  reviewComment: string | null;
+  relief: ReliefKind;
+  /** Internal only: the incoming inspection that followed the lot. */
+  usedByInspection: LinkedInspection | null;
+  answers: SelfInspectionAnswer[];
+  photos: SelfInspectionPhoto[];
+  hiddenItemIds: string[];
+  /** Why it cannot be submitted yet. */
+  missing: string[];
+  /** Documents shared with suppliers that apply to the item. */
+  documents: SelfInspectionDocument[];
+  createdByName: string;
+  createdAt: string;
+  /** Internal only. */
+  history: CapaHistoryEntry[];
+  version: Id;
+  can: { canAnswer: boolean; canSubmit: boolean; canReview: boolean; canCancel: boolean };
+}
+
+export interface SelfInspectionQuery {
+  q?: string;
+  siteId?: Id;
+  supplierId?: Id;
+  status?: string;
+  page?: number;
+  pageSize?: number;
+}
+
+export interface CreateSelfInspectionInput {
+  siteId?: Id | null;
+  supplierId?: Id | null;
+  templateId?: Id | null;
+  /** A purchase order fills order, item, supplier and quantity. */
+  orderId?: Id | null;
+  orderNo?: string | null;
+  itemNo?: string | null;
+  itemName?: string | null;
+  quantity?: number | null;
+  unit?: string | null;
+  shipDate?: string | null;
+  dueDate?: string | null;
+  instructions?: string | null;
+}
+
+export type SelfInspectionDecision = 'Accept' | 'Return' | 'Reject';
+
+export interface SelfInspectionRule {
+  supplierId: Id | null;
+  productTypeId: Id | null;
+  relief: ReliefKind;
+}
+
+export interface SelfInspectionSettings {
+  defaultRelief: ReliefKind;
+  rules: SelfInspectionRule[];
+  validDays: number;
+}
+
+export interface SelfInspectionScore {
+  reviewed: number;
+  accepted: number;
+  rejected: number;
+  acceptanceRate: number | null;
+  /** Accepted self-inspections whose incoming inspection then failed. */
+  disagreements: number;
+}
+
+export interface GalleryQuery {
+  siteId?: Id;
+  supplierId?: Id;
+  itemNo?: string;
+  productTypeId?: Id;
+  defectTypeId?: Id;
+  severity?: Severity;
+  from?: string;
+  to?: string;
+  page?: number;
+  pageSize?: number;
+}
+
+export interface GalleryPhoto {
+  photoId: Id;
+  inspectionId: Id;
+  inspectionNumber: string;
+  defectId: Id;
+  defectDescription: string;
+  defectTypeId: Id | null;
+  severity: Severity;
+  /** Null for supplier users. */
+  siteCode: string | null;
+  itemNo: string;
+  itemName: string;
+  productTypeId: Id | null;
+  supplierId: Id | null;
+  supplierName: string | null;
+  caption: string | null;
+  annotated: boolean;
+  takenAt: string;
 }

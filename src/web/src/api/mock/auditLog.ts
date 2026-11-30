@@ -52,6 +52,10 @@ function entityLabel(db: MockDb, type: string, id: string | null): string | null
       const d = db.defectCategories.flatMap((c) => c.types).find((x) => x.id === id);
       return d ? `${d.code} ${d.name.en}` : null;
     }
+    case 'Complaint':
+      return db.complaints.find((x) => x.id === id)?.number ?? null;
+    case 'SupplierInspection':
+      return db.selfInspections.find((x) => x.id === id)?.number ?? null;
     case 'Document': {
       const d = db.docs.documents.find((x) => x.id === id);
       return d ? `${d.number} ${d.title}` : null;

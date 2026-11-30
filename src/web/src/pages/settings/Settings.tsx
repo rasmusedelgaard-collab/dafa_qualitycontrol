@@ -13,6 +13,7 @@ import { RetentionSection } from './RetentionSection';
 import { UsersSection } from './UsersSection';
 import { GeneralSection } from './GeneralSection';
 import { DataSyncSection, ItemsSection, PowerBiSection } from './MasterDataSections';
+import { SelfInspectionSection } from './SelfInspectionSection';
 import { DocumentList } from '../documents/DocumentList';
 import { DocumentDetail } from '../documents/DocumentDetail';
 
@@ -46,6 +47,7 @@ const GROUPS = [
       { value: 'approvals', label: 'Approvals' },
       { value: 'switching', label: 'Sampling switching' },
       { value: 'ncr-board', label: 'NCR board' },
+      { value: 'self-inspection', label: 'Self-inspection' },
       { value: 'orders', label: 'Orders' },
       { value: 'fx', label: 'Exchange rates' },
     ],
@@ -79,6 +81,7 @@ const BODIES: Record<Section, () => React.ReactElement> = {
   approvals: ApprovalsSection,
   switching: SwitchingSection,
   'ncr-board': NcrBoardSection,
+  'self-inspection': SelfInspectionSection,
   orders: OrdersSection,
   fx: FxSection,
   audit: AuditSection,

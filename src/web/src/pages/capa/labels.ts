@@ -52,6 +52,11 @@ export function capaMissing(c: Capa, t: Translate): string[] {
   const open = c.actions.filter((a) => !a.done).length;
   if (open === 1) out.push(t('capa.needActionDone'));
   else if (open > 1) out.push(t('capa.needActionsDone', { n: open }));
+  // Release 4 (P07): with an 8D report, D1–D7 are done before verification (D8 before closing).
+  if (c.eightD) {
+    const steps = (c.disciplines ?? []).filter((d) => d.step <= 7 && d.status !== 'Done').map((d) => `D${d.step}`);
+    if (steps.length) out.push(t('eightD.needSteps', { steps: steps.join(', ') }));
+  }
   return out;
 }
 
@@ -73,6 +78,10 @@ const HISTORY_KEYS: Record<string, MessageKey> = {
   'Overdue escalated': 'capa.h.overdue',
   'Supplier reference': 'capa.h.supplierReference',
   'Supplier response': 'capa.h.supplierResponse',
+  '8D started': 'eightD.h.started',
+  '8D removed': 'eightD.h.removed',
+  '8D changed': 'eightD.h.changed',
+  '8D discipline done': 'eightD.h.done',
 };
 
 /** The audit action of a history entry in the user's language (the details stay as the API wrote them). */

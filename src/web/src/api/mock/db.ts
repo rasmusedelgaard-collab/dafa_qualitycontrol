@@ -4,7 +4,9 @@ import type { MockSpec } from './specifications';
 import type { MockCapa } from './capas';
 import type { MockFlow } from './flow';
 import type { MockDocs } from './documents';
-import type { AppNotification, AuditChange, Item, LogoInfo, MasterDataEntity, MasterDataStatus, NotificationAdminSettings, NotificationType, PowerBiSettingsInput, SyncSource, DefectCategory, FxRate, Id, InspectionType, LanguageCode, Order, OutboxMessage, RetentionAction, RetentionSettings, Template, ProductType, Role, Site, Supplier, Text, ThemePreference } from '../types';
+import type { MockComplaint } from './complaints';
+import type { MockSelfInspection } from './selfInspections';
+import type { SelfInspectionSettings, AppNotification, AuditChange, Item, LogoInfo, MasterDataEntity, MasterDataStatus, NotificationAdminSettings, NotificationType, PowerBiSettingsInput, SyncSource, DefectCategory, FxRate, Id, InspectionType, LanguageCode, Order, OutboxMessage, RetentionAction, RetentionSettings, Template, ProductType, Role, Site, Supplier, Text, ThemePreference } from '../types';
 
 export interface MockUser {
   id: Id;
@@ -114,6 +116,10 @@ export interface MockDb {
   flow: MockFlow;
   /** Release 4, batch G (D1): instruction documents, revisions, files, links and read acknowledgements. */
   docs: MockDocs;
+  /** Release 4, batch H: customer complaints (P18), supplier self-inspections and their relief rule (P15). */
+  complaints: MockComplaint[];
+  selfInspections: MockSelfInspection[];
+  selfSettings: SelfInspectionSettings;
 }
 
 export const DEFAULT_MAX_UPLOAD_MB = 15;
@@ -154,7 +160,11 @@ export function addAudit(
           ? (db.capas.find((c) => c.id === row.entityId)?.siteId ?? null)
           : row.entityType === 'Site'
             ? row.entityId
-            : null
+            : row.entityType === 'Complaint'
+              ? (db.complaints.find((c) => c.id === row.entityId)?.siteId ?? null)
+              : row.entityType === 'SupplierInspection'
+                ? (db.selfInspections.find((c) => c.id === row.entityId)?.siteId ?? null)
+                : null
       : null);
   const event: MockAuditEvent = {
     id: newId(),

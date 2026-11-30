@@ -31,6 +31,8 @@ export interface NavItem {
 }
 
 /** Navigation for the signed-in user: the mobile-first Inspect area and the desktop Manage area. */
+const SELF_TO_DO = 'Assigned,InProgress';
+
 export function useNavigation(): { inspect: NavItem[]; manage: NavItem[]; tabs: NavItem[] } {
   const me = useMe();
   const api = useApi();
@@ -52,12 +54,20 @@ export function useNavigation(): { inspect: NavItem[]; manage: NavItem[]; tabs: 
     refetchInterval: 60_000,
   }).data?.total;
   // Supplier users: CAPAs waiting for their answer (same query as their My work).
-  const supplierBadge = useQuery({
+  const supplierSummary = useQuery({
     queryKey: qk.supplier('summary'),
     queryFn: () => api.getSupplierSummary(),
     enabled: perms.isSupplier,
     refetchInterval: 60_000,
-  }).data?.capasToAnswer;
+  }).data;
+  const supplierBadge = supplierSummary?.capasToAnswer;
+  // Release 4 (P15): self-inspections the supplier still has to do (assigned, in progress).
+  const selfBadge = useQuery({
+    queryKey: qk.supplier('self', SELF_TO_DO, 'count'),
+    queryFn: () => api.getSupplierSelfInspections({ status: SELF_TO_DO, pageSize: 1 }),
+    enabled: perms.isSupplier,
+    refetchInterval: 60_000,
+  }).data?.total;
   if (perms.isSupplier) {
     // Reduced navigation (R3): My work, their shared inspections, defects and escalated CAPAs.
     const items: NavItem[] = [
@@ -66,10 +76,12 @@ export function useNavigation(): { inspect: NavItem[]; manage: NavItem[]; tabs: 
       { to: '/defects', label: 'nav.defects', icon: 'flag' },
       { to: '/capa', label: 'nav.capa', icon: 'wrench', badge: supplierBadge || undefined },
       { to: '/ncr', label: 'nav.ncr', icon: 'alert' },
+      { to: '/self-inspections', label: 'nav.selfInspections', icon: 'check', badge: selfBadge || undefined },
       { to: '/documents', label: 'nav.documents', icon: 'doc' },
+      { to: '/gallery', label: 'nav.gallery', icon: 'image' },
     ];
     // Four tabs fit a phone; shared NCRs are reached from My work there.
-    return { inspect: items, manage: [], tabs: items.filter((x) => x.to !== '/ncr' && x.to !== '/documents') };
+    return { inspect: items, manage: [], tabs: items.filter((x) => x.to !== '/ncr' && x.to !== '/documents' && x.to !== '/self-inspections' && x.to !== '/gallery') };
   }
   const capa: NavItem = { to: '/capa', label: 'nav.capa', icon: 'wrench', badge: capaBadge || undefined };
   const approvals: NavItem = { to: '/approvals', label: 'nav.approvals', icon: 'check', badge: waiting || undefined };
@@ -86,6 +98,9 @@ export function useNavigation(): { inspect: NavItem[]; manage: NavItem[]; tabs: 
     ...(perms.canSeeNcr ? [{ to: '/ncr', label: 'nav.ncr' as const, icon: 'alert' as const, badge: summary?.ncrReviews || undefined }] : []),
     ...(perms.canSeeNcr ? [{ to: '/concessions', label: 'nav.concessions' as const, icon: 'tag' as const }] : []),
     ...(perms.canSeeCapa ? [capa] : []),
+    ...(perms.canSeeComplaints ? [{ to: '/complaints', label: 'nav.complaints' as const, icon: 'chat' as const }] : []),
+    ...(perms.canSeeSelfInspections ? [{ to: '/self-inspections', label: 'nav.selfInspections' as const, icon: 'check' as const }] : []),
+    { to: '/gallery', label: 'nav.gallery', icon: 'image' },
     ...(perms.canSeeDashboards ? [{ to: '/suppliers', label: 'nav.suppliers' as const, icon: 'building' as const }] : []),
     ...(perms.canSeeDashboards ? [{ to: '/dashboards', label: 'nav.dashboards' as const, icon: 'chart' as const }] : []),
     ...(perms.canManageTemplates ? [{ to: '/templates', label: 'nav.templates' as const, icon: 'list' as const }] : []),

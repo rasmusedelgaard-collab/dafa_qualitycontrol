@@ -18,6 +18,7 @@ import type {
   SupplierDetail,
   SupplierScore,
   SupplierScorecard,
+  SelfInspectionScore,
   Text,
 } from '../types';
 import { DISPOSITIONS, SEVERITIES } from '../types';
@@ -27,6 +28,8 @@ import { fail, invalid, type MockContext } from './mockApi';
 import { assess, type MockInspection } from './inspections';
 import { round as roundAway } from '../../lib/checklist';
 import type { MockCapa } from './capas';
+import { complaintStats } from './complaints';
+import { selfInspectionScores } from './selfInspections';
 
 const MAX_DAYS = 732;
 const PARETO_TOP = 10;
@@ -317,6 +320,7 @@ export function dashboardsApi(ctx: MockContext): DashboardsApi {
       capas: computeCapaStats(capaRows(query, data).map(capaInput), new Date().toISOString().slice(0, 10), data.start, data.end),
       score: scoreKpi(current, data.previous),
       reinspections: reinspectionStats(data.currentReinspections),
+      complaints: complaintStats(db, ctx.user(), query.siteId, query.supplierId, data.from, data.to, data.previousFrom, data.previousTo),
     };
   };
 
@@ -415,7 +419,10 @@ export function dashboardsApi(ctx: MockContext): DashboardsApi {
     };
   };
 
-  const score = (supplierId: Id, data: Data, capas: MockCapa[], local: boolean): SupplierScore => {
+  /** Release 4 (P15): reviewed self-inspections per supplier, shown apart from the score. */
+  const selfScores = (query: DashboardQuery, data: Data) => selfInspectionScores(db, ctx.user(), data.from, data.to, query.siteId, query.supplierId, query.productTypeId);
+
+  const score = (supplierId: Id, data: Data, capas: MockCapa[], local: boolean, self?: Map<Id, SelfInspectionScore>): SupplierScore => {
     const s = db.suppliers.find((x) => x.id === supplierId);
     const k = kpis(data.current.filter((r) => r.i.supplierId === supplierId));
     const mine = data.currentDefects.filter((r) => r.d.supplierId === supplierId);
@@ -438,6 +445,7 @@ export function dashboardsApi(ctx: MockContext): DashboardsApi {
       overdueCapas: overdue,
       score: value,
       rating: supplierRating(value),
+      selfInspections: self?.get(supplierId) ?? null,
     };
   };
 
@@ -445,8 +453,9 @@ export function dashboardsApi(ctx: MockContext): DashboardsApi {
     const data = load(query);
     const { local, currency } = currencyOf(query);
     const capas = capaRows(query, data);
+    const self = selfScores(query, data);
     const ids = new Set<Id>(
-      [...data.current.map((r) => r.i.supplierId), ...data.currentDefects.map((r) => r.d.supplierId), ...capas.filter((c) => c.status !== 'Closed').map((c) => c.supplierId)].filter(
+      [...data.current.map((r) => r.i.supplierId), ...self.keys(), ...data.currentDefects.map((r) => r.d.supplierId), ...capas.filter((c) => c.status !== 'Closed').map((c) => c.supplierId)].filter(
         (x): x is Id => !!x && db.suppliers.some((s) => s.id === x),
       ),
     );
@@ -454,7 +463,7 @@ export function dashboardsApi(ctx: MockContext): DashboardsApi {
       from: data.from,
       to: data.to,
       currency,
-      suppliers: [...ids].map((id) => score(id, data, capas, local)).sort((a, b) => a.name.localeCompare(b.name)),
+      suppliers: [...ids].map((id) => score(id, data, capas, local, self)).sort((a, b) => a.name.localeCompare(b.name)),
     };
   };
 
@@ -470,7 +479,7 @@ export function dashboardsApi(ctx: MockContext): DashboardsApi {
       previousFrom: data.previousFrom,
       previousTo: data.previousTo,
       currency,
-      current: score(supplierId, data, capas, local),
+      current: score(supplierId, data, capas, local, selfScores(query, data)),
       previous: kpis(data.previous),
       previousCopq: copq(data.previousDefects, local).total,
       trend: months(data).map((m) => {

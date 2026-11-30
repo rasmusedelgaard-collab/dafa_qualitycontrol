@@ -10,7 +10,7 @@ type MediaApi = Pick<Api, 'addPhoto' | 'annotatePhoto' | 'deletePhoto' | 'addSig
 /** The ceiling; the admin's setting (Settings › General) is at most this. */
 export const MAX_PHOTO_BYTES = 25 * 1024 * 1024;
 
-function toDataUrl(blob: Blob): Promise<string> {
+export function toDataUrl(blob: Blob): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = () => resolve(reader.result as string);
@@ -19,7 +19,7 @@ function toDataUrl(blob: Blob): Promise<string> {
   });
 }
 
-const isImage = (b: Blob) => ['image/jpeg', 'image/png', 'image/webp'].includes(b.type);
+export const isImage = (b: Blob) => ['image/jpeg', 'image/png', 'image/webp'].includes(b.type);
 
 export function mediaApi(ctx: MockContext): MediaApi {
   const { db } = ctx;

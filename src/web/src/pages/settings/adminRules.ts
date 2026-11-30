@@ -11,6 +11,10 @@ export function auditEntityLink(e: Pick<AuditEvent, 'entityType' | 'entityId' | 
       return `/capa/${e.entityId}`;
     case 'Template':
       return `/templates/${e.entityId}`;
+    case 'Complaint':
+      return `/complaints/${e.entityId}`;
+    case 'SupplierInspection':
+      return `/self-inspections/${e.entityId}`;
     case 'User':
       return '/settings/users';
     case 'Site':

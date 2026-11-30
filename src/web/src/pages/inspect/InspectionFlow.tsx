@@ -11,6 +11,9 @@ import { ApprovalSteps } from '../flow/Concessions';
 import { NewConcessionDialog, NewNcrDialog, type FlowSource } from '../flow/FlowDialogs';
 import { CONCESSION_STATUS_TONE, NCR_STATUS_TONE, SEVERITY_LEVEL_TONE } from '../flow/labels';
 import { RESULT_TONE, STATUS_TONE, useDefectLabel } from './labels';
+import { NewComplaintDialog } from '../records/ComplaintDialogs';
+import { COMPLAINT_TONE } from '../records/labels';
+import type { ComplaintStatus, ReliefKind } from '../../api/types';
 import type { ConcessionStatus, NcrStatus } from '../../api/types';
 import type { Tone } from '../../lib/format';
 
@@ -96,6 +99,7 @@ export function FollowUpCard({ inspection: i, onReinspected }: { inspection: Ins
   const defectLabel = useDefectLabel();
   const [ncrFrom, setNcrFrom] = useState<FlowSource | null>(null);
   const [concessionFrom, setConcessionFrom] = useState<FlowSource | null>(null);
+  const [complaining, setComplaining] = useState(false);
   const reinspect = useMutation({
     mutationFn: () => api.reinspect(i.id),
     onSuccess: (next) => {
@@ -116,7 +120,11 @@ export function FollowUpCard({ inspection: i, onReinspected }: { inspection: Ins
   const latest = reinspections.at(-1);
   const canReinspect = !!i.can.canReinspect && !reinspections.some((r) => r.status !== 'Approved' && r.status !== 'Closed') && !(latest && (latest.result === 'Pass' || latest.result === 'ConditionalPass'));
   const canConcession = perms.canRaiseNcr && completed && (i.result === 'Fail' || i.defects.length > 0);
-  const nothing = !i.original && reinspections.length === 0 && ncrs.length === 0 && concessions.length === 0 && held.length === 0 && !canReinspect && !canConcession;
+  // Release 4, batch H: customer complaints about the lot, and the supplier's self-inspection it used.
+  const complaints = i.complaints ?? [];
+  const canComplain = perms.canLogComplaint && completed;
+  const self = i.selfInspection ?? null;
+  const nothing = !i.original && reinspections.length === 0 && ncrs.length === 0 && concessions.length === 0 && held.length === 0 && !canReinspect && !canConcession && complaints.length === 0 && !canComplain && !self;
   if (nothing) return null;
   const source = (d?: Defect): FlowSource => ({
     inspectionId: i.id,
@@ -213,6 +221,38 @@ export function FollowUpCard({ inspection: i, onReinspected }: { inspection: Ins
             <p className="caption">{t('concession.hint')}</p>
           )}
         </>
+      ) : null}
+      {self ? (
+        <>
+          <h3 className="h3">{t('self.onInspection')}</h3>
+          <p className="secondary">
+            {t('self.onInspectionText', { number: self.number, relief: t(`self.relief.${self.status as ReliefKind}` as MessageKey) })}{' '}
+            <Link to={`/self-inspections/${self.id}`}>{self.number}</Link>
+          </p>
+        </>
+      ) : null}
+      {complaints.length > 0 || canComplain ? (
+        <>
+          <h3 className="h3 flow-subhead">
+            {t('complaint.onInspection')}
+            {canComplain ? (
+              <Button size="sm" variant="ghost" icon="plus" onClick={() => setComplaining(true)}>
+                {t('complaint.new')}
+              </Button>
+            ) : null}
+          </h3>
+          {complaints.length > 0 ? (
+            <RecordLinks rows={complaints} base="/complaints" tone={(s) => COMPLAINT_TONE[s as ComplaintStatus]} label={(s) => t(`complaint.status.${s}` as MessageKey)} />
+          ) : (
+            <p className="caption">{t('complaint.fromInspection')}</p>
+          )}
+        </>
+      ) : null}
+      {complaining ? (
+        <NewComplaintDialog
+          source={{ inspectionId: i.id, siteId: i.siteId, label: `${i.number} · ${[i.itemNo, i.itemName].filter(Boolean).join(' ')}`, customerName: i.customerName, orderNo: i.orderNo, itemNo: i.itemNo, itemName: i.itemName }}
+          onClose={() => setComplaining(false)}
+        />
       ) : null}
       {ncrFrom ? <NewNcrDialog source={ncrFrom} onClose={() => setNcrFrom(null)} /> : null}
       {concessionFrom ? <NewConcessionDialog source={concessionFrom} onClose={() => setConcessionFrom(null)} /> : null}

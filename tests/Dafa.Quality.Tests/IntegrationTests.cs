@@ -312,11 +312,11 @@ public sealed class GraphMailTests : IClassFixture<GraphMailApiFactory>
     }
 }
 
-public sealed class ReportingApiTests : IClassFixture<ApiFactory>
+public sealed class ReportingApiTests : IClassFixture<HistoryApiFactory>
 {
-    private readonly ApiFactory _factory;
+    private readonly HistoryApiFactory _factory;
 
-    public ReportingApiTests(ApiFactory factory)
+    public ReportingApiTests(HistoryApiFactory factory)
     {
         _factory = factory;
     }
@@ -689,11 +689,28 @@ public sealed class AiServiceTests : IClassFixture<StubAiApiFactory>
     }
 }
 
-public sealed class SearchAndRetentionTests : IClassFixture<CapaApiFactory>
+/// <summary>The test site's demo data (complaints, self-inspections) with a clock the test can move.</summary>
+public sealed class RecordsApiFactory : ApiFactory
 {
-    private readonly CapaApiFactory _factory;
+    public ShiftedClock Clock { get; } = new();
 
-    public SearchAndRetentionTests(CapaApiFactory factory)
+    protected override void AddSettings(Dictionary<string, string> settings)
+    {
+        settings["Seed:DemoHistory"] = "true";
+    }
+
+    protected override void ConfigureWebHost(IWebHostBuilder builder)
+    {
+        base.ConfigureWebHost(builder);
+        builder.ConfigureTestServices(services => services.AddSingleton<IClock>(Clock));
+    }
+}
+
+public sealed class SearchRecordsTests : IClassFixture<HistoryApiFactory>
+{
+    private readonly HistoryApiFactory _factory;
+
+    public SearchRecordsTests(HistoryApiFactory factory)
     {
         _factory = factory;
     }
@@ -723,6 +740,18 @@ public sealed class SearchAndRetentionTests : IClassFixture<CapaApiFactory>
         Assert.All(own.Items, x => Assert.Null(x.SiteCode));
         Assert.All(own.Items, x => Assert.StartsWith("/self-inspections/", x.Link));
         Assert.DoesNotContain((await SearchAsync(supplier, "Nordic")).Groups, g => g.Kind == "complaints");
+    }
+
+}
+
+/// <summary>Its own demo database: the run below removes records other tests would look for.</summary>
+public sealed class RecordsRetentionTests : IClassFixture<RecordsApiFactory>
+{
+    private readonly RecordsApiFactory _factory;
+
+    public RecordsRetentionTests(RecordsApiFactory factory)
+    {
+        _factory = factory;
     }
 
     [Fact]

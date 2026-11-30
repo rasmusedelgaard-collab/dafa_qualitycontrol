@@ -1,4 +1,4 @@
-import { useDeferredValue, useState } from 'react';
+import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link, useSearchParams } from 'react-router-dom';
 import { SEVERITIES, type GalleryPhoto, type GalleryQuery } from '../../api/types';
@@ -7,6 +7,7 @@ import { Button, Card, ChipSelect, EmptyState, ErrorState, Modal, Pager, Pill, S
 import { useT, useText, type MessageKey } from '../../i18n';
 import { formatDate, formatDateTime } from '../../lib/dates';
 import { SEVERITY_TONE } from '../inspect/labels';
+import { useDebouncedValue } from '../../lib/useDebouncedValue';
 
 /**
  * Release 4 (P12): the photos of registered defects, newest first. Internal users see the
@@ -30,7 +31,7 @@ export function Gallery() {
   }));
   const [item, setItem] = useState(params.get('item') ?? '');
   const [open, setOpen] = useState<GalleryPhoto | null>(null);
-  const itemNo = useDeferredValue(item.trim());
+  const itemNo = useDebouncedValue(item.trim());
   const query: GalleryQuery = { ...filters, itemNo: itemNo || undefined };
   const paging = usePaging('gallery', JSON.stringify(query));
   const list = useQuery({

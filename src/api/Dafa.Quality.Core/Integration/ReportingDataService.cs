@@ -206,13 +206,15 @@ public sealed class ReportingDataService
         var total = await q.CountAsync(ct);
         var rows = await q.OrderBy(c => c.CreatedAt).ThenBy(c => c.Id).Skip(Skip(page, size)).Take(size).ToListAsync(ct);
         var ids = rows.Select(c => c.Id).ToList();
-        var actions = await _db.CapaActions.AsNoTracking().Where(a => ids.Contains(a.CapaId)).Select(a => new { a.CapaId, Done = a.CompletedAt != null }).ToListAsync(ct);
+        // Grouped once (Release 4, E1), not searched again for every CAPA of the page.
+        var actions = (await _db.CapaActions.AsNoTracking().Where(a => ids.Contains(a.CapaId)).Select(a => new { a.CapaId, Done = a.CompletedAt != null }).ToListAsync(ct))
+            .ToLookup(a => a.CapaId);
         var l = await LookupsAsync(ct, rows.Select(c => c.OwnerId));
         var today = DateOnly.FromDateTime(_clock.UtcNow);
         return (total, rows.Select(c =>
         {
             var supplier = c.SupplierId is Guid s ? l.Suppliers.GetValueOrDefault(s) : null;
-            var mine = actions.Where(a => a.CapaId == c.Id).ToList();
+            var mine = actions[c.Id].ToList();
             return Row(ReportingDatasets.Capas,
                 c.Id, c.Number, SiteCode(l, c.SiteId), c.Title, c.Severity.ToString(), c.Status.ToString(), l.Users.GetValueOrDefault(c.OwnerId),
                 supplier?.Number, supplier?.Name, c.InspectionId, c.EightD, c.SupplierEscalated, mine.Count, mine.Count(a => !a.Done),
@@ -314,6 +316,8 @@ public sealed class ReportingDataService
         var byId = inspections.ToDictionary(i => i.Id);
         var qtyByInspection = defects.GroupBy(d => d.InspectionId).ToDictionary(g => g.Key, g => g.Sum(d => d.Quantity));
         var suppliers = await _db.Suppliers.AsNoTracking().ToDictionaryAsync(s => s.Id, ct);
+        // Release 4 (E1): grouped by supplier once, not filtered again for every supplier and month.
+        var capasBySupplier = capas.ToLookup(c => c.SupplierId);
 
         var result = new List<Dictionary<string, object?>>();
         for (var month = first; month <= last; month = month.AddMonths(1))
@@ -327,15 +331,17 @@ public sealed class ReportingDataService
             var monthDefects = defects.Where(d => d.SupplierId != null && byId.TryGetValue(d.InspectionId, out var i) && i.ApprovedAt >= mStart && i.ApprovedAt < mEnd).ToList();
             var supplierIds = monthRows.Where(i => i.SupplierId != null).Select(i => i.SupplierId!.Value)
                 .Concat(monthDefects.Select(d => d.SupplierId!.Value)).Distinct();
+            var rowsBySupplier = monthRows.Where(i => i.SupplierId != null).ToLookup(i => i.SupplierId!.Value);
+            var defectsBySupplier = monthDefects.ToLookup(d => d.SupplierId!.Value);
             foreach (var sid in supplierIds.Where(suppliers.ContainsKey).OrderBy(id => suppliers[id].Number, StringComparer.Ordinal))
             {
                 var supplier = suppliers[sid];
-                var kpis = DashboardMath.Compute(monthRows.Where(i => i.SupplierId == sid).Select(i => new KpiInput(
+                var kpis = DashboardMath.Compute(rowsBySupplier[sid].Select(i => new KpiInput(
                     i.Result, i.ReturnCount > 0, i.CreatedAt, i.SubmittedAt, i.ApprovedAt!.Value, i.ApprovedById != null,
                     i.SampleSize > 0 ? i.SampleSize : i.LotSize, qtyByInspection.GetValueOrDefault(i.Id))).ToList());
-                var mine = monthDefects.Where(d => d.SupplierId == sid).ToList();
+                var mine = defectsBySupplier[sid].ToList();
                 var critical = mine.Count(d => d.Severity == Severity.Critical);
-                var overdue = capas.Count(c => c.SupplierId == sid && c.CreatedAt < cutoff && (c.ClosedAt == null || c.ClosedAt >= cutoff) && c.DueDate < cutoffDay);
+                var overdue = capasBySupplier[sid].Count(c => c.CreatedAt < cutoff && (c.ClosedAt == null || c.ClosedAt >= cutoff) && c.DueDate < cutoffDay);
                 var score = DashboardMath.SupplierScore(kpis.PassRate, critical, overdue);
                 result.Add(Row(ReportingDatasets.SupplierScores,
                     month.ToString("yyyy-MM", CultureInfo.InvariantCulture), month, sid, supplier.Number, supplier.Name, kpis.Completed,

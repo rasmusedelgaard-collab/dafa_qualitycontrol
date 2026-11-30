@@ -1,4 +1,4 @@
-import { useDeferredValue, useState } from 'react';
+import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { ApiError } from '../../api/api';
@@ -13,6 +13,7 @@ import { RESULT_TONE, SEVERITY_TONE } from '../inspect/labels';
 import { SupplierCapaCards, SupplierInspectionCards } from './SupplierCards';
 import { formatNumber } from '../../lib/displayFormat';
 import { useUrlSearchText } from '../../lib/urlFilters';
+import { useDebouncedValue } from '../../lib/useDebouncedValue';
 
 const RESULTS: InspectionResult[] = ['Pass', 'ConditionalPass', 'Fail'];
 
@@ -24,7 +25,7 @@ export function SupplierInspectionList() {
   const [params] = useSearchParams();
   const [q, setQ] = useUrlSearchText(params.get('q') ?? undefined);
   const [result, setResult] = useState<InspectionResult | ''>('');
-  const search = useDeferredValue(q.trim());
+  const search = useDebouncedValue(q.trim());
   const filters = { q: search || undefined, result: result || undefined };
   const paging = usePaging('supplier-inspections', JSON.stringify(filters));
   const query = { ...filters, page: paging.page, pageSize: paging.pageSize };

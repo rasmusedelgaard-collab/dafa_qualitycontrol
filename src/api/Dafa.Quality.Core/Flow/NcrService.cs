@@ -75,6 +75,13 @@ public sealed class NcrService
         return new Paged<NcrListItemDto> { Page = page, PageSize = size, Total = total, Items = await ToListItemsAsync(rows, profile, ct) };
     }
 
+    /// <summary>Release 4 (E1): only how many NCRs match (the badges): the filter of <see cref="ListAsync"/> without the page.</summary>
+    public async Task<int> CountAsync(NcrQuery query, CancellationToken ct)
+    {
+        var profile = await InternalAsync(ct);
+        return await Filter(query, profile).CountAsync(ct);
+    }
+
     private IQueryable<Ncr> Filter(NcrQuery query, AccessProfile profile)
     {
         var q = _db.Ncrs.AsNoTracking();
@@ -592,11 +599,16 @@ public sealed class NcrService
         var size = Math.Clamp(pageSize, 1, Paging.MaxPageSize);
         var total = await q.CountAsync(ct);
         var rows = await q.OrderByDescending(n => n.SharedWithSupplierAt).Skip((page - 1) * size).Take(size).ToListAsync(ct);
-        var items = new List<SupplierNcrDto>();
-        foreach (var n in rows)
-        {
-            items.Add(await ToSupplierDtoAsync(n, ct));
-        }
+        // Release 4 (E1): the site codes and inspection numbers of the page in two queries, not two per row.
+        var siteIds = rows.Select(n => n.SiteId).Distinct().ToList();
+        var siteCodes = await _db.Sites.AsNoTracking().Where(s => siteIds.Contains(s.Id)).ToDictionaryAsync(s => s.Id, s => s.Code, ct);
+        var inspectionIds = rows.Where(n => n.InspectionId.HasValue).Select(n => n.InspectionId!.Value).Distinct().ToList();
+        // The inspection number only when that inspection is shared with this supplier too.
+        var numbers = await _db.Inspections.AsNoTracking()
+            .Where(i => inspectionIds.Contains(i.Id) && i.SharedWithSupplierAt != null && i.SupplierId == sid)
+            .ToDictionaryAsync(i => i.Id, i => i.Number, ct);
+        var items = rows.Select(n => ToSupplierDto(n, siteCodes.GetValueOrDefault(n.SiteId) ?? "",
+            n.InspectionId is Guid iid ? numbers.GetValueOrDefault(iid) : null)).ToList();
         return new Paged<SupplierNcrDto> { Page = page, PageSize = size, Total = total, Items = items };
     }
 
@@ -608,15 +620,20 @@ public sealed class NcrService
         return await ToSupplierDtoAsync(n, ct);
     }
 
-    private async Task<SupplierNcrDto> ToSupplierDtoAsync(Ncr n, CancellationToken ct) => new()
+    private async Task<SupplierNcrDto> ToSupplierDtoAsync(Ncr n, CancellationToken ct) => ToSupplierDto(
+        n,
+        await _db.Sites.AsNoTracking().Where(s => s.Id == n.SiteId).Select(s => s.Code).FirstOrDefaultAsync(ct) ?? "",
+        // The inspection number only when that inspection is shared too.
+        n.InspectionId is Guid iid
+            ? await _db.Inspections.AsNoTracking().Where(i => i.Id == iid && i.SharedWithSupplierAt != null && i.SupplierId == n.SupplierId).Select(i => i.Number).FirstOrDefaultAsync(ct)
+            : null);
+
+    private static SupplierNcrDto ToSupplierDto(Ncr n, string siteCode, string? inspectionNumber) => new()
     {
         Id = n.Id,
         Number = n.Number,
-        SiteCode = await _db.Sites.AsNoTracking().Where(s => s.Id == n.SiteId).Select(s => s.Code).FirstOrDefaultAsync(ct) ?? "",
-        // The inspection number only when that inspection is shared too.
-        InspectionNumber = n.InspectionId is Guid iid
-            ? await _db.Inspections.AsNoTracking().Where(i => i.Id == iid && i.SharedWithSupplierAt != null && i.SupplierId == n.SupplierId).Select(i => i.Number).FirstOrDefaultAsync(ct)
-            : null,
+        SiteCode = siteCode,
+        InspectionNumber = inspectionNumber,
         OrderNo = n.OrderNo,
         ItemNo = n.ItemNo,
         ItemName = n.ItemName,

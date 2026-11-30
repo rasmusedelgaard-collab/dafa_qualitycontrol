@@ -159,4 +159,4 @@ Source: go/no-go page and approval of the instruction-documents mockup.
 
 ## Batch E: performance (last)
 
-- [ ] E1 Measure and optimise site performance.
+- [x] E1 Measure and optimise site performance (numbers before and after in `docs/PERFORMANCE.md`).

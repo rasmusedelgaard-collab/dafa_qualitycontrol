@@ -22,9 +22,12 @@ import { ApiProvider } from './app/context';
 import { createQueryClient } from './app/queryClient';
 import { ToastProvider } from './components';
 import { applyTheme, readStoredTheme } from './lib/theme';
+import { browserLanguage, loadLanguage, rememberedLanguage } from './i18n';
 
 // theme-init.js already set the colours; this also follows the device when the choice is "system".
 applyTheme(readStoredTheme());
+// Start loading the texts of the language this browser used last, alongside the first API calls.
+void loadLanguage(rememberedLanguage() ?? browserLanguage());
 
 const queryClient = createQueryClient();
 

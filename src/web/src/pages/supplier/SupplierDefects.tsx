@@ -1,4 +1,4 @@
-import { useDeferredValue, useState } from 'react';
+import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import type { Severity, SupplierDefect } from '../../api/types';
@@ -10,6 +10,7 @@ import { formatDate } from '../../lib/dates';
 import { SEVERITY_TONE } from '../inspect/labels';
 import { formatNumber } from '../../lib/displayFormat';
 import { useUrlSearchText } from '../../lib/urlFilters';
+import { useDebouncedValue } from '../../lib/useDebouncedValue';
 
 const describe = (d: SupplierDefect) => (d.defectTypeName && d.defectTypeName !== d.description ? `${d.defectTypeName}: ${d.description}` : d.description);
 
@@ -21,7 +22,7 @@ export function SupplierDefectList() {
   const [params] = useSearchParams();
   const [q, setQ] = useUrlSearchText(params.get('q') ?? undefined);
   const [severity, setSeverity] = useState<Severity | ''>('');
-  const search = useDeferredValue(q.trim());
+  const search = useDebouncedValue(q.trim());
   const filters = { q: search || undefined, severity: severity || undefined };
   const paging = usePaging('supplier-defects', JSON.stringify(filters));
   const query = { ...filters, page: paging.page, pageSize: paging.pageSize };

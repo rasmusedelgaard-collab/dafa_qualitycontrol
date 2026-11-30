@@ -1,4 +1,4 @@
-import { useDeferredValue, useState } from 'react';
+import { useState } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import type { DocumentListItem, DocumentQuery, DocumentTarget } from '../../api/types';
@@ -11,6 +11,7 @@ import { saveBlob } from '../../lib/format';
 import { StatTile } from '../dashboards/shared';
 import { NewDocumentDialog } from './DocumentDialogs';
 import { DOC_STATUS_FILTERS, DocStatusPill, FileBadge, ReadBar } from './labels';
+import { useDebouncedValue } from '../../lib/useDebouncedValue';
 
 const TARGETS: DocumentTarget[] = ['ProductType', 'InspectionType', 'Item'];
 
@@ -37,7 +38,7 @@ export function DocumentList() {
   const [creating, setCreating] = useState(params.get('new') === '1');
   const newTarget = params.get('target') as DocumentTarget | null;
   const newTargetId = params.get('targetId');
-  const search = useDeferredValue(q.trim());
+  const search = useDebouncedValue(q.trim());
   const query: DocumentQuery = { ...filters, q: search || undefined };
   const paging = usePaging('documents', JSON.stringify(query));
   const list = useQuery({

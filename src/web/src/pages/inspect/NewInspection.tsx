@@ -1,4 +1,4 @@
-import { useCallback, useDeferredValue, useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { ApiError } from '../../api/api';
@@ -8,6 +8,7 @@ import { Button, Card, CardTitle, EmptyState, Field, NumberValueInput, Scanner, 
 import { useT, useText } from '../../i18n';
 import { formatDate } from '../../lib/dates';
 import { formatNumber } from '../../lib/displayFormat';
+import { useDebouncedValue } from '../../lib/useDebouncedValue';
 
 /** Start an inspection: type, then the order (scan, search or by hand), checklist and lot size. */
 export function NewInspection() {
@@ -29,7 +30,7 @@ export function NewInspection() {
   const [manual, setManual] = useState(type?.orderKind === 'None');
   const [scanning, setScanning] = useState(false);
   const [query, setQuery] = useState('');
-  const deferred = useDeferredValue(query.trim());
+  const deferred = useDebouncedValue(query.trim());
   const [siteId, setSiteId] = useState<Id>(me.siteIds.find((id) => sites.some((s) => s.id === id)) ?? sites[0]?.id ?? '');
   const [orderNo, setOrderNo] = useState('');
   const [itemNo, setItemNo] = useState('');

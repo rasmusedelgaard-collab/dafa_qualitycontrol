@@ -1,23 +1,10 @@
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { permissions, useMe } from '../../app/context';
-import { Card, EmptyState, Select } from '../../components';
+import { Suspense, type ComponentType } from 'react';
+import { Card, EmptyState, Select, SkeletonRows } from '../../components';
+import { lazyPage } from '../../lib/lazyPage';
 import { useT } from '../../i18n';
 import { NotFound } from '../NotFound';
-import { DefectsSection, FxSection, InspectionTypesSection, ProductTypesSection, SitesSection, SuppliersSection } from './ReferenceSections';
-import { OrdersSection } from './OrdersSection';
-import { CapaSection } from './CapaSection';
-import { ApprovalsSection, NcrBoardSection, SwitchingSection } from './FlowSections';
-import { OutboxSection, SystemSection } from './SystemSection';
-import { AiSection, EmailSection, ReportingSection } from './IntegrationSections';
-import { AuditSection } from './AuditSection';
-import { RetentionSection } from './RetentionSection';
-import { UsersSection } from './UsersSection';
-import { GeneralSection } from './GeneralSection';
-import { DataSyncSection, ItemsSection, PowerBiSection } from './MasterDataSections';
-import { SelfInspectionSection } from './SelfInspectionSection';
-import { DocumentList } from '../documents/DocumentList';
-import { DocumentDetail } from '../documents/DocumentDetail';
-
 /** The subpages, grouped as the navigation shows them (Release 4: General, Items, Data sync, Power BI and E-mail outbox added; batch I: Integrations). */
 const GROUPS = [
   {
@@ -74,33 +61,52 @@ const GROUPS = [
 type Section = (typeof GROUPS)[number]['sections'][number]['value'];
 const SECTIONS = GROUPS.flatMap((g) => g.sections as readonly { value: Section; label: string }[]);
 
-const BODIES: Record<Section, () => React.ReactElement> = {
-  general: GeneralSection,
-  sites: SitesSection,
-  users: UsersSection,
-  items: ItemsSection,
-  'product-types': ProductTypesSection,
-  suppliers: SuppliersSection,
-  'data-sync': DataSyncSection,
-  'power-bi': PowerBiSection,
-  'inspection-types': InspectionTypesSection,
+// Release 4 (E1): each section is its own chunk, loaded when it is opened (Settings was the
+// largest page chunk; most visits open one or two sections).
+const reference = () => import('./ReferenceSections');
+const masterData = () => import('./MasterDataSections');
+const flow = () => import('./FlowSections');
+const system = () => import('./SystemSection');
+const integrations = () => import('./IntegrationSections');
+const DocumentList = lazyPage(() => import('../documents/DocumentList').then((m) => m.DocumentList));
+const DocumentDetail = lazyPage(() => import('../documents/DocumentDetail').then((m) => m.DocumentDetail));
+
+const BODIES: Record<Section, ComponentType> = {
+  general: lazyPage(() => import('./GeneralSection').then((m) => m.GeneralSection)),
+  sites: lazyPage(() => reference().then((m) => m.SitesSection)),
+  users: lazyPage(() => import('./UsersSection').then((m) => m.UsersSection)),
+  items: lazyPage(() => masterData().then((m) => m.ItemsSection)),
+  'product-types': lazyPage(() => reference().then((m) => m.ProductTypesSection)),
+  suppliers: lazyPage(() => reference().then((m) => m.SuppliersSection)),
+  'data-sync': lazyPage(() => masterData().then((m) => m.DataSyncSection)),
+  'power-bi': lazyPage(() => masterData().then((m) => m.PowerBiSection)),
+  'inspection-types': lazyPage(() => reference().then((m) => m.InspectionTypesSection)),
   documents: DocumentsSection,
-  defects: DefectsSection,
-  capa: CapaSection,
-  approvals: ApprovalsSection,
-  switching: SwitchingSection,
-  'ncr-board': NcrBoardSection,
-  'self-inspection': SelfInspectionSection,
-  orders: OrdersSection,
-  fx: FxSection,
-  audit: AuditSection,
-  retention: RetentionSection,
-  outbox: OutboxSection,
-  system: SystemSection,
-  email: EmailSection,
-  'reporting-api': ReportingSection,
-  ai: AiSection,
+  defects: lazyPage(() => reference().then((m) => m.DefectsSection)),
+  capa: lazyPage(() => import('./CapaSection').then((m) => m.CapaSection)),
+  approvals: lazyPage(() => flow().then((m) => m.ApprovalsSection)),
+  switching: lazyPage(() => flow().then((m) => m.SwitchingSection)),
+  'ncr-board': lazyPage(() => flow().then((m) => m.NcrBoardSection)),
+  'self-inspection': lazyPage(() => import('./SelfInspectionSection').then((m) => m.SelfInspectionSection)),
+  orders: lazyPage(() => import('./OrdersSection').then((m) => m.OrdersSection)),
+  fx: lazyPage(() => reference().then((m) => m.FxSection)),
+  audit: lazyPage(() => import('./AuditSection').then((m) => m.AuditSection)),
+  retention: lazyPage(() => import('./RetentionSection').then((m) => m.RetentionSection)),
+  outbox: lazyPage(() => system().then((m) => m.OutboxSection)),
+  system: lazyPage(() => system().then((m) => m.SystemSection)),
+  email: lazyPage(() => integrations().then((m) => m.EmailSection)),
+  'reporting-api': lazyPage(() => integrations().then((m) => m.ReportingSection)),
+  ai: lazyPage(() => integrations().then((m) => m.AiSection)),
 };
+
+/** Shown in the section's place while its chunk loads (the menu stays). */
+function SectionLoading() {
+  return (
+    <Card pad>
+      <SkeletonRows rows={4} />
+    </Card>
+  );
+}
 
 /** Release 4 (D1): the library, or one document when the address has its id. */
 function DocumentsSection() {
@@ -128,7 +134,9 @@ export function Settings() {
           <h1 className="h1">{t('nav.settings')}</h1>
         </header>
         <div className="settings-body settings-body--solo">
-          <DocumentsSection />
+          <Suspense fallback={<SectionLoading />}>
+            <DocumentsSection />
+          </Suspense>
         </div>
       </div>
     );
@@ -173,7 +181,9 @@ export function Settings() {
           />
         </div>
         <div className="settings-body">
-          <Body />
+          <Suspense fallback={<SectionLoading />}>
+            <Body />
+          </Suspense>
         </div>
       </div>
     </div>

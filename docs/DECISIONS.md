@@ -387,3 +387,46 @@
 - **Schema**: the new table `ReportingApiKeys` and the column `Outbox.NextAttemptAt`. The test site
   recreates its database. Production needs a migration (RUNBOOK section 4).
 
+## Release 4, batch E: performance (2026-11-30, E1)
+- **Measured first** (`docs/PERFORMANCE.md`). The test site cannot be reached from the build
+  container, so everything was measured locally with Playwright on a desktop profile and a slowed
+  phone profile. Starting the app had no long tasks. The time went on bytes: about 940 KB
+  uncompressed for the sign-in screen.
+- **Compression in the app** (Brotli or gzip, fastest level; `Hosting/PerformanceSupport.cs`).
+  App Service on Linux does not compress. With compression and the bundle split, the phone's
+  first load went from 4.6 s to 1.8 s.
+  - It is on for https. A page on another site cannot read or time compressed answers (BREACH):
+    the session cookie is `SameSite=Lax`, so cross-site sub-requests carry no session, and changes
+    need the `X-Requested-With` header.
+  - Images, PDFs and Office files are already compressed and are left alone.
+- **Cache headers**:
+  - Vite's hashed files under `/assets` are cached for a year (`immutable`).
+  - Everything else of the web app is `no-cache`. That now includes `theme-init.js`,
+    `boot-guard.js`, the icons and the manifest, which before had no header and were cached by
+    the browser's guess. A deployment is seen on the next load.
+  - API answers stay `no-store` unless the action sets its own policy.
+- **Only the user's language** is in the bundle with English. The Danish, Polish and Italian
+  texts are chunks loaded on demand, and the first screen waits for them (no English flash).
+  - The demo build's mock API loads all four, because it writes notifications in each
+    recipient's language.
+  - The tests load all four up front.
+- **One vendor chunk** (React, React Router, React Query) that changes only when dependencies
+  change. **Settings sections** are loaded one at a time.
+- **Server-side searches are debounced** (250 ms). `useDeferredValue` did not reduce requests.
+- **Badge counts** (`/api/approvals/summary`, polled every minute) count with the register's
+  filter and no longer build a page. The supplier NCR list batches its look-ups.
+- **In-memory groupings**:
+  - The scorecard, the inspector workload and the reporting datasets group their rows once.
+  - The dashboards still add up in memory (SQLite cannot sum decimals), over narrow rows for at
+    most 24 months.
+- **New indexes**: `Inspections.ApprovedAt`, `Defects.DefectTypeId` and `AuditEvents.Action`.
+  No migrations exist yet, so the initial production migration includes them. The test site
+  recreates its database.
+- **Not done**:
+  - Output caching: every answer depends on the user, the role and the site.
+  - Server-made photo thumbnails: photos are already shrunk to 1600 px, loaded lazily and cached
+    for a day.
+  - Both are in `docs/PERFORMANCE.md` with when to revisit.
+- **Guard**: a bundle budget at the end of `npm run build` and `npm run build:demo`
+  (`scripts/bundleBudget.mjs`). First-load JavaScript is at most 165 kB gzip (145 kB now; `main`
+  before E1 was 203 kB). CSS is at most 22 kB. No lazy chunk is over 130 kB.

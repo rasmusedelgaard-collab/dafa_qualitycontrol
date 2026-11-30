@@ -1,4 +1,4 @@
-import { useDeferredValue, useState } from 'react';
+import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { ApiError } from '../../api/api';
@@ -14,6 +14,7 @@ import { NotFound } from '../NotFound';
 import { ConcessionDecisionDialog, NewConcessionDialog } from './FlowDialogs';
 import { CONCESSION_STATUS_TONE, CONCESSION_STATUSES, CONCESSION_WAITING } from './labels';
 import { FlowHistory } from './NcrDetail';
+import { useDebouncedValue } from '../../lib/useDebouncedValue';
 
 const MINE = 'mine';
 
@@ -75,7 +76,7 @@ export function ConcessionList() {
   }));
   const [q, setQ] = useState('');
   const [creating, setCreating] = useState(false);
-  const search = useDeferredValue(q.trim());
+  const search = useDebouncedValue(q.trim());
   const query: ConcessionQuery = { ...filters, q: search || undefined };
   const paging = usePaging('concessions', JSON.stringify(query));
   const list = useQuery({

@@ -1,5 +1,6 @@
 import type { Api } from './api';
 import { createHttpApi } from './client';
+import { loadAllLanguages } from '../i18n';
 
 export type ApiMode = 'mock' | 'real';
 
@@ -12,7 +13,8 @@ export const apiMode: ApiMode = __API_MODE__ === 'real' ? 'real' : 'mock';
  */
 export async function loadApi(): Promise<Api> {
   if (__API_MODE__ !== 'real') {
-    const { createMockApi } = await import('./mock/mockApi');
+    // The mock writes notifications in each recipient's language, so it needs every dictionary.
+    const [{ createMockApi }] = await Promise.all([import('./mock/mockApi'), loadAllLanguages()]);
     const accessCode = import.meta.env.VITE_MOCK_ACCESS_CODE || undefined;
     return createMockApi({ latencyMs: 180, rememberUser: true, accessCode, demoHistory: true });
   }

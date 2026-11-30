@@ -40,7 +40,22 @@ export default defineConfig(({ mode }) => {
     // An explicit floor instead of Vite's moving default: iPads that no longer get updates stay
     // on Safari 14/15. Syntax and CSS are lowered to this; `src/polyfills.ts` adds the few newer
     // library functions the app uses. (No top-level await: see main.tsx.)
-    build: { outDir: 'dist', sourcemap: false, target: ['es2020', 'safari14'], cssTarget: ['safari14'] },
+    build: {
+      outDir: 'dist',
+      sourcemap: false,
+      target: ['es2020', 'safari14'],
+      cssTarget: ['safari14'],
+      // Release 4 (E1): React, the router and React Query in one vendor chunk. It changes only when
+      // a dependency is upgraded, so browsers keep it in their cache across app releases. The
+      // barcode reader (@zxing) stays out of it: it is loaded only when the scanner opens.
+      rolldownOptions: {
+        output: {
+          codeSplitting: {
+            groups: [{ name: 'vendor', test: /[\\/]node_modules[\\/](react|react-dom|scheduler|react-router|react-router-dom|cookie|set-cookie-parser|@tanstack[\\/][^\\/]+)[\\/]/ }],
+          },
+        },
+      },
+    },
     // `vite preview` sends the same Content-Security-Policy as the API (Hosting/SecurityHeaders.cs),
     // so a walk through the demo build shows any script or style the policy would block.
     preview: { headers: { 'Content-Security-Policy': CONTENT_SECURITY_POLICY } },

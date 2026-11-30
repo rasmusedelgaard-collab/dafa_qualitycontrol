@@ -64,6 +64,14 @@ public sealed class ConcessionService
         return new Paged<ConcessionListItemDto> { Page = page, PageSize = size, Total = total, Items = await ToListItemsAsync(rows, ct) };
     }
 
+    /// <summary>Release 4 (E1): only how many concessions match (the badges): the filter of <see cref="ListAsync"/> without the page.</summary>
+    public async Task<int> CountAsync(ConcessionQuery query, CancellationToken ct)
+    {
+        var profile = await InternalAsync(ct);
+        var rules = await _settings.ApprovalRulesAsync(ct);
+        return await Filter(query, profile, rules).CountAsync(ct);
+    }
+
     private IQueryable<Concession> Filter(ConcessionQuery query, AccessProfile profile, ApprovalRules rules)
     {
         var q = _db.Concessions.AsNoTracking();

@@ -84,6 +84,12 @@ and a 5-why root cause with actions on a CAPA. The suggestions are proposals, an
 is in the audit log. Complaints and self-inspections are now in the global search and in data
 retention.
 
+Release 4 batch E makes the site faster. A phone's first load goes from 4.6 s to 1.8 s on a slow
+connection, because the server now compresses its answers and the main bundle shrank from 203 kB to
+145 kB (gzip). Only the user's language is loaded, Settings loads one section at a time, searches
+wait for the typing to stop, and a few queries and indexes were improved. A bundle budget in the
+build keeps it that way. The numbers are in [`docs/PERFORMANCE.md`](docs/PERFORMANCE.md).
+
 The final review (T22) added browser security headers and a guard against demo sign-in with
 production settings, updated vulnerable packages, made numbers and dates follow the user's language
 (decimal comma in Danish, Polish and Italian), and translated the remaining sign-in and start-up
@@ -114,6 +120,7 @@ retention rules remove old entries.
 - [`docs/ACCEPTANCE.md`](docs/ACCEPTANCE.md): every requirement of the brief with its status and where it is.
 - [`docs/SECURITY_REVIEW.md`](docs/SECURITY_REVIEW.md): security findings, what was fixed, package versions.
 - [`docs/DECISIONS.md`](docs/DECISIONS.md): decisions and how the numbers are calculated.
+- [`docs/PERFORMANCE.md`](docs/PERFORMANCE.md): load times and bundle sizes before and after Release 4 batch E, and the bundle budget.
 - [`docs/DEPLOY_TEST.md`](docs/DEPLOY_TEST.md): the monsterasp.net test site (deploys, secrets, troubleshooting).
 - [`docs/ORDER_SOURCE.md`](docs/ORDER_SOURCE.md): connecting each site's ERP orders.
 - [`docs/RUNBOOK.md`](docs/RUNBOOK.md): production on Azure for the IT partner and the owner (set-up, go-live checklist, operations, cost, decisions).

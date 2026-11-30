@@ -36,45 +36,67 @@ Working branch: `claude/project-thread-k3i8kx`. Pull request into `main` is merg
 - [x] T19 Supplier role: external users managed by Quality admins, invite flow (Dev mode: picker; prod: Entra External ID), release of inspections/CAPAs to suppliers, supplier-scoped access.
 - [x] T20 Retention rules + job + admin review/confirm, audit log UI and export.
 - [x] T21 Azure production Bicep (App Service, Azure SQL Entra-only, Blob, Key Vault, App Insights) + `docs/RUNBOOK.md`.
-- [ ] T22 Final review pass: accessibility, phone layouts at 360px, translations complete, security review.
+- [x] T22 Final review pass: accessibility, phone layouts at 360px, translations complete, security review (`docs/ACCEPTANCE.md`, `docs/SECURITY_REVIEW.md`).
 
-## Known gaps after Release 1
+## Known gaps and open decisions
 
-Checked against the R1 scope in `docs/BUILD_BRIEF.md` and the code at the end of T15.
+Final list after T22, most important for go-live first. Requirement by requirement:
+`docs/ACCEPTANCE.md`; security: `docs/SECURITY_REVIEW.md`.
 
-- Dashboards: no on-time completion (inspections have no due date).
-- No IndexedDB safety net for drafts (brief §6): answers save to the server item by item (text and
-  numbers when the field is left); an answer given while the connection is down is not saved (the
-  app shows an error).
-- Drawing on photos has circle, arrow and pen; the brief also names rectangle and text.
-- Supplier access (T19): suppliers get no PDF report and no CSV export (by decision, see
-  DECISIONS.md); the screens show everything released to them. External ID sign-in is built and
-  covered by unit tests of the invitation and binding rules, but has not been tried against a real
-  External ID tenant (that needs the tenant, T21).
-- Data retention (T20): generated PDF reports are not stored, so there is nothing to delete for
-  them. Exported CSV files that users saved on their own computers are outside the app's reach.
-  Database backups keep removed records until the backups age out (35 days point-in-time, long-term
-  yearly backups 10 years by default; RUNBOOK §11). Names shorter than three characters are not searched for in free
-  text when a user is anonymised.
-- Users screen (Settings › Users) is English, like the other admin screens.
-- Language: sentences written by the API (validation messages in forms, conflict details) are in
-  English for every user; the app's own texts on the Inspect side are translated. Sign-in screens
-  other than the access code (Entra, "no access", start-up errors) are English. Admin screens
-  (Settings, checklist editor) are English by decision.
-- Production (T21) is prepared but **not deployed**: `infra/main.bicep` compiles and lints, the
-  production code paths have unit tests, but nothing has run against Azure, a real Entra or External ID
-  tenant or a mailbox (RUNBOOK §14).
-- **No EF Core migrations yet.** Production runs `Database:Schema=Migrate` and refuses to start until
-  the initial migration is created with the .NET SDK (RUNBOOK §4). Go-live prerequisite.
-- Network path from Azure to the site ERP databases (VPN / Hybrid Connection) is not in the template;
-  it depends on DAFA's network (RUNBOOK step 8).
-- Production starts with the example product types, defect catalogue, hourly rates and FX rates
-  seeded into the empty database; Quality reviews them before go-live. No import of checklists from the
-  test site.
-- With more than one App Service instance each instance runs the job scheduler (safe, but double
-  work); keep one instance.
+**Go-live prerequisites (production cannot start without them)**
+1. **No EF Core migrations yet.** Production runs `Database:Schema=Migrate` and refuses to start until
+   the initial migration is created with the .NET SDK (`dotnet ef migrations add Initial`, RUNBOOK §4).
+2. **Production is prepared but not deployed.** `infra/main.bicep` compiles and lints and the
+   production code paths have unit tests, but nothing has run against Azure, a real Entra or External ID
+   tenant or a mailbox (RUNBOOK §14). Sign-in with Entra and External ID, Graph e-mail and Blob storage
+   must be tried on the first deployment.
+3. **Network path from Azure to the site ERP databases** (VPN / Hybrid Connection) is not in the
+   template; it depends on DAFA's network (RUNBOOK step 8). The SQL order source is built and tested
+   with SQLite only.
+4. **Owner decisions** listed in RUNBOOK §13 (among them region, backups and long-term retention,
+   staging slot and Power BI access).
+
+**Gaps users will notice**
+5. **No IndexedDB safety net for drafts** (brief §6): answers save to the server item by item; an
+   answer given while the connection is down is not saved (the app shows an error).
+6. **Sentences written by the API are English** for every user: validation messages in forms,
+   conflict details, CAPA history details and the automatic problem text of a CAPA raised from a
+   defect. The app's own texts are translated in all four languages, including the sign-in, "no access"
+   and start-up error screens (T22).
+7. **Admin screens are English** by decision (Settings, checklist editor, users, audit log, data
+   retention); names users see are entered in four languages. The checklist's own name has one
+   language.
+8. **Inspection status Closed is never set**: approved inspections stay Approved (they count as
+   finished everywhere). Decide whether "Closed" is needed (e.g. after the CAPAs are closed) or drop it.
+9. **On-time completion KPI is missing**: inspections have no due date. Needs a planned date per
+   inspection or the order's planned end as the due date (owner decision).
+10. **Photos on phones**: the Add photo button opens the camera directly; on iOS and Android it cannot
+    pick a photo from the gallery. A second "Choose file" button would fix it.
+11. **No PDF or CSV for suppliers** (decision T19): a supplier-specific report is separate work.
+12. **No service worker**: the app is installable from the manifest but shows the browser's offline
+    page without a connection (the brief accepts always-online sites).
+13. **Order quantity units** are shown as the ERP's raw text (e.g. `PCS`, `M`), not translated.
+
+**Smaller and technical**
+14. **Accessibility** was checked by hand (keyboard, focus, contrast tokens, 44 px targets, 360 px);
+    no automated audit (axe) or screen-reader test yet.
+15. **Supplier record**: one contact e-mail and no site links (suppliers are group-wide).
+16. Data retention (T20): PDF reports are not stored, so there is nothing to delete for them; CSV files
+    users saved on their own computers are outside the app's reach; database backups keep removed
+    records until the backups age out (RUNBOOK §11); names shorter than three characters are not
+    searched for in free text when a user is anonymised.
+17. Production starts with the example product types, defect catalogue, hourly rates and FX rates;
+    Quality reviews them before go-live. No import of checklists from the test site.
+18. With more than one App Service instance each instance runs the job scheduler (safe, but double
+    work); keep one instance.
+19. Leftovers from dafa-contracts that are only references: `docs/design/*.dc.html` shows the
+    contracts app, and a few comments name it as the source of borrowed CSS. `public/theme-init.js`
+    still runs but always picks the light theme.
+20. NuGet security pins (T22) in `Dafa.Quality.Infrastructure` and the tests: remove each once EF Core,
+    the SQL client and the test host depend on fixed versions (CI warns when an advisory appears).
 
 ## Log
+- 2026-11-30: T22 done. Final review. Requirements trace `docs/ACCEPTANCE.md` (101 requirements: 81 done, 13 partly, 2 not done, 5 changed by decision). Security review `docs/SECURITY_REVIEW.md`: browser security headers on every answer (strict CSP without inline scripts, framing denied, nosniff, Referrer-Policy, Permissions-Policy, COOP, HSTS on https), the same CSP in `vite preview`; Dev sign-in refused with production settings; vulnerable transitive packages pinned (SQLite native 2.1.14, cryptography 10.0.15, Azure Monitor 1.6.0) and a vulnerable-package report in CI; authorization, CSRF, cookie, uploads, file paths, CSV, e-mail HTML, redirects, errors and secrets checked without findings. Consistency pass with Playwright on the demo build (inspector, QC manager, admin, supplier, management, production; 1440, 390 and 360 px; English, Danish, Polish, Italian): numbers and dates follow the user's language (a Danish `12,6` used to become 126), quantities and limits formatted, Danish results Bestået / Betinget bestået / Ikke bestået (also in PDF and e-mails), Polish "kontrola" and Italian "ispezione" throughout, Entra / no access / start-up screens translated, Dashboards tile on the phone home, language change toast in the new language, no console errors or horizontal scroll. Rectangle and text tools for drawing on photos. Dead code removed (contract date helpers and their tests, theme switch, unused CSS and i18n keys, `.gitignore` path). Workflows read: deploy-prod no longer stops when the production address does not answer yet.
 - 2026-11-30: T21 done (prepared, not deployed). `infra/main.bicep` (replaces the dafa-contracts skeleton): Linux App Service plan P0v3 + Web App (.NET 10, system-assigned identity, HTTPS only, TLS 1.2, FTP/basic publishing off, health check `/healthz`) with an optional staging slot (own identity, jobs off as a sticky setting); Azure SQL with Entra-only authentication, one application database for all sites (S1), 35 days point-in-time restore, long-term retention weekly 5 weeks / monthly 12 months / yearly 10 years, geo-redundant backups, server auditing to Log Analytics; storage account without public access and without account keys, private containers `quality` and `dataprotection`, soft delete 30 days, versioning with old versions removed after 90 days; Key Vault (RBAC, purge protection) for the remaining secrets as app-setting references and an RSA key wrapping the cookie keys; Log Analytics + Application Insights, availability test on `/healthz/ready` from three EU locations, alerts (unavailable, health check, 5xx, SQL CPU, background job failed, e-mail given up) to an action group; all app settings from parameters (Entra, External ID, role mappings, bootstrap admins, e-mail, orders, extra settings), names parameterised, region West Europe, tags. Example parameters with placeholders only. App: start-up never drops data outside the test site (recreate refused unless `Auth:Mode=Dev`, schema mismatch stops a production start, drop routine refuses too), `Database:Schema=Migrate` applies EF Core migrations and refuses to start without any, design-time factory for `dotnet ef`; e-mail via Microsoft Graph with the managed identity (`Email:Provider=Graph`), unknown providers refused; Blob store and Graph use one credential helper (`Azure:ManagedIdentityClientId` optional); cookie keys in Blob Storage wrapped by Key Vault (`DataProtection:BlobUri`, `KeyVaultKeyId`); Application Insights via OpenTelemetry when the connection string exists; `/healthz/ready` checks the database; fixed log lines for failed jobs and e-mails. CI also publishes `api-publish-linux` and lints the Bicep. `.github/workflows/deploy-prod.yml`: manual only, environment `production`, OIDC login, deploys a chosen green CI run of main to the staging slot, checks health and commit, swaps, checks again, swaps back on failure; skipped while unconfigured. `docs/RUNBOOK.md`: architecture, first deployment step by step, configuration reference, go-live checklist, operations, security, retention, cost estimate (≈ 90–140 EUR/month default, ≈ 35–55 minimum), owner decisions. No schema change.
 - 2026-11-30: T20 done. Data retention: Settings › Data retention (admins) with periods (inspections with defects, photos and signatures 10 years after approval or closure; CAPAs with their actions 10 years after closure; audit log 10 years and never shorter than the records; notifications 12 months; sent e-mails 90 days; used, withdrawn or expired invitations 7 days) and a rule per inspection type (Review, then delete by default; Delete automatically; Keep). One switch allows deletion at all and is off by default. A daily job ("Data retention") and "Run now" remove in batches (up to 2,000 inspections and 20,000 other records per kind and run), delete the files from the file store first, never touch open work or an inspection a CAPA refers to, run again safely, and write one audit entry per removed inspection or CAPA (number, dates) plus a summary with counts. The screen shows what the next run would remove (also while deletion is off) and the inspections waiting for review, which an admin confirms in a list. Personal data: an admin can anonymise a deactivated user (internal or supplier): name and e-mail become "Former user N" in the user, signatures, audit log, notifications and outbox; records and the audit trail stay; the user cannot be reactivated or changed afterwards. Audit log: Settings › Audit log (admins) with period, user, action, entity type, reference and site filters, free text, paging, detail with before/after values and a link to the record, CSV export (semicolon, UTF-8 BOM, formula-safe, UTC, at most 10,000 rows; the export is audited). The audit log is append-only: no API changes or deletes events and the database context refuses it; only the retention run and anonymisation may. Audit gaps filled: automatic before/after values for updates of reference data, sites, users, inspections, CAPAs and templates; site on every event of an inspection, CAPA or site; exchange rates with before/after; "Jobs run"; audit export; retention settings, runs and removed records. Users screen explains the last-admin and own-admin rules before saving (Admin checkbox and Deactivate disabled with the reason). Schema change: the test site is recreated on the next deploy.
 - 2026-11-30: T19 done. Supplier role: each supplier user belongs to one supplier, is invited by a Quality admin (Settings › Users › Invite supplier user, e-mail in the user's language with a single-use link valid 7 days, stored only as a SHA-256 hash, compared in constant time; a new invitation or deactivation revokes the old link) and signs in with Microsoft Entra External ID (second OpenID Connect scheme, code + PKCE; passwords, reset and lockout are External ID's, the app keeps none); the first sign-in binds the External ID account to the invited user when the verified e-mail matches. Dev/test: the demo picker shows two supplier users (Katarzyna Zielińska, Vistula Foam; Tomas Petrauskas, Baltic Rubber) and `/invite?token=` accepts an invitation with the access code. Release: QC managers of the site and admins share an approved or closed inspection with its supplier (Share card, can be withdrawn, audited, notifies the supplier's users); a CAPA is released by the supplier escalation. Supplier portal (`api/supplier/*`, same URLs in the app): My work (CAPAs to answer, inspections, defects), shared inspections with their own defects and photos and the checklist answers read-only, their defects, escalated CAPAs where they add their reference and response and add, edit, complete, reopen and delete their own actions while the CAPA is open or in progress; never verify or close. No costs, inspector or approver names, other suppliers' defects or photos, dashboards or settings; every other endpoint is 403 for external users (boundary middleware) and every supplier resource is 404 outside their supplier (IDOR tests per resource type). DAFA's CAPA owner is notified of supplier answers; suppliers are notified of shares and escalations in their language. Settings › Users (admins): DAFA / Suppliers / Inactive lists, new internal user, invite and resend, roles and sites, deactivate and reactivate; not yourself, not the last admin; all audited. Entra group/app-role mapping to roles and sites (`Auth:Entra:RoleMappings`, applied at each sign-in, see DEPLOY_TEST.md). Sign-ins and failed sign-ins are audited; sign-in, invitation and access-code endpoints are rate limited per address. Web in EN/DA/PL/IT (Users screen English). Schema change: the test site is recreated on the next deploy.

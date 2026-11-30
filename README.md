@@ -9,30 +9,38 @@ China. One browser app (installable on phones) with two areas:
 - **Manage** (desktop first): approvals for QC managers, the inspection register with CSV export,
   defects, CAPA, dashboards, checklists and settings.
 
-## Release 1 (current)
+## What is built
 
-What is built:
+All three releases of `docs/BUILD_BRIEF.md` (T01–T22). Release 1:
 
 - Checklists with versions (draft, publish, retire), eight answer types, four languages and
   sampling, including ISO 2859-1 AQL plans.
 - Orders read from each site's ERP database (read-only), or demo orders on the test site.
-- Inspections end to end: start from an order, answers saved item by item, photos with drawing,
-  signatures, defects with severity, disposition and cost of poor quality (hours × site rate +
+- Inspections end to end: start from an order, answers saved item by item, photos with drawing
+  (circle, rectangle, arrow, pen, text), signatures, defects with severity, disposition and cost of poor quality (hours × site rate +
   materials, in site currency and DKK), computed result, submit, approve (with override) or return.
 - PDF report in English, Danish, Polish or Italian with the annotated photos.
 - Notifications in the app (bell) and as e-mails (kept in an outbox on the test site).
 - Dashboards: pass rate, first-pass yield, defects per 100 units, lead time, approval wait, top
   defects, severity and results, sites compared, inspector workload, CSV export.
 - Sign-in with demo users and an access code (test site) or Microsoft Entra ID (production).
-- Release 2: CAPA raised from a defect or on its own, with containment, corrective and
-  preventive actions (owner and due date each), root cause, verification of effectiveness by the QC
-  manager, supplier escalation, reminders and overdue escalation, register with CSV export; cost of
-  poor quality analytics (labour and material, by type, disposition, supplier, product type and site)
-  and a supplier scorecard with a rating, product type and supplier filters on every dashboard.
+
+Release 2 adds CAPA, raised from a defect or on its own, with containment, corrective and
+preventive actions (owner and due date each), root cause, verification of effectiveness by the QC
+manager, supplier escalation, reminders and overdue escalation, and a register with CSV export; cost
+of poor quality analytics (labour and material, by type, disposition, supplier, product type and
+site); and a supplier scorecard with a rating, with product type and supplier filters on every
+dashboard.
 
 Release 3 adds supplier access (Entra External ID), data retention, anonymisation and the audit log,
 and prepares production on Azure (`infra/main.bicep`, manual deploy workflow, `docs/RUNBOOK.md`; not
-deployed yet). Next: a final review pass (T22). See `docs/STATUS.md` for the backlog and the known gaps.
+deployed yet).
+
+The final review (T22) added browser security headers and a guard against demo sign-in with
+production settings, updated vulnerable packages, made numbers and dates follow the user's language
+(decimal comma in Danish, Polish and Italian), and translated the remaining sign-in and start-up
+screens. What is done and what is not, requirement by requirement: [`docs/ACCEPTANCE.md`](docs/ACCEPTANCE.md).
+Known gaps and open decisions for go-live: [`docs/STATUS.md`](docs/STATUS.md#known-gaps-and-open-decisions).
 
 ## Data retention and personal data
 
@@ -51,12 +59,15 @@ Settings › Audit log; nobody can change it, and only the retention rules remov
 
 ## Documents
 
-- `docs/BUILD_BRIEF.md`: scope and architecture.
-- `docs/STATUS.md`: backlog, progress log, known gaps.
-- `docs/DECISIONS.md`: decisions and how the numbers are calculated.
-- `docs/DEPLOY_TEST.md`: the monsterasp.net test site (deploys, secrets, troubleshooting).
-- `docs/ORDER_SOURCE.md`: connecting each site's ERP orders.
+- [`docs/BUILD_BRIEF.md`](docs/BUILD_BRIEF.md): scope and architecture.
+- [`docs/STATUS.md`](docs/STATUS.md): backlog, progress log, known gaps and open decisions.
+- [`docs/ACCEPTANCE.md`](docs/ACCEPTANCE.md): every requirement of the brief with its status and where it is.
+- [`docs/SECURITY_REVIEW.md`](docs/SECURITY_REVIEW.md): security findings, what was fixed, package versions.
+- [`docs/DECISIONS.md`](docs/DECISIONS.md): decisions and how the numbers are calculated.
+- [`docs/DEPLOY_TEST.md`](docs/DEPLOY_TEST.md): the monsterasp.net test site (deploys, secrets, troubleshooting).
+- [`docs/ORDER_SOURCE.md`](docs/ORDER_SOURCE.md): connecting each site's ERP orders.
 - [`docs/RUNBOOK.md`](docs/RUNBOOK.md): production on Azure for the IT partner and the owner (set-up, go-live checklist, operations, cost, decisions).
+- `docs/design/`: the visual reference inherited from dafa-contracts (it shows the contracts app; only the look applies).
 
 ## Run it locally
 
@@ -113,10 +124,11 @@ his open inspections (in progress or returned) and the tiles to start one.
 3. The **Checklist** is chosen from the product type (*Final inspection – extruded profiles*) and the
    **Lot size** comes from the order. **Start inspection**. The top shows how many units to inspect
    (from the AQL plan) and the progress.
-4. **Width** (limits 11.7–12.3 mm): enter `12.6`. The item turns red as a Major failure and asks to
-   **Add photo**. Take or choose a photo, tap it, **Draw on photo**, circle the fault, **Save**.
+4. **Width** (limits 11.7–12.3 mm): enter `12.6` (in Danish, Polish or Italian with a decimal
+   comma: `12,6`; numbers and dates always follow the language). The item turns red as a Major failure and asks to
+   **Add photo**. Take or choose a photo, tap it, **Draw on photo**, circle the fault (or mark it with a rectangle or a few words of text), **Save**.
 5. **Log defect** under the item: defect type *Out of tolerance*, quantity, disposition (for example
-   *Rework*), **Hours** `1.5` (costed at the Danish rate of DKK 450 per hour) and material if any.
+   *Rework*), **Hours** `1.5` (in Danish `1,5`; costed at the Danish rate of DKK 450 per hour) and material if any.
    The total cost shows in DKK. **Save**. The **Result** card shows the defects found against the
    accept and reject numbers and the **Computed result**.
 6. Answer the rest: Height `8.0`, Profile shape **Pass**, Surface *Smooth, no marks*, Packed **Pass**.

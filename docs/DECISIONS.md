@@ -179,3 +179,15 @@
 - **Not in the template** (documented manual steps): SQL users for the identities, app registrations, External ID tenant, Key Vault secret values, Graph permission, custom domain/certificate, deploy identity and federated credential, private networking and the network path to the ERP databases.
 - **Deploy workflow**: manual `workflow_dispatch` only, from main, GitHub environment `production` (reviewers set there), OIDC with `azure/login`; it skips with a summary while the variables are missing. Rollback: swap back (automatic when the production check fails) or redeploy an earlier CI run ID.
 
+
+## Final review (2026-11-30, T22)
+- **Numbers and dates follow the UI language**: English en-GB (decimal point), Danish da-DK, Polish pl-PL and Italian it-IT (decimal comma, local grouping), for display and for typing. The separate number-format setting inherited from dafa-contracts is gone. Found in the walkthrough: a Danish inspector typing `12,6` got 126.
+- **Danish result terms** are Bestået / Betinget bestået / Ikke bestået in the app, the PDF and e-mails ("Godkendt" is kept for a QC manager's approval, so the two no longer read alike); "lokationer" became "fabrikker".
+- **One word per language for an inspection**: Polish "kontrola" (not "inspekcja"), Italian "ispezione"/"ispettore" (not "controllo"), so menus, buttons and messages use the same word.
+- **Content-Security-Policy** without inline or foreign scripts and with `frame-ancestors 'none'`; inline style attributes stay allowed because the e-mail preview (a sandboxed `srcdoc` frame that inherits the policy) is written with inline styles. Kept identical in `Hosting/SecurityHeaders.cs` and `vite.config.ts` (preview). HSTS without `includeSubDomains`, because the test site lives under a shared host domain.
+- **Dev sign-in is refused with production settings** (`Database:Schema=Migrate`, `Files:Provider=AzureBlob` or `DataProtection:BlobUri`), on top of the access-code rule, so a configuration mistake cannot put demo sign-in on Azure.
+- **Vulnerable NuGet packages are reported, not blocking**: CI lists them in the summary with a warning; transitive advisories are fixed by pinning the patched version in the project that uses it (removed again once the parent package catches up).
+- **Home shows a Dashboards tile** for users who can see dashboards, because the phone tab bar has four tabs and no Dashboards tab.
+- **Rectangle and text** join circle, arrow and pen for drawing on photos (brief §4). Text is up to 60 characters, bold with a dark outline so it reads on any photo, placed by tapping the photo after typing.
+- **Dead code from dafa-contracts removed with its tests**: the contract date helpers (notice deadlines, reminders, term lengths) and their unit tests went together; they tested code the app no longer has. The theme switch, unused CSS and unused i18n keys went too.
+- **Diagnostics lines on the sign-in help** (cookie, https, server answer) stay English like log output; their headings and explanations are translated.

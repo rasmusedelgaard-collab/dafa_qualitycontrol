@@ -33,14 +33,14 @@ public static class SamplingCalculator
                 result.SampleSize = Math.Max(lot, 1);
                 break;
             case "Aql":
-                foreach (var (severity, aql) in new[] { ("Critical", s.AqlCritical), ("Major", s.AqlMajor), ("Minor", s.AqlMinor) })
+                foreach (var (level, aql) in new[] { ("Critical", s.AqlCritical), ("Major", s.AqlMajor), ("Minor", s.AqlMinor) })
                 {
                     if (aql is not decimal value || !Aql.IsTableValue(value))
                     {
                         continue;
                     }
                     var plan = Aql.Plan(Math.Max(lot, 1), s.AqlLevel, value, effective);
-                    result.Plans.Add(new SamplingPlanDto { Severity = severity, Aql = value, CodeLetter = plan.CodeLetter, SampleSize = plan.SampleSize, Accept = plan.Accept, Reject = plan.Reject });
+                    result.Plans.Add(new SamplingPlanDto { Severity = level, Aql = value, CodeLetter = plan.CodeLetter, SampleSize = plan.SampleSize, Accept = plan.Accept, Reject = plan.Reject });
                 }
                 // One sample for the whole inspection: the largest the major/minor plans ask for.
                 // Critical nonconformities are zero-acceptance on that sample (Ac 0, Re 1), so a

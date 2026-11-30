@@ -137,7 +137,7 @@ public sealed class MasterDataTests : IClassFixture<MasterDataApiFactory>
         var admin = await _factory.SignInAsync("Sara Dahl");
         await SourcesAsync(admin);
         var page = await OkAsync<Paged<ItemDto>>(admin.GetAsync("/api/admin/items?q=gasket&pageSize=1"));
-        Assert.Equal(2, page.Total);
+        Assert.Equal(3, page.Total); // two die-cut gaskets and the window gasket profile
         Assert.Single(page.Items);
         var created = await OkAsync<ItemDto>(admin.PostAsJsonAsync("/api/admin/items", new ItemInput { Number = "M-1", Name = "Manual item", ProductTypeCode = "tape", Unit = "pcs" }));
         Assert.Equal("TAPE", created.ProductTypeCode);

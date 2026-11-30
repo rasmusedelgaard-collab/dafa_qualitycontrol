@@ -2,6 +2,7 @@ using Dafa.Quality.Core.Abstractions;
 using Dafa.Quality.Core.Common;
 using Dafa.Quality.Core.Domain;
 using Dafa.Quality.Core.Dtos;
+using Dafa.Quality.Core.Services;
 using Microsoft.EntityFrameworkCore;
 
 namespace Dafa.Quality.Core.Inspections;

@@ -38,6 +38,12 @@ function useLogo(): string | null {
   return src && failed !== src ? src : null;
 }
 
+// Width and height attributes: the largest size the CSS allows for each place (`.brand__logo`
+// 176 x 40, `.topbar__logo` 120 x 28). The CSS sets width/height to auto, so these only give the
+// browser an aspect-ratio hint until the file has loaded; the real proportions take over after.
+const BRAND_LOGO_SIZE = { width: 176, height: 40 };
+const TOPBAR_LOGO_SIZE = { width: 120, height: 28 };
+
 /** App mark (or the company logo) at the top of the menu and on the sign-in screen. */
 export function BrandMark() {
   const t = useT();
@@ -45,7 +51,7 @@ export function BrandMark() {
   if (logo) {
     return (
       <span className="stack brand__with-logo">
-        <img className="brand__logo" src={logo} alt={t('app.name')} />
+        <img className="brand__logo" src={logo} alt={t('app.name')} {...BRAND_LOGO_SIZE} />
         <span className="caption">{t('app.subtitle')}</span>
       </span>
     );
@@ -67,7 +73,7 @@ export function BrandMark() {
 export function TopbarMark() {
   const t = useT();
   const logo = useLogo();
-  if (logo) return <img className="topbar__logo" src={logo} alt={t('app.name')} />;
+  if (logo) return <img className="topbar__logo" src={logo} alt={t('app.name')} {...TOPBAR_LOGO_SIZE} />;
   return (
     <span className="brand__mark" aria-hidden="true">
       <Icon name="check" size={16} />

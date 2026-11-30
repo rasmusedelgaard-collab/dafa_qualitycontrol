@@ -115,6 +115,67 @@ public sealed class SearchTests : IClassFixture<ApiFactory>
         Assert.Null(Group(await SearchAsync(supplierB1, "Searchable"), "defects"));
     }
 
+    [Fact]
+    public async Task Items_and_customers_open_their_orders_and_an_order_shows_its_history()
+    {
+        // Round 3, batch A: an item number finds the item with all its orders; the order page shows its inspections and defects.
+        var jonas = await _factory.SignInAsync("Jonas Berg");
+        var inspection = await StartAsync(jonas, FinalType, "Production");
+        inspection = await OkAsync<InspectionDto>(jonas.PostAsJsonAsync($"/api/inspections/{inspection.Id}/defects", new DefectInput { Description = "Order history edge", Severity = "Minor", Quantity = 1, Disposition = "Rework" }));
+        var order = await OkAsync<OrderDto>(jonas.GetAsync($"/api/orders/{inspection.OrderId}"));
+
+        var item = Assert.Single(Group(await SearchAsync(jonas, order.ItemNo), "items")!.Items, x => x.Title == order.ItemNo);
+        Assert.Equal($"/orders?item={Uri.EscapeDataString(order.ItemNo)}", item.Link);
+        var ofItem = (await jonas.GetFromJsonAsync<Paged<OrderDto>>($"/api/orders?itemNo={Uri.EscapeDataString(order.ItemNo)}&pageSize=500"))!;
+        Assert.Equal(item.Orders, ofItem.Total);
+        Assert.All(ofItem.Items, o => Assert.Equal(order.ItemNo, o.ItemNo));
+        Assert.Contains(ofItem.Items, o => o.Id == order.Id);
+
+        var orderHit = Assert.Single(Group(await SearchAsync(jonas, order.OrderNo), "orders")!.Items, x => x.Id == order.Id);
+        Assert.Equal($"/orders/{order.Id}", orderHit.Link);
+
+        var customer = Assert.Single(Group(await SearchAsync(jonas, order.CustomerName!), "customers")!.Items, x => x.Title == order.CustomerName);
+        var ofCustomer = (await jonas.GetFromJsonAsync<Paged<OrderDto>>($"/api/orders?customer={Uri.EscapeDataString(order.CustomerName!)}&pageSize=500"))!;
+        Assert.Equal(customer.Orders, ofCustomer.Total);
+        Assert.All(ofCustomer.Items, o => Assert.Equal(order.CustomerName, o.CustomerName));
+
+        var history = await OkAsync<OrderHistoryDto>(jonas.GetAsync($"/api/orders/{order.Id}/history"));
+        Assert.Equal(order.Id, history.Order.Id);
+        Assert.Contains(history.Inspections, i => i.Id == inspection.Id);
+        Assert.All(history.Inspections, i => Assert.Equal(order.OrderNo, i.OrderNo));
+        Assert.Contains(history.Defects, d => d.InspectionId == inspection.Id && d.Description == "Order history edge" && d.InspectionNumber == inspection.Number);
+
+        // A Polish inspector cannot open the Danish order, and a supplier user has no order history.
+        var piotr = await _factory.SignInAsync("Piotr Nowak");
+        Assert.Equal(HttpStatusCode.NotFound, (await piotr.GetAsync($"/api/orders/{order.Id}/history")).StatusCode);
+        Assert.DoesNotContain(Group(await SearchAsync(piotr, order.OrderNo), "orders")?.Items ?? new(), x => x.Id == order.Id);
+        var supplier = await SupplierClientAsync((await jonas.GetFromJsonAsync<LookupsDto>("/api/lookups"))!.Suppliers.First().Id);
+        Assert.Equal(HttpStatusCode.Forbidden, (await supplier.GetAsync($"/api/orders/{order.Id}/history")).StatusCode);
+    }
+
+    [Fact]
+    public async Task The_full_results_view_pages_through_one_kind()
+    {
+        var sara = await _factory.SignInAsync("Sara Dahl");
+        var all = await SearchAsync(sara, "-MO-");
+        var orders = Group(all, "orders")!;
+        Assert.True(orders.Total > 6, $"{orders.Total} orders");
+        Assert.Equal(SearchPerGroup, orders.Items.Count);
+
+        var second = await OkAsync<SearchResultDto>(sara.GetAsync("/api/search?q=-MO-&kind=orders&page=2&pageSize=3"));
+        var page2 = Group(second, "orders")!;
+        Assert.Equal(2, page2.Page);
+        Assert.Equal(3, page2.PageSize);
+        Assert.Equal(orders.Total, page2.Total);
+        Assert.Equal(3, page2.Items.Count);
+        var first = Group(await OkAsync<SearchResultDto>(sara.GetAsync("/api/search?q=-MO-&kind=orders&page=1&pageSize=3")), "orders")!;
+        Assert.Empty(first.Items.Select(x => x.Id).Intersect(page2.Items.Select(x => x.Id)));
+        // The other groups keep their first few, with their counts for the tabs.
+        Assert.All(second.Groups.Where(g => g.Kind != "orders"), g => Assert.True(g.Items.Count <= SearchPerGroup && g.Page == 1, g.Kind));
+    }
+
+    private const int SearchPerGroup = 5;
+
     private async Task<HttpClient> SupplierClientAsync(Guid supplierId)
     {
         var admin = await _factory.SignInAsync("Sara Dahl");

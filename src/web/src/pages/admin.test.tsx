@@ -19,7 +19,7 @@ describe('audit log, data retention and personal data (T20)', () => {
     await api.updateSite(site.id, { name: site.name, legalEntity: site.legalEntity, currency: site.currency, hourlyRate: site.hourlyRate + 25, isActive: true });
     renderApp('/settings/audit', api);
     const user = userEvent.setup();
-    expect(await screen.findByRole('heading', { name: 'Audit log' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 2, name: 'Audit log' })).toBeInTheDocument();
     const table = await screen.findByRole('table', { name: 'Audit log' });
     expect(within(table).getAllByRole('row').length).toBeGreaterThan(1);
 

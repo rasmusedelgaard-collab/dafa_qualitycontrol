@@ -1,4 +1,4 @@
-// Release 4, batch H: labels shared by the complaint, self-inspection and gallery pages.
+// Release 4, batch H: labels shared by the complaint and self-inspection pages.
 import type { ComplaintStatus, ReliefKind, SelfInspectionStatus } from '../../api/types';
 import type { Tone } from '../../lib/format';
 import type { MessageKey, Translate } from '../../i18n';

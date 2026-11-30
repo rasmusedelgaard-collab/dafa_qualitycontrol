@@ -228,7 +228,7 @@ public sealed partial class AppDbContext
             e.HasIndex(x => x.InspectionId);
             e.HasIndex(x => new { x.SiteId, x.CreatedAt });
             e.HasIndex(x => x.SupplierId);
-            // Release 4 (E1): the defect register's type filter, the photo gallery and "is this catalogue type used?".
+            // Release 4 (E1): the defect register's type filter and "is this catalogue type used?".
             e.HasIndex(x => x.DefectTypeId);
         });
         modelBuilder.Entity<NumberSequence>(e =>

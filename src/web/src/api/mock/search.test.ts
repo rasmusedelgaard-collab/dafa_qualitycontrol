@@ -50,3 +50,63 @@ describe('mock API global search (Release 4)', () => {
     expect((await api.search(inspection.number)).groups).toEqual([]);
   });
 });
+
+describe('mock API search: items, customers, NCRs and the order page (round 3, batch A)', () => {
+  it('finds an item with all its orders, a customer, an NCR, and opens an order with its history', async () => {
+    const api = createMockApi();
+    await as(api, USERS.inspectorDk);
+    const lookups = await api.getLookups();
+    const type = lookups.inspectionTypes.find((t) => t.code === 'InLine')!;
+    const order = (await api.searchOrders({ kind: 'Production', pageSize: 1 })).items[0]!;
+    const template = (await api.matchTemplates(type.id))[0]!;
+    let inspection = await api.createInspection({ inspectionTypeId: type.id, templateId: template.id, orderId: order.id, lotSize: 20 });
+    inspection = await api.addDefect(inspection.id, { description: 'Order page crack', severity: 'Major', quantity: 2 });
+    inspection = await api.addPhoto(inspection.id, new Blob(['x'], { type: 'image/jpeg' }), { caption: 'Crack close-up' });
+    await as(api, USERS.managerDk);
+    const ncr = await api.createNcr({ siteId: order.siteId, orderNo: order.orderNo, itemNo: order.itemNo, itemName: order.itemName, quantity: 2, unit: order.unit, location: 'Rack 1', description: 'Held for the order page.' });
+
+    // The item, with every order of it the user can see.
+    const items = (await api.search(order.itemNo)).groups.find((g) => g.kind === 'items')!;
+    const hit = items.items.find((h) => h.title === order.itemNo)!;
+    expect(hit.link).toBe(`/orders?item=${encodeURIComponent(order.itemNo)}`);
+    const ofItem = await api.searchOrders({ itemNo: order.itemNo, pageSize: 500 });
+    expect(hit.orders).toBe(ofItem.total);
+    expect(ofItem.items.every((o) => o.itemNo === order.itemNo)).toBe(true);
+
+    // The order opens its page; the customer opens their orders; the NCR is found by number.
+    const found = await api.search(order.orderNo);
+    expect(found.groups.find((g) => g.kind === 'orders')?.items.find((h) => h.id === order.id)?.link).toBe(`/orders/${order.id}`);
+    expect(found.groups.find((g) => g.kind === 'ncrs')?.items.map((h) => h.id)).toContain(ncr.id);
+    const customers = (await api.search(order.customerName!)).groups.find((g) => g.kind === 'customers')!;
+    expect(customers.items.find((h) => h.title === order.customerName)?.link).toBe(`/orders?customer=${encodeURIComponent(order.customerName!)}`);
+
+    const history = await api.getOrderHistory(order.id);
+    expect(history.order.id).toBe(order.id);
+    expect(history.inspections.map((i) => i.id)).toContain(inspection.id);
+    expect(history.defects.find((d) => d.inspectionId === inspection.id)).toMatchObject({ description: 'Order page crack', inspectionNumber: inspection.number });
+    expect(history.photos.find((p) => p.inspectionId === inspection.id)).toMatchObject({ caption: 'Crack close-up' });
+    expect(history.ncrs.map((n) => n.id)).toContain(ncr.id);
+
+    // Another site's inspector cannot open the order; a supplier user has no order pages.
+    await as(api, USERS.inspectorPl);
+    await expect(api.getOrderHistory(order.id)).rejects.toMatchObject({ status: 404 });
+    await as(api, USERS.supplierVistula);
+    await expect(api.getOrderHistory(order.id)).rejects.toMatchObject({ status: 403 });
+  });
+
+  it('pages through one kind for the full results view, the others keep their first five', async () => {
+    const api = createMockApi();
+    await as(api, USERS.admin);
+    const all = await api.search('-MO-');
+    const orders = all.groups.find((g) => g.kind === 'orders')!;
+    expect(orders.items).toHaveLength(5);
+    expect(orders.total).toBeGreaterThan(6);
+    const page2 = await api.search('-MO-', { kind: 'orders', page: 2, pageSize: 3 });
+    const g2 = page2.groups.find((g) => g.kind === 'orders')!;
+    expect(g2).toMatchObject({ page: 2, pageSize: 3, total: orders.total });
+    expect(g2.items).toHaveLength(3);
+    const g1 = (await api.search('-MO-', { kind: 'orders', page: 1, pageSize: 3 })).groups.find((g) => g.kind === 'orders')!;
+    expect(g1.items.some((h) => g2.items.some((x) => x.id === h.id))).toBe(false);
+    expect(page2.groups.filter((g) => g.kind !== 'orders').every((g) => g.items.length <= 5 && g.page === 1)).toBe(true);
+  });
+});

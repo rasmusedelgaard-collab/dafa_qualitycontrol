@@ -1,7 +1,7 @@
 namespace Dafa.Quality.Core.Dtos;
 
-// Release 4, batch H: customer complaints (P18), supplier self-inspection (P15) and the defect photo
-// gallery (P12). Mirrors src/web/src/api/types.ts. Enums travel as strings; dates as yyyy-MM-dd.
+// Release 4, batch H: customer complaints (P18) and supplier self-inspection (P15).
+// Mirrors src/web/src/api/types.ts. Enums travel as strings; dates as yyyy-MM-dd.
 
 // ----- Customer complaints -----
 
@@ -389,40 +389,4 @@ public sealed class SelfInspectionScoreDto
     public double? AcceptanceRate { get; set; }
     /// <summary>Accepted self-inspections whose incoming inspection then failed.</summary>
     public int Disagreements { get; set; }
-}
-
-// ----- Defect photo gallery -----
-
-public sealed class GalleryQuery
-{
-    public Guid? SiteId { get; set; }
-    public Guid? SupplierId { get; set; }
-    public string? ItemNo { get; set; }
-    public Guid? ProductTypeId { get; set; }
-    public Guid? DefectTypeId { get; set; }
-    public string? Severity { get; set; }
-    public DateOnly? From { get; set; }
-    public DateOnly? To { get; set; }
-    public int Page { get; set; } = 1;
-    public int PageSize { get; set; } = 50;
-}
-
-public sealed class GalleryPhotoDto
-{
-    public Guid PhotoId { get; set; }
-    public Guid InspectionId { get; set; }
-    public string InspectionNumber { get; set; } = "";
-    public Guid DefectId { get; set; }
-    public string DefectDescription { get; set; } = "";
-    public Guid? DefectTypeId { get; set; }
-    public string Severity { get; set; } = "";
-    public string? SiteCode { get; set; }
-    public string ItemNo { get; set; } = "";
-    public string ItemName { get; set; } = "";
-    public Guid? ProductTypeId { get; set; }
-    public Guid? SupplierId { get; set; }
-    public string? SupplierName { get; set; }
-    public string? Caption { get; set; }
-    public bool Annotated { get; set; }
-    public DateTime TakenAt { get; set; }
 }

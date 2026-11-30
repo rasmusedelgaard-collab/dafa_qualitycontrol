@@ -1,5 +1,6 @@
 // Admin: Settings › Users (T19). Internal users (roles and sites) and supplier users (invitations).
-// English only, like the other admin screens. The API enforces every rule shown here.
+// English, like the other admin screens, except the role names and descriptions (round 3, batch A),
+// which are in the user's language. The API enforces every rule shown here.
 import { useDeferredValue, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { AdminUser, Id, LanguageCode, Role } from '../../api/types';
@@ -8,18 +9,15 @@ import { qk, useApi, useLookups, useMe } from '../../app/context';
 import { Button, Card, CardTitle, EmptyState, ErrorState, Field, Modal, Pill, Segmented, Select, SkeletonRows, PagedTable, TextInput, useToast, type Column } from '../../components';
 import { formatDate, formatDateTime } from '../../lib/dates';
 import { errorMessage, fieldErrors } from '../../lib/errors';
+import { useT, type MessageKey } from '../../i18n';
 import { adminLock } from './adminRules';
+import { RoleHint, RoleOverview } from './RoleGuide';
+import { GUIDE_ROLES } from './roleGuide';
 
 type Filter = 'internal' | 'suppliers' | 'inactive';
 
-const INTERNAL_ROLES: { role: Role; label: string; help: string }[] = [
-  { role: 'Inspector', label: 'Inspector', help: 'Runs inspections at their sites.' },
-  { role: 'ProductionUser', label: 'Production', help: 'In-line checks at their sites.' },
-  { role: 'QcManager', label: 'QC manager', help: 'Approves inspections, raises and verifies CAPAs at their sites.' },
-  { role: 'Management', label: 'Management', help: 'Reads everything at all sites, including dashboards.' },
-  { role: 'Admin', label: 'Administrator', help: 'All sites, settings and users.' },
-];
-const ROLE_LABEL: Record<Role, string> = { Inspector: 'Inspector', ProductionUser: 'Production', QcManager: 'QC manager', Admin: 'Administrator', Management: 'Management', Supplier: 'Supplier' };
+/** The roles a DAFA user can be given (Supplier is for invited supplier users only). */
+const INTERNAL_ROLES = GUIDE_ROLES.filter((r) => r !== 'Supplier');
 const LANGUAGE_LABEL: Record<LanguageCode, string> = { en: 'English', da: 'Danish', pl: 'Polish', it: 'Italian' };
 
 const INVITATION: Record<AdminUser['invitation'], { label: string; tone: 'green' | 'amber' | 'red' | 'gray' }> = {
@@ -32,6 +30,7 @@ const INVITATION: Record<AdminUser['invitation'], { label: string; tone: 'green'
 /** Settings › Users. */
 export function UsersSection() {
   const api = useApi();
+  const t = useT();
   const { sites } = useLookups();
   const [filter, setFilter] = useState<Filter>('internal');
   const [q, setQ] = useState('');
@@ -64,7 +63,7 @@ export function UsersSection() {
     filter === 'suppliers' || (filter === 'inactive' && rows.some((u) => u.isExternal))
       ? { key: 'supplier', header: 'Supplier', render: (u) => u.supplierName ?? '–' }
       : { key: 'sites', header: 'Sites', render: (u) => (u.isExternal ? '–' : u.roles.includes('Admin') || u.roles.includes('Management') ? 'All sites' : siteCodes(u.siteIds) || 'None') },
-    { key: 'roles', header: 'Roles', render: (u) => u.roles.map((r) => ROLE_LABEL[r]).join(', ') || 'No role' },
+    { key: 'roles', header: 'Roles', render: (u) => u.roles.map((r) => t(`role.${r}` as MessageKey)).join(', ') || 'No role' },
     {
       key: 'status',
       header: 'Status',
@@ -127,6 +126,7 @@ export function UsersSection() {
           <PagedTable tableId="admin-users" resetKey={`${filter}|${search}`} caption="Users" columns={columns} rows={rows} rowKey={(u) => u.id} onRowClick={setEditing} />
         )}
       </Card>
+      <RoleOverview />
       {editing === 'new-internal' ? <NewInternalDialog onClose={() => setEditing(null)} /> : null}
       {editing === 'new-supplier' ? <InviteDialog onClose={() => setEditing(null)} /> : null}
       {editing && typeof editing === 'object' ? <UserDialog user={editing} all={users.data ?? []} onClose={() => setEditing(null)} /> : null}
@@ -164,31 +164,34 @@ function useUserSave<T>(save: (value: T) => Promise<AdminUser>, message: (u: Adm
  * so the rule is clear before saving; the API enforces it as well.
  */
 function RolesField({ roles, onChange, disabled, error, locked = {} }: { roles: Role[]; onChange: (r: Role[]) => void; disabled?: boolean; error?: string; locked?: Partial<Record<Role, string>> }) {
+  const t = useT();
   return (
     <fieldset className="field user-checks" disabled={disabled}>
       <legend className="field__label">Roles</legend>
-      {INTERNAL_ROLES.map((r) => {
-        const reason = roles.includes(r.role) ? locked[r.role] : undefined;
-        const hintId = `role-lock-${r.role}`;
+      {INTERNAL_ROLES.map((role) => {
+        const reason = roles.includes(role) ? locked[role] : undefined;
+        const hintId = `role-lock-${role}`;
+        const helpId = `role-help-${role}`;
         return (
-          <label key={r.role} className="check user-checks__row">
-            <input
-              type="checkbox"
-              checked={roles.includes(r.role)}
-              disabled={!!reason}
-              aria-describedby={reason ? hintId : undefined}
-              onChange={(e) => onChange(e.target.checked ? [...roles, r.role] : roles.filter((x) => x !== r.role))}
-            />
-            <span className="stack" style={{ gap: 0 }}>
-              <span>{r.label}</span>
-              <span className="caption">{r.help}</span>
-              {reason ? (
-                <span className="user-lock" id={hintId}>
-                  {reason}
-                </span>
-              ) : null}
-            </span>
-          </label>
+          <div key={role} className="user-checks__item">
+            <label className="check user-checks__row">
+              <input
+                type="checkbox"
+                checked={roles.includes(role)}
+                disabled={!!reason}
+                aria-describedby={reason ? `${helpId} ${hintId}` : helpId}
+                onChange={(e) => onChange(e.target.checked ? [...roles, role] : roles.filter((x) => x !== role))}
+              />
+              <span>{t(`role.${role}` as MessageKey)}</span>
+            </label>
+            {/* Round 3, batch A: what the role sees and does, from the same rules as the app (the checkbox's description). */}
+            <RoleHint role={role} id={helpId} />
+            {reason ? (
+              <span className="user-lock" id={hintId}>
+                {reason}
+              </span>
+            ) : null}
+          </div>
         );
       })}
       {error ? (

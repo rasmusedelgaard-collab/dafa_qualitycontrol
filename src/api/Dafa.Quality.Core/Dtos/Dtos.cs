@@ -129,18 +129,35 @@ public sealed class LanguageInput
     public string Language { get; set; } = "en";
 }
 
-/// <summary>Global search: results grouped by kind (inspections, capas, defects, orders, suppliers, checklists).</summary>
+/// <summary>
+/// Global search: results grouped by kind (items, orders, inspections, defects, NCRs, CAPAs,
+/// complaints, self-inspections, suppliers, customers, checklists).
+/// </summary>
 public sealed class SearchResultDto
 {
     public string Q { get; set; } = "";
     public List<SearchGroupDto> Groups { get; set; } = new();
 }
 
+/// <summary>
+/// Round 3, batch A: the full results view pages through one kind; every other group keeps its
+/// first few hits, so the view can still show each group's count.
+/// </summary>
+public sealed class SearchQuery
+{
+    public string? Q { get; set; }
+    public string? Kind { get; set; }
+    public int Page { get; set; } = 1;
+    public int PageSize { get; set; } = 25;
+}
+
 public sealed class SearchGroupDto
 {
     public string Kind { get; set; } = "";
-    /// <summary>All matches the user can see; Items holds the first few.</summary>
+    /// <summary>All matches the user can see; Items holds the first few, or the asked page of the asked kind.</summary>
     public int Total { get; set; }
+    public int Page { get; set; } = 1;
+    public int PageSize { get; set; }
     public List<SearchHitDto> Items { get; set; } = new();
 }
 
@@ -152,6 +169,8 @@ public sealed class SearchHitDto
     /// <summary>Status, severity or order kind as a code; the app translates it.</summary>
     public string? Status { get; set; }
     public string? SiteCode { get; set; }
+    /// <summary>Round 3, batch A: items and customers: how many orders they have.</summary>
+    public int? Orders { get; set; }
     /// <summary>Where the result opens in the app.</summary>
     public string Link { get; set; } = "";
 }

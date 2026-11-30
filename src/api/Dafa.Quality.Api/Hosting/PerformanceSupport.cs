@@ -48,6 +48,9 @@ public static class PerformanceSupport
         return services;
     }
 
+    /// <summary>The logo: a year when the address carries its version (<c>?v=</c>), else a day.</summary>
+    public static string LogoCacheControl(bool versioned) => versioned ? ImmutableAsset : "public, max-age=86400";
+
     /// <summary>
     /// The Cache-Control header for an answer that has none of its own: <c>no-store</c> for the
     /// API, a year for a hashed file under <c>/assets</c> that was found, else <c>no-cache</c>.

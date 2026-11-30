@@ -3,7 +3,7 @@ import { useMutation, useQuery } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import type { DateBasis, InspectionQuery, InspectionResult, InspectionSummary } from '../../api/types';
 import { permissions, qk, useApi, useLookups, useMe, useSites } from '../../app/context';
-import { Button, ButtonLink, Card, ChipSelect, EmptyState, ErrorState, Pager, Pill, SearchSelect, Segmented, SkeletonRows, Table, TextInput, usePaging, useToast, type Column } from '../../components';
+import { Button, ButtonLink, Card, ChipSelect, ClearFilters, EmptyState, ErrorState, Pager, Pill, SearchSelect, Segmented, SkeletonRows, Table, TextInput, usePaging, useToast, type Column } from '../../components';
 import { useT, useText, type MessageKey } from '../../i18n';
 import { formatDate } from '../../lib/dates';
 import { formatNumber } from '../../lib/displayFormat';
@@ -202,11 +202,14 @@ export function InspectionList() {
               <span>{t('inspect.to')}</span>
               <input type="date" className="input input--sm" value={filters.to ?? ''} onChange={(e) => url.set({ to: e.target.value || undefined })} />
             </label>
-            {filtered ? (
-              <button type="button" className="link-btn" onClick={() => url.set(Object.fromEntries(FILTER_PARAMS.map((k) => [k, undefined])))}>
-                {t('filter.clearAll')}
-              </button>
-            ) : null}
+            <ClearFilters
+              active={filtered || q.trim() !== ''}
+              onClear={() => {
+                setQ('');
+                // Stay on "All" (without filters an inspector would otherwise land on "My open").
+                url.set({ ...Object.fromEntries(FILTER_PARAMS.map((k) => [k, undefined])), q: undefined, view: perms.canInspect ? 'all' : undefined });
+              }}
+            />
           </div>
         ) : null}
         {list.isLoading ? (

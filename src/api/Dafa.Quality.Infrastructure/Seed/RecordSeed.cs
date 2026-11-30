@@ -8,7 +8,7 @@ namespace Dafa.Quality.Infrastructure.Seed;
 
 /// <summary>
 /// Release 4, batch H demo data (Seed:DemoHistory=true only, and only while there are no complaints):
-/// photos of the latest demo defects for the gallery, five customer complaints in every status (with
+/// photos of the latest demo defects (shown on their inspections), five customer complaints in every status (with
 /// photos and links), the 8D report on the DK demo CAPA, and supplier self-inspections in every state
 /// for the two demo supplier users (Vistula Foam S-1004 and Baltic Rubber S-1002).
 /// </summary>

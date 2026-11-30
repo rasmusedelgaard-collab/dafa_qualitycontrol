@@ -36,8 +36,22 @@ export interface Me {
 
 export type ThemePreference = 'light' | 'dark' | 'system';
 
-/** Global search (Release 4): results grouped by kind, scoped like the registers. */
-export type SearchKind = 'inspections' | 'capas' | 'defects' | 'orders' | 'suppliers' | 'checklists' | 'complaints' | 'selfInspections';
+/**
+ * Global search (Release 4): results grouped by kind, scoped like the registers. Round 3, batch A:
+ * items and customers (from the orders the user can see) and NCRs.
+ */
+export type SearchKind =
+  | 'items'
+  | 'orders'
+  | 'inspections'
+  | 'defects'
+  | 'ncrs'
+  | 'capas'
+  | 'complaints'
+  | 'selfInspections'
+  | 'suppliers'
+  | 'customers'
+  | 'checklists';
 
 export interface SearchHit {
   id: Id;
@@ -46,15 +60,26 @@ export interface SearchHit {
   /** Status, severity or order kind as a code. */
   status?: string | null;
   siteCode?: string | null;
+  /** Round 3, batch A: items and customers: how many orders they have. */
+  orders?: number | null;
   /** Where the result opens in the app. */
   link: string;
 }
 
 export interface SearchGroup {
   kind: SearchKind;
-  /** All matches; `items` holds the first few. */
+  /** All matches; `items` holds the first few, or the asked page of the asked kind. */
   total: number;
+  page?: number;
+  pageSize?: number;
   items: SearchHit[];
+}
+
+/** Round 3, batch A: the full results view pages through one kind; the others keep their first few. */
+export interface SearchOptions {
+  kind?: SearchKind;
+  page?: number;
+  pageSize?: number;
 }
 
 export interface SearchResult {
@@ -467,8 +492,44 @@ export interface OrderQuery {
   q?: string;
   siteId?: Id;
   kind?: OrderKindFilter;
+  /** Round 3, batch A: the orders of one item (exact item number) or one customer (exact name). */
+  itemNo?: string;
+  customer?: string;
   page?: number;
   pageSize?: number;
+}
+
+/** Round 3, batch A: one order with its inspections, defects, photos, NCRs and complaints (internal users). */
+export interface OrderHistory {
+  order: Order;
+  inspections: InspectionSummary[];
+  defects: OrderDefect[];
+  ncrs: NcrListItem[];
+  complaints: ComplaintListItem[];
+  photos: OrderPhoto[];
+}
+
+export interface OrderDefect {
+  id: Id;
+  inspectionId: Id;
+  inspectionNumber: string;
+  /** In the user's language. */
+  defectTypeName: string | null;
+  description: string;
+  severity: Severity;
+  quantity: number;
+  disposition: Disposition;
+  createdAt: string;
+}
+
+export interface OrderPhoto {
+  id: Id;
+  inspectionId: Id;
+  inspectionNumber: string;
+  defectId: Id | null;
+  caption: string | null;
+  annotated: boolean;
+  uploadedAt: string;
 }
 
 export interface OrderSourceStatus {
@@ -1301,6 +1362,8 @@ export interface InspectionQuery {
   originalInspectionId?: Id;
   /** Release 4 (P22): inspections waiting for a second approval the user may give. */
   secondApprovalForMe?: boolean;
+  /** Round 3, batch A: the inspections of one order (linked to it, or typed in with its number at its site). */
+  orderId?: Id;
   page?: number;
   pageSize?: number;
 }
@@ -2626,7 +2689,7 @@ export interface SupplierDocument {
   linkedTo: string[];
 }
 
-// ----- Release 4, batch H: 8D (P07), customer complaints (P18), supplier self-inspection (P15), photo gallery (P12) -----
+// ----- Release 4, batch H: 8D (P07), customer complaints (P18), supplier self-inspection (P15) -----
 
 export type DisciplineStatus = 'NotStarted' | 'InProgress' | 'Done';
 export const DISCIPLINE_STATUSES: DisciplineStatus[] = ['NotStarted', 'InProgress', 'Done'];
@@ -2966,39 +3029,6 @@ export interface SelfInspectionScore {
   acceptanceRate: number | null;
   /** Accepted self-inspections whose incoming inspection then failed. */
   disagreements: number;
-}
-
-export interface GalleryQuery {
-  siteId?: Id;
-  supplierId?: Id;
-  itemNo?: string;
-  productTypeId?: Id;
-  defectTypeId?: Id;
-  severity?: Severity;
-  from?: string;
-  to?: string;
-  page?: number;
-  pageSize?: number;
-}
-
-export interface GalleryPhoto {
-  photoId: Id;
-  inspectionId: Id;
-  inspectionNumber: string;
-  defectId: Id;
-  defectDescription: string;
-  defectTypeId: Id | null;
-  severity: Severity;
-  /** Null for supplier users. */
-  siteCode: string | null;
-  itemNo: string;
-  itemName: string;
-  productTypeId: Id | null;
-  supplierId: Id | null;
-  supplierName: string | null;
-  caption: string | null;
-  annotated: boolean;
-  takenAt: string;
 }
 
 // ----- Release 4, batch I: e-mail through Microsoft Graph, reporting API, AI assistance -----

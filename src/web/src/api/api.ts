@@ -80,6 +80,7 @@ import type {
   InspectionSummary,
   Order,
   OrderQuery,
+  OrderHistory,
   OrderSourceStatus,
   OrderSyncResult,
   SamplingResult,
@@ -106,6 +107,7 @@ import type {
   SignatureInput,
   Site,
   SearchResult,
+  SearchOptions,
   ThemePreference,
   Branding,
   ConnectionTest,
@@ -160,8 +162,6 @@ import type {
   ComplaintListItem,
   ComplaintQuery,
   CreateSelfInspectionInput,
-  GalleryPhoto,
-  GalleryQuery,
   SelfInspection,
   SelfInspectionDecision,
   SelfInspectionListItem,
@@ -204,8 +204,8 @@ export interface Api {
   setLanguage(language: LanguageCode): Promise<void>;
   /** Light, dark or system, stored with the user. */
   setTheme(theme: ThemePreference): Promise<void>;
-  /** Global search: what the user can see, grouped by kind (at least two characters). */
-  search(q: string): Promise<SearchResult>;
+  /** Global search: what the user can see, grouped by kind (at least two characters); `options` pages through one kind. */
+  search(q: string, options?: SearchOptions): Promise<SearchResult>;
   /** Whether an invitation link can still be used, and whose it is (before sign-in). */
   checkInvitation(token: string): Promise<InvitationInfo>;
   /** Dev mode: use the invitation and sign in as the invited supplier user. */
@@ -262,6 +262,8 @@ export interface Api {
   /** Orders matching a scanned barcode or QR code (prefixes such as "PO:" are allowed). */
   lookupOrder(code: string): Promise<Order[]>;
   getOrder(id: Id): Promise<Order>;
+  /** Round 3, batch A: the order with its inspections, defects, photos, NCRs and complaints (internal users). */
+  getOrderHistory(id: Id): Promise<OrderHistory>;
   /** Admin. */
   getOrderSourceStatus(): Promise<OrderSourceStatus[]>;
   syncOrders(): Promise<OrderSyncResult>;
@@ -471,9 +473,6 @@ export interface Api {
   supplierSelfInspectionPhotoUrl(id: Id, photoId: Id): string;
   submitSelfInspection(id: Id, input: { version: Id; performedBy: string; comment?: string | null }): Promise<SelfInspection>;
 
-  // Release 4, batch H (P12): defect photo gallery (internal: their sites; suppliers: shared inspections)
-  getGallery(query?: GalleryQuery): Promise<Paged<GalleryPhoto>>;
-  getSupplierGallery(query?: GalleryQuery): Promise<Paged<GalleryPhoto>>;
 
   // Supplier portal (supplier users only; everything is limited to their own supplier)
   getSupplierSummary(): Promise<SupplierSummary>;

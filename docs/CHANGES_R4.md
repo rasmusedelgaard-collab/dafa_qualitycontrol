@@ -70,7 +70,7 @@ Status is ticked in this file by the builder of each batch.
 - [x] P07 8D report on a CAPA: optional; D1–D8 each with a responsible person, a due date, a status and a text; D1–D7 done before verification, D8 before closing; the new owner of a discipline is notified; the 8D is in the new CAPA PDF (four languages).
 - [x] P18 Customer complaints: register under Manage (customer, item, order, lot, quantity, defect type, severity, photos, owner, answer due date); Open → Investigating → Answered → Closed with "justified" recorded with the answer; links to inspections, an NCR and a CAPA (by number or raised from the complaint); filters, CSV, notifications and a dashboard tile; logged from an inspection too.
 - [x] P15 Supplier self-inspection before shipment: QC managers assign a checklist for a purchase order; the supplier performs it in the portal with the documents shared with suppliers, adds photos and submits; QC accepts, sends back or rejects; a rule in Settings › Self-inspection reduces (or replaces) the incoming inspection of the same order; the supplier scorecard shows self-inspections apart from the score.
-- [x] P12 Defect photo gallery: filters for site, supplier, item, product type, defect type, severity and date; a photo leads to its inspection; internal users by site, supplier users only their shared inspections.
+- [x] P12 Defect photo gallery: filters for site, supplier, item, product type, defect type, severity and date; a photo leads to its inspection; internal users by site, supplier users only their shared inspections. Removed again in round 3, batch A (the photos stay on their inspection, defect and order).
 - [x] Mock and demo data (complaints, the 8D, self-inspections in every state, defect photos); API and web tests.
 
 ## Batch I: e-mail through Microsoft Graph, reporting API for Power BI, AI assistance (2026-11-30)
@@ -160,6 +160,16 @@ Source: go/no-go page and approval of the instruction-documents mockup.
 ## Batch E: performance (last)
 
 - [x] E1 Measure and optimise site performance (numbers before and after in `docs/PERFORMANCE.md`).
+
+## Round 3, batch A: owner change list (2026-11-30)
+
+- [x] R3A1 The "Defect photos" gallery page is gone (page, menu entries, API and mock). Photos stay on their inspection and defect, and the new order page shows the photos of the order's inspections.
+- [x] R3A2 Search like dafa-contracts. The top-bar search is grouped, works with the keyboard and on a phone, and ends with "See all results". "Show all" per group opens the full results view `/search` (group tabs with counts, one group paged). New groups: items (item number or name, with how many orders), customers (named on the orders) and NCRs, besides orders, suppliers, inspections, defects, CAPAs, complaints and self-inspections. An item opens all its orders (`/orders?item=`), a customer their orders (`/orders?customer=`), and an order opens `/orders/:id` with its inspections, defects, NCRs, complaints and photos (and Start inspection for inspectors). Every group is read through the service that owns the register, so the scoping is the register's own. Manage › Orders lists every visible order.
+- [x] R3A3 Clear filters: a shared `ClearFilters` button (shown only while a filter differs from the default; it resets everything) on Inspections, Defects, NCR, Concessions, CAPA, Self-inspections, Documents, Audit log and Orders. The Suppliers page lives in `pages/dashboards`, which another branch owns, so its change is ready as a patch for after that merge.
+- [x] R3A4 New inspection on a phone: Scan has its own full-width row above the order search. The inspection types are distinct cards with a radio mark (at least 48 px high, one per row under 480 px, two per row above).
+- [x] R3A5 Settings: plain-language section titles, a one-line description of each section, the group as an eyebrow above the title, and five translated groups in the menu (EN/DA/PL/IT).
+- [x] R3A6 Settings › Users: next to each role checkbox, what the role sees and can do, plus a compact overview of all roles. Both are derived from the app's permission rules, so they cannot drift (EN/DA/PL/IT).
+- [x] R3A7 The desktop sidebar can be collapsed to icons (toggle with aria-expanded; tooltips and screen-reader names on the icons). The content area gets the width. The choice is remembered in this browser. Phones keep the tab bar.
 
 ## Change list round 3, batch B: customers, complaint files, complaints and NCRs on the dashboards (2026-11-30)
 

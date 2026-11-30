@@ -1,7 +1,7 @@
 // Order endpoints of the mock, with demo orders shaped like the .NET DemoOrderSource: one
 // production order per day and a purchase order every other day, two weeks back to ten days ahead.
 import type { Api } from '../api';
-import type { Order, Site } from '../types';
+import type { Order, OrderHistory, Site } from '../types';
 import { canSeeSite, MAX_PAGE_SIZE, newId, type MockDb } from './db';
 import { fail, type MockContext } from './mockApi';
 
@@ -138,6 +138,8 @@ export function ordersApi(ctx: MockContext): OrdersApi {
       const q = query.q?.trim().toLowerCase() ?? '';
       const rows = visible()
         .filter((o) => (!query.siteId || o.siteId === query.siteId) && (!query.kind || o.kind === query.kind))
+        // Round 3, batch A: the orders of one item or one customer (from the search).
+        .filter((o) => (!query.itemNo?.trim() || o.itemNo === query.itemNo.trim()) && (!query.customer?.trim() || o.customerName === query.customer.trim()))
         .filter((o) => !q || [o.orderNo, o.itemNo, o.itemName, o.customerName ?? '', o.supplierName ?? ''].some((v) => v.toLowerCase().includes(q)))
         .sort((a, b) => (b.plannedStart ?? '').localeCompare(a.plannedStart ?? '') || b.orderNo.localeCompare(a.orderNo));
       const page = Math.max(1, query.page ?? 1);
@@ -170,6 +172,72 @@ export function ordersApi(ctx: MockContext): OrdersApi {
       const summary = `Demo orders synced: ${added} new.`;
       ctx.audit('Orders', null, 'Sync', summary);
       return { summary, sites: status(db) };
+    },
+  };
+}
+
+type HistoryFeatures = Pick<Api, 'getOrder' | 'getInspections' | 'getNcrs' | 'getComplaints'>;
+const HISTORY_ROWS = 200;
+
+/**
+ * Round 3, batch A: the order page (OrderHistoryService.cs): the order through the orders feature
+ * (404 when not visible), its inspections, NCRs and complaints through their registers, and the
+ * defects and photos of those inspections.
+ */
+export function orderHistoryApi(ctx: MockContext, f: HistoryFeatures): Pick<Api, 'getOrderHistory'> {
+  const { db } = ctx;
+  return {
+    getOrderHistory: async (id): Promise<OrderHistory> => {
+      const order = await f.getOrder(id);
+      const lang = ctx.user().language;
+      const inspections = (await f.getInspections({ orderId: id, pageSize: HISTORY_ROWS })).items;
+      const numbers = new Map(inspections.map((i) => [i.id, i.number]));
+      const rows = db.inspections.filter((i) => numbers.has(i.id));
+      const typeName = (typeId: string | null) => {
+        const t = typeId ? db.defectCategories.flatMap((c) => c.types).find((x) => x.id === typeId) : undefined;
+        return t ? t.name[lang] || t.name.en : null;
+      };
+      const same = (a: string | null | undefined) => (a ?? '').trim().toLowerCase() === order.orderNo.trim().toLowerCase();
+      const [ncrs, complaints] = await Promise.all([
+        f.getNcrs({ q: order.orderNo, siteId: order.siteId, pageSize: HISTORY_ROWS }),
+        f.getComplaints({ q: order.orderNo, siteId: order.siteId, pageSize: HISTORY_ROWS }),
+      ]);
+      return {
+        order,
+        inspections,
+        defects: rows
+          .flatMap((i) =>
+            i.defects.map((d) => ({
+              id: d.id,
+              inspectionId: i.id,
+              inspectionNumber: i.number,
+              defectTypeName: typeName(d.defectTypeId),
+              description: d.description,
+              severity: d.severity,
+              quantity: d.quantity,
+              disposition: d.disposition,
+              createdAt: d.createdAt,
+            })),
+          )
+          .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+          .slice(0, HISTORY_ROWS),
+        ncrs: ncrs.items.filter((n) => same(n.orderNo)),
+        complaints: complaints.items.filter((c) => same(c.orderNo)),
+        photos: rows
+          .flatMap((i) =>
+            i.photos.map((p) => ({
+              id: p.id,
+              inspectionId: i.id,
+              inspectionNumber: i.number,
+              defectId: p.defectId,
+              caption: p.caption,
+              annotated: p.annotated,
+              uploadedAt: p.uploadedAt,
+            })),
+          )
+          .sort((a, b) => b.uploadedAt.localeCompare(a.uploadedAt))
+          .slice(0, HISTORY_ROWS),
+      };
     },
   };
 }

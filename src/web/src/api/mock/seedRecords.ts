@@ -1,5 +1,5 @@
-// Release 4, batch H demo data for the mock (like RecordSeed.cs): photos of the latest demo defects for
-// the gallery, five customer complaints in every status, the 8D report on the DK demo CAPA, and supplier
+// Release 4, batch H demo data for the mock (like RecordSeed.cs): photos of the latest demo defects (shown
+// on their inspections), five customer complaints in every status, the 8D report on the DK demo CAPA, and supplier
 // self-inspections in every state for the two demo supplier users (Vistula Foam S-1004, Baltic Rubber S-1002).
 import type { AnswerOutcome, Id, ReliefKind, Severity, DisciplineStatus } from '../types';
 import { newId, type MockDb } from './db';

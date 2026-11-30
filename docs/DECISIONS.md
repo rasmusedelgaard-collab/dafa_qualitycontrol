@@ -431,6 +431,15 @@
   (`scripts/bundleBudget.mjs`). First-load JavaScript is at most 165 kB gzip (145 kB now; `main`
   before E1 was 203 kB). CSS is at most 22 kB. No lazy chunk is over 130 kB.
 
+## Round 3, batch A: owner change list (2026-11-30)
+- The defect photo gallery is removed at the owner's request. Photos are found on their inspection, their defect and the order page; no separate photo register.
+- Items and customers in the search come from the orders the user can see (`Orders.ItemNo/ItemName`, `Orders.CustomerName`), grouped. They are not taken from the item master or a customer register. An item opens all its orders, a customer their orders. When customer master data arrives, the customer link can point to it instead.
+- The order page reads its inspections, NCRs and complaints through the services that own those registers (scoping unchanged). An inspection belongs to an order when it is linked to it, or when it was typed in with the same order number at the order's site. NCRs and complaints match on the order number at the order's site. The page is for internal users only, like the NCR and complaint registers; supplier search is unchanged.
+- The full results view pages one group (at most 100 per page, 25 in the app). The other groups keep their first five, so the tabs still show every count in one request.
+- Clear filters is one component (`ClearFilters`, props `active`, `onClear`, optional `label` and `className`). It shows only while a filter differs from the page's default, and it resets to the default (for example CAPA back to "Not closed"), not to empty.
+- Role descriptions are derived from `permissions()` in the app (the mirror of the API's AccessProfile and guards), not written by hand, so they follow any change in the rules.
+- The collapsed sidebar is a per-browser preference (local storage, safe when storage is blocked), not stored with the user: it is about the screen, not the person.
+
 ## Change list round 3, batch B: customers, complaint files, complaints and NCRs on the dashboards (2026-11-30)
 
 - **Customers belong to a site.** The key is site and ERP customer number; the same number at two sites is two customers. A complaint's customer must be an active customer of the complaint's site (an inactive one it already has stays). Free text is accepted only at a site without a customer list, or unchanged on a complaint that is not linked yet.

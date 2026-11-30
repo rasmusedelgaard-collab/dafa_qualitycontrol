@@ -3,7 +3,7 @@ import { useMutation, useQuery } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import type { NcrListItem, NcrQuery } from '../../api/types';
 import { permissions, qk, useApi, useLookups, useMe, useSites } from '../../app/context';
-import { Button, Card, ChipSelect, EmptyState, ErrorState, Pager, SearchSelect, SkeletonRows, Table, TextInput, usePaging, useToast, type Column } from '../../components';
+import { Button, Card, ChipSelect, ClearFilters, EmptyState, ErrorState, Pager, SearchSelect, SkeletonRows, Table, TextInput, usePaging, useToast, type Column } from '../../components';
 import { useT, useText, type MessageKey } from '../../i18n';
 import { formatDate } from '../../lib/dates';
 import { formatNumber } from '../../lib/displayFormat';
@@ -130,11 +130,13 @@ export function NcrList() {
             <span>{t('inspect.to')}</span>
             <input type="date" className="input input--sm" value={filters.to ?? ''} onChange={(e) => url.set({ to: e.target.value || undefined })} />
           </label>
-          {filtered ? (
-            <button type="button" className="link-btn" onClick={() => url.set(Object.fromEntries(FILTER_PARAMS.map((k) => [k, undefined])))}>
-              {t('filter.clearAll')}
-            </button>
-          ) : null}
+          <ClearFilters
+            active={filtered || q.trim() !== ''}
+            onClear={() => {
+              setQ('');
+              url.set({ ...Object.fromEntries(FILTER_PARAMS.map((k) => [k, undefined])), q: undefined });
+            }}
+          />
         </div>
         {list.isLoading ? (
           <SkeletonRows rows={5} label={t('common.loading')} />

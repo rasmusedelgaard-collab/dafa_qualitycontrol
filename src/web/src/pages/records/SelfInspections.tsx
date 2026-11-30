@@ -4,12 +4,13 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { ApiError } from '../../api/api';
 import { SELF_INSPECTION_STATUSES, type Order, type SelfInspection, type SelfInspectionDecision, type SelfInspectionListItem, type SelfInspectionQuery } from '../../api/types';
 import { permissions, qk, useApi, useLookups, useMe, useSites } from '../../app/context';
-import { Button, Card, CardTitle, ChipSelect, EmptyState, ErrorState, Field, Icon, Modal, Pager, Pill, SearchSelect, SkeletonRows, Table, Textarea, TextInput, usePaging, useToast, type Column } from '../../components';
+import { Button, Card, CardTitle, ChipSelect, ClearFilters, EmptyState, ErrorState, Field, Icon, Modal, Pager, Pill, SearchSelect, SkeletonRows, Table, Textarea, TextInput, usePaging, useToast, type Column } from '../../components';
 import { useT, type MessageKey } from '../../i18n';
 import { formatDate, formatDateTime } from '../../lib/dates';
 import { formatNumber } from '../../lib/displayFormat';
 import { fieldErrors, isConflict } from '../../lib/errors';
 import { saveBlob } from '../../lib/format';
+import { filtersDiffer } from '../../lib/urlFilters';
 import { RESULT_TONE, STATUS_TONE } from '../inspect/labels';
 import { RecordHistory } from './ComplaintDetail';
 import { RELIEF_TONE, SELF_OPEN, SELF_TONE, utcToday } from './labels';
@@ -85,6 +86,12 @@ export function SelfInspectionList() {
   const list = useQuery({ queryKey: qk.selfInspections('list', query, paging.page, paging.pageSize), queryFn: () => api.getSelfInspections({ ...query, page: paging.page, pageSize: paging.pageSize }), enabled: perms.canSeeSelfInspections });
   const exportCsv = useMutation({ mutationFn: () => api.exportSelfInspections(query), onSuccess: (f) => saveBlob(f.blob, f.fileName), onError: (e) => toast.error(e) });
   const set = (patch: Partial<SelfInspectionQuery>) => setFilters((f) => ({ ...f, ...patch }));
+  // Round 3, batch A: the default view is the open self-inspections.
+  const defaults: SelfInspectionQuery = { status: SELF_OPEN };
+  const clear = () => {
+    setFilters(defaults);
+    setQ('');
+  };
   const all = t('inspect.all');
   const statusOpts = [{ value: SELF_OPEN, label: t('self.openFilter') }, ...SELF_INSPECTION_STATUSES.map((s) => ({ value: s, label: t(`self.status.${s}` as MessageKey) }))];
   const supplierOpts = suppliers.map((s) => ({ value: s.id, label: s.name, hint: s.number }));
@@ -127,6 +134,7 @@ export function SelfInspectionList() {
           {sites.length > 1 ? <ChipSelect allLabel={all} label={t('common.site')} options={siteOpts} value={filters.siteId} onChange={(v) => set({ siteId: v || undefined })} /> : null}
           <ChipSelect allLabel={all} label={t('inspect.status')} options={statusOpts} value={filters.status} onChange={(v) => set({ status: v || undefined })} />
           <ChipSelect allLabel={all} label={t('defect.supplier')} options={supplierOpts} value={filters.supplierId} onChange={(v) => set({ supplierId: v || undefined })} />
+          <ClearFilters active={q.trim() !== '' || filtersDiffer(filters, defaults)} onClear={clear} />
         </div>
         {list.isLoading ? (
           <SkeletonRows rows={5} label={t('common.loading')} />

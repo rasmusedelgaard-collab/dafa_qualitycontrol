@@ -72,7 +72,8 @@ Release 4 batch H adds an optional **8D report** on a CAPA (D1–D8 with owners,
 gating verification and closing) and a CAPA PDF, a **customer complaint** register (Manage ›
 Complaints) linked to inspections, NCRs and CAPAs with a dashboard tile, **supplier self-inspection**
 before shipment in the supplier portal, reviewed by QC, with a rule (Settings › Self-inspection) that
-reduces the incoming inspection, and a **defect photo gallery** for DAFA users and suppliers.
+reduces the incoming inspection. (Its defect photo gallery was removed again in round 3: a photo
+is found on its inspection, and through search on the order and the item.)
 
 Release 4 batch I sets up **e-mail through Microsoft Graph** (an Entra app registration or the
 managed identity; Settings › E-mail with a test e-mail and **Send failed e-mails again**; test mode

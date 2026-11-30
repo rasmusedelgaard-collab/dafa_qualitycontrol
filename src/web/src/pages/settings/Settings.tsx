@@ -8,6 +8,7 @@ import { OrdersSection } from './OrdersSection';
 import { CapaSection } from './CapaSection';
 import { ApprovalsSection, NcrBoardSection, SwitchingSection } from './FlowSections';
 import { OutboxSection, SystemSection } from './SystemSection';
+import { AiSection, EmailSection, ReportingSection } from './IntegrationSections';
 import { AuditSection } from './AuditSection';
 import { RetentionSection } from './RetentionSection';
 import { UsersSection } from './UsersSection';
@@ -17,7 +18,7 @@ import { SelfInspectionSection } from './SelfInspectionSection';
 import { DocumentList } from '../documents/DocumentList';
 import { DocumentDetail } from '../documents/DocumentDetail';
 
-/** The subpages, grouped as the navigation shows them (Release 4: General, Items, Data sync, Power BI and E-mail outbox added). */
+/** The subpages, grouped as the navigation shows them (Release 4: General, Items, Data sync, Power BI and E-mail outbox added; batch I: Integrations). */
 const GROUPS = [
   {
     label: 'Organisation',
@@ -57,8 +58,16 @@ const GROUPS = [
     sections: [
       { value: 'audit', label: 'Audit log' },
       { value: 'retention', label: 'Data retention' },
-      { value: 'outbox', label: 'E-mail outbox' },
       { value: 'system', label: 'Background jobs' },
+    ],
+  },
+  {
+    label: 'Integrations',
+    sections: [
+      { value: 'email', label: 'E-mail' },
+      { value: 'outbox', label: 'E-mail outbox' },
+      { value: 'reporting-api', label: 'Reporting API' },
+      { value: 'ai', label: 'AI assistance' },
     ],
   },
 ] as const;
@@ -88,6 +97,9 @@ const BODIES: Record<Section, () => React.ReactElement> = {
   retention: RetentionSection,
   outbox: OutboxSection,
   system: SystemSection,
+  email: EmailSection,
+  'reporting-api': ReportingSection,
+  ai: AiSection,
 };
 
 /** Release 4 (D1): the library, or one document when the address has its id. */

@@ -1,4 +1,19 @@
 import type {
+  AiAcceptInput,
+  AiAdmin,
+  AiSettingsInput,
+  AiStatus,
+  AiTestResult,
+  DefectSuggestionInput,
+  DefectSuggestions,
+  EmailRetryResult,
+  EmailStatus,
+  EmailTestResult,
+  ReportingKey,
+  ReportingKeyCreated,
+  ReportingKeyInput,
+  ReportingOverview,
+  RootCauseSuggestion,
   ProductSpecifications,
   ProductSpecificationsInput,
   SpecKey,
@@ -499,4 +514,31 @@ export interface Api {
   confirmRetentionReview(ids: Id[]): Promise<RetentionRun>;
   getOutbox(): Promise<OutboxMessage[]>;
   runJobs(): Promise<JobResult[]>;
+
+  // Release 4, batch I: e-mail (admins)
+  getEmailStatus(): Promise<EmailStatus>;
+  /** Sends a test e-mail (empty: to the administrator); in test mode it stays in the outbox. */
+  sendTestEmail(to?: string): Promise<EmailTestResult>;
+  /** Sends one failed e-mail again; refused (409) in test mode. */
+  retryEmail(id: Id): Promise<EmailRetryResult>;
+  /** Sends every failed e-mail again; refused (409) in test mode. */
+  retryFailedEmails(): Promise<EmailRetryResult>;
+
+  // Reporting API for Power BI (admins)
+  getReporting(): Promise<ReportingOverview>;
+  createReportingKey(input: ReportingKeyInput): Promise<ReportingKeyCreated>;
+  revokeReportingKey(id: Id): Promise<ReportingKey>;
+  /** Only revoked or expired keys can be deleted (409 otherwise). */
+  deleteReportingKey(id: Id): Promise<void>;
+
+  // AI assistance (off until configured)
+  /** DAFA users: whether suggestions are offered. Not for supplier users. */
+  getAiStatus(): Promise<AiStatus>;
+  suggestDefectTypes(input: DefectSuggestionInput): Promise<DefectSuggestions>;
+  suggestRootCause(capaId: Id, notes?: string): Promise<RootCauseSuggestion>;
+  /** Records in the audit log that a suggestion was accepted (after the record is saved). */
+  recordAiAccepted(input: AiAcceptInput): Promise<void>;
+  getAiAdmin(): Promise<AiAdmin>;
+  saveAiSettings(input: AiSettingsInput): Promise<AiAdmin>;
+  testAi(): Promise<AiTestResult>;
 }

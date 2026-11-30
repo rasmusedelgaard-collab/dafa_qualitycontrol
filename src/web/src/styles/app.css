@@ -3785,3 +3785,85 @@ button.audit-card:focus-visible {
     width: 140px;
   }
 }
+
+/* Release 4, batch I: AI assistance (suggestions are proposals; demo suggestions are marked). */
+.ai-box {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: var(--r-control-sm);
+  background: var(--tint-2);
+  min-width: 0;
+}
+.ai-box__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.ai-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.ai-list__item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 10px;
+  border: 1px solid var(--border-soft);
+  border-radius: var(--r-control-sm);
+  background: var(--surface);
+  min-width: 0;
+}
+.ai-list__text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.ai-list__chosen {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 13px;
+  color: var(--green-fg);
+  white-space: nowrap;
+}
+.ai-card__title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.ai-result {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+.ai-result__head {
+  margin: 4px 0 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--label);
+}
+.ai-whys {
+  margin: 0;
+  padding-left: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 600px) {
+  .ai-list__item {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}

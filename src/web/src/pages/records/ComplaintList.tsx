@@ -68,7 +68,8 @@ export function ComplaintList() {
   const perms = permissions(me);
   const [params] = useSearchParams();
   const [filters, setFilters] = useState<ComplaintQuery>(() => ({
-    status: params.get('status') || COMPLAINT_NOT_CLOSED,
+    // From global search ("show all"): every status, so closed complaints are found too.
+    status: params.get('status') || (params.get('q') ? undefined : COMPLAINT_NOT_CLOSED),
     siteId: params.get('site') || undefined,
     supplierId: params.get('supplier') || undefined,
     mine: params.get('mine') === '1' || undefined,

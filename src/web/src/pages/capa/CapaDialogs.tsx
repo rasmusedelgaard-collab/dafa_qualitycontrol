@@ -8,6 +8,7 @@ import { Button, Field, Modal, Segmented, Select, Textarea, TextInput, useToast 
 import { useT, type MessageKey } from '../../i18n';
 import { fieldErrors, isConflict } from '../../lib/errors';
 import { useOwnerOptions, utcInDays, utcToday } from './labels';
+import { recordAccepted } from '../ai/aiStatus';
 
 /** The last day a due date may be set to (API: at most two years ahead). */
 const maxDue = () => utcInDays(730);
@@ -222,13 +223,14 @@ function updateInput(c: Capa, patch: Partial<UpdateCapaInput> = {}): UpdateCapaI
 }
 
 /** Title, problem, root cause, severity and supplier; owner and due date for QC managers (`canAssign`). */
-export function EditCapaDialog({ capa, onDone, onConflict, onClose, focus }: CapaDialogProps & { focus?: 'rootCause' }) {
+export function EditCapaDialog({ capa, onDone, onConflict, onClose, focus, suggestedRootCause }: CapaDialogProps & { focus?: 'rootCause'; suggestedRootCause?: string }) {
   const api = useApi();
   const t = useT();
   const { suppliers } = useLookups();
   const [title, setTitle] = useState(capa.title);
   const [problem, setProblem] = useState(capa.problem);
-  const [rootCause, setRootCause] = useState(capa.rootCause ?? '');
+  // Release 4, batch I: an AI suggestion fills the root cause; saving it is recorded in the audit log.
+  const [rootCause, setRootCause] = useState(suggestedRootCause ?? capa.rootCause ?? '');
   const [severity, setSeverity] = useState<Severity>(capa.severity);
   const owners = useOwnerOptions(capa.siteId, capa.ownerId);
   const [ownerId, setOwnerId] = useState<Id>(capa.ownerId);
@@ -253,7 +255,13 @@ export function EditCapaDialog({ capa, onDone, onConflict, onClose, focus }: Cap
           supplierReference: supplierId ? capa.supplierReference : null,
         }),
       ),
-    onSuccess: (next) => (onDone(next), onClose()),
+    onSuccess: (next) => {
+      if (suggestedRootCause && rootCause.trim()) {
+        recordAccepted(api, { kind: 'rootCause', entityType: 'Capa', entityId: capa.id, text: rootCause.trim(), edited: rootCause.trim() !== suggestedRootCause.trim() });
+      }
+      onDone(next);
+      onClose();
+    },
     onError,
   });
   return (
@@ -281,7 +289,7 @@ export function EditCapaDialog({ capa, onDone, onConflict, onClose, focus }: Cap
         <Field label={t('capa.problem')} error={errors.problem}>
           {(p) => <Textarea {...p} rows={4} value={problem} onChange={(e) => setProblem(e.target.value)} />}
         </Field>
-        <Field label={t('capa.rootCause')} optional hint={t('capa.rootCauseHelp')} error={errors.rootCause}>
+        <Field label={t('capa.rootCause')} optional hint={suggestedRootCause ? t('ai.fromSuggestion') : t('capa.rootCauseHelp')} error={errors.rootCause}>
           {(p) => <Textarea {...p} rows={4} value={rootCause} data-autofocus={focus === 'rootCause' ? true : undefined} onChange={(e) => setRootCause(e.target.value)} />}
         </Field>
         <SeverityField value={severity} onChange={setSeverity} />
@@ -344,11 +352,11 @@ export function EscalationDialog({ capa, onDone, onConflict, onClose }: CapaDial
 }
 
 /** Add or change an action: kind, what to do, owner (people of the site) and due date. */
-export function ActionDialog({ capa, action, kind, onDone, onConflict, onClose }: CapaDialogProps & { action?: CapaAction; kind?: CapaActionKind }) {
+export function ActionDialog({ capa, action, kind, suggested, onDone, onConflict, onClose }: CapaDialogProps & { action?: CapaAction; kind?: CapaActionKind; suggested?: { kind: CapaActionKind; description: string } }) {
   const api = useApi();
   const t = useT();
-  const [k, setK] = useState<CapaActionKind>(action?.kind ?? kind ?? 'Corrective');
-  const [description, setDescription] = useState(action?.description ?? '');
+  const [k, setK] = useState<CapaActionKind>(action?.kind ?? suggested?.kind ?? kind ?? 'Corrective');
+  const [description, setDescription] = useState(action?.description ?? suggested?.description ?? '');
   const owners = useOwnerOptions(capa.siteId, action?.ownerId ?? capa.ownerId);
   const [ownerId, setOwnerId] = useState<Id>(action?.ownerId ?? capa.ownerId);
   const [dueDate, setDueDate] = useState(action?.dueDate ?? (capa.dueDate < utcToday() ? utcInDays(7) : capa.dueDate));
@@ -356,7 +364,13 @@ export function ActionDialog({ capa, action, kind, onDone, onConflict, onClose }
   const input = () => ({ kind: k, description: description.trim(), ownerId, dueDate });
   const save = useMutation({
     mutationFn: () => (action ? api.updateCapaAction(capa.id, action.id, input()) : api.addCapaAction(capa.id, input())),
-    onSuccess: (next) => (onDone(next), onClose()),
+    onSuccess: (next) => {
+      if (suggested && !action) {
+        recordAccepted(api, { kind: 'action', entityType: 'Capa', entityId: capa.id, text: `${k}: ${description.trim()}`, edited: k !== suggested.kind || description.trim() !== suggested.description.trim() });
+      }
+      onDone(next);
+      onClose();
+    },
     onError,
   });
   const remove = useMutation({ mutationFn: () => api.deleteCapaAction(capa.id, action!.id), onSuccess: (next) => (onDone(next), onClose()), onError });
@@ -388,7 +402,7 @@ export function ActionDialog({ capa, action, kind, onDone, onConflict, onClose }
           <Segmented<CapaActionKind> mode="radio" block ariaLabel={t('capa.actionKind')} options={CAPA_ACTION_KINDS.map((x) => ({ value: x, label: t(`capa.kind.${x}` as MessageKey) }))} value={k} onChange={setK} />
           <span className="field__hint">{t(`capa.kindHelp.${k}` as MessageKey)}</span>
         </div>
-        <Field label={t('capa.actionDescription')} error={errors.description}>
+        <Field label={t('capa.actionDescription')} hint={suggested && !action ? t('ai.fromSuggestion') : undefined} error={errors.description}>
           {(p) => <Textarea {...p} rows={3} maxLength={2000} value={description} onChange={(e) => setDescription(e.target.value)} />}
         </Field>
         <div className="form-row">

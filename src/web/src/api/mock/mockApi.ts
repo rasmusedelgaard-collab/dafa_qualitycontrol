@@ -26,6 +26,7 @@ import { complaintPhotoUrl, complaintsApi } from './complaints';
 import { selfInspectionPhotoUrl, selfInspectionsApi } from './selfInspections';
 import { galleryApi } from './gallery';
 import { seedRecordsDemo } from './seedRecords';
+import { aiApi, emailApi, outboxDto, reportingApi, seedIntegrationDemo } from './integrations';
 import { documentFileUrl, documentsApi, runDocumentReviews, seedDocumentsDemo, supplierDocumentUrl } from './documents';
 
 export interface MockOptions {
@@ -172,6 +173,9 @@ export function createMockApi(options: MockOptions = {}): Api & { ctx: MockConte
   const defects = defectsApi(ctx);
   const capas = capasApi(ctx);
   const supplier = supplierApi(ctx);
+  const complaints = complaintsApi(ctx);
+  const selfInspections = selfInspectionsApi(ctx);
+  if (!options.db && options.demoHistory) seedIntegrationDemo(db);
   return {
     ctx,
     ...wrap(referenceApi(ctx), { allow: ['getLookups'] }),
@@ -184,9 +188,9 @@ export function createMockApi(options: MockOptions = {}): Api & { ctx: MockConte
     ...wrap(dashboardsApi(ctx), {}),
     ...wrap(capas, {}),
     ...wrap(eightDApi(ctx), {}),
-    ...wrap(complaintsApi(ctx), {}),
+    ...wrap(complaints, {}),
     complaintPhotoUrl: (id, photoId) => complaintPhotoUrl(db, db.users.find((x) => x.id === currentId && x.active), id, photoId),
-    ...wrap(selfInspectionsApi(ctx), { allow: ['getSupplierSelfInspections', 'getSupplierSelfInspection', 'answerSelfInspection', 'addSelfInspectionPhoto', 'deleteSelfInspectionPhoto', 'submitSelfInspection'] }),
+    ...wrap(selfInspections, { allow: ['getSupplierSelfInspections', 'getSupplierSelfInspection', 'answerSelfInspection', 'addSelfInspectionPhoto', 'deleteSelfInspectionPhoto', 'submitSelfInspection'] }),
     selfInspectionPhotoUrl: (id, photoId) => {
       const u = db.users.find((x) => x.id === currentId && x.active);
       return u?.isExternal ? '' : selfInspectionPhotoUrl(db, u, id, photoId);
@@ -207,7 +211,11 @@ export function createMockApi(options: MockOptions = {}): Api & { ctx: MockConte
     ...wrap(settingsApi(ctx), { allow: ['getBranding', 'getNotificationPreferences', 'saveNotificationPreferences'] }),
     logoUrl: (theme) => mockLogoUrl(ctx, theme),
     // Supplier users search too: the search itself picks the supplier portal's queries for them.
-    ...wrap(searchApi(ctx, { ...orders, ...templates, ...inspections, ...defects, ...capas, ...supplier })),
+    ...wrap(searchApi(ctx, { ...orders, ...templates, ...inspections, ...defects, ...capas, ...supplier, ...complaints, ...selfInspections })),
+    // Release 4, batch I: e-mail, reporting API and AI assistance (admin screens; AI suggestions for DAFA users).
+    ...wrap(emailApi(ctx), {}),
+    ...wrap(reportingApi(ctx), {}),
+    ...wrap(aiApi(ctx), {}),
     ...wrap(supplier, { allow: ['getSupplierSummary', 'getSupplierInspections', 'getSupplierInspection', 'getSupplierDefects', 'getSupplierCapas', 'getSupplierCapa', 'respondSupplierCapa', 'addSupplierCapaAction', 'updateSupplierCapaAction', 'completeSupplierCapaAction', 'deleteSupplierCapaAction'] }),
     // Synchronous: the data URL itself is the address (empty when the photo is unknown or hidden).
     photoUrl: (id, photoId, annotated) => {
@@ -316,7 +324,7 @@ export function createMockApi(options: MockOptions = {}): Api & { ctx: MockConte
     getOutbox: () =>
       delay(() => {
         ctx.requireRole('Admin');
-        return db.outbox;
+        return db.outbox.map(outboxDto);
       }),
     runJobs: () =>
       delay(() => {

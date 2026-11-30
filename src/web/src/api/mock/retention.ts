@@ -48,10 +48,10 @@ function dueInspections(db: MockDb, s: RetentionSettings, now: string) {
   return { due, heldByCapa };
 }
 
-const emptyCounts = (): RetentionCounts => ({ inspections: 0, defects: 0, photos: 0, signatures: 0, files: 0, capas: 0, capaActions: 0, notifications: 0, outboxMessages: 0, invitations: 0, auditEvents: 0, documentRevisions: 0, total: 0 });
+const emptyCounts = (): RetentionCounts => ({ inspections: 0, defects: 0, photos: 0, signatures: 0, files: 0, capas: 0, capaActions: 0, notifications: 0, outboxMessages: 0, invitations: 0, auditEvents: 0, documentRevisions: 0, complaints: 0, selfInspections: 0, total: 0 });
 
 function total(c: RetentionCounts): RetentionCounts {
-  c.total = c.inspections + c.defects + c.photos + c.signatures + c.capas + c.capaActions + c.notifications + c.outboxMessages + c.invitations + c.auditEvents + c.documentRevisions;
+  c.total = c.inspections + c.defects + c.photos + c.signatures + c.capas + c.capaActions + c.notifications + c.outboxMessages + c.invitations + c.auditEvents + c.documentRevisions + c.complaints + c.selfInspections;
   return c;
 }
 
@@ -62,8 +62,32 @@ function cutoffs(s: RetentionSettings, now: string) {
     outbox: addDaysIso(now, -s.outboxDays),
     invitation: addDaysIso(now, -s.invitationDays),
     audit: addYears(now, -s.auditYears),
+    complaint: addYears(now, -s.complaintYears),
+    selfInspection: addYears(now, -s.selfInspectionYears),
   };
 }
+
+/** Release 4, batch I: closed customer complaints past their period. */
+const dueComplaints = (db: MockDb, cutoff: string) => db.complaints.filter((x) => x.status === 'Closed' && !!x.closedAt && x.closedAt < cutoff);
+
+/** Release 4, batch I: reviewed or cancelled self-inspections past their period that no remaining inspection used. */
+const dueSelfInspections = (db: MockDb, cutoff: string) =>
+  db.selfInspections.filter(
+    (x) => (x.status === 'Accepted' || x.status === 'Rejected' || x.status === 'Cancelled') && (x.reviewedAt ?? x.updatedAt) < cutoff && !(x.usedByInspectionId && db.inspections.some((i) => i.id === x.usedByInspectionId)),
+  );
+
+/** Audit trails are kept while their record exists. */
+const recordExists = (db: MockDb, type: string, id: Id | null) =>
+  !!id &&
+  (type === 'Inspection'
+    ? db.inspections.some((i) => i.id === id)
+    : type === 'Capa'
+      ? db.capas.some((x) => x.id === id)
+      : type === 'Complaint'
+        ? db.complaints.some((x) => x.id === id)
+        : type === 'SupplierInspection'
+          ? db.selfInspections.some((x) => x.id === id)
+          : false);
 
 /** Release 4 (D1): superseded document revisions past 10 years that no inspection uses any more. */
 const dueRevisions = (db: MockDb, now: string) => {
@@ -79,7 +103,7 @@ function preview(db: MockDb, now: string): RetentionPreview {
   const { due, heldByCapa } = dueInspections(db, s, now);
   const automatic = due.filter((d) => d.action === 'DeleteAutomatically').map((d) => d.inspection);
   const capas = db.capas.filter((x) => x.status === 'Closed' && x.closedAt && x.closedAt < c.capa);
-  const existing = (type: string, id: Id | null) => !!id && (type === 'Inspection' ? db.inspections.some((i) => i.id === id) : type === 'Capa' ? db.capas.some((x) => x.id === id) : false);
+  const existing = (type: string, id: Id | null) => recordExists(db, type, id);
   const next = total({
     ...emptyCounts(),
     inspections: automatic.length,
@@ -95,6 +119,8 @@ function preview(db: MockDb, now: string): RetentionPreview {
     invitations: db.invitations.filter((x) => x.expiresAt < c.invitation || (!!x.usedAt && x.usedAt < c.invitation) || (!!x.revokedAt && x.revokedAt < c.invitation)).length,
     auditEvents: db.audit.filter((a) => a.at < c.audit && !existing(a.entityType, a.entityId)).length,
     documentRevisions: dueRevisions(db, now).length,
+    complaints: dueComplaints(db, c.complaint).length,
+    selfInspections: dueSelfInspections(db, c.selfInspection).length,
   });
   return { next, waitingForReview: due.filter((d) => d.action === 'ReviewThenDelete').length, heldByCapa, calculatedAt: now };
 }
@@ -115,6 +141,8 @@ export function describeCounts(c: RetentionCounts): string {
   if (c.invitations) parts.push(plural(c.invitations, 'invitation', 'invitations'));
   if (c.auditEvents) parts.push(plural(c.auditEvents, 'audit event', 'audit events'));
   if (c.documentRevisions) parts.push(plural(c.documentRevisions, 'superseded document revision', 'superseded document revisions'));
+  if (c.complaints) parts.push(plural(c.complaints, 'customer complaint', 'customer complaints'));
+  if (c.selfInspections) parts.push(plural(c.selfInspections, 'supplier self-inspection', 'supplier self-inspections'));
   return parts.length ? parts.join(', ') : 'nothing';
 }
 
@@ -153,7 +181,20 @@ export function runRetention(db: MockDb, actor: { id: Id | null; name: string },
   }
   const c = cutoffs(s, now);
   const removed = emptyCounts();
-  const existing = (type: string, id: Id | null) => !!id && (type === 'Inspection' ? db.inspections.some((i) => i.id === id) : type === 'Capa' ? db.capas.some((x) => x.id === id) : false);
+  // Records first, so the audit pass below sees what is left (the stubs written here are new).
+  for (const complaint of dueComplaints(db, c.complaint)) {
+    db.complaints = db.complaints.filter((x) => x.id !== complaint.id);
+    removed.complaints += 1;
+    removed.files += complaint.photos.length;
+    addAudit(db, { userId: actor.id, userName: actor.name, entityType: 'Complaint', entityId: complaint.id, siteId: complaint.siteId, action: 'Deleted by retention', text: `Customer complaint ${complaint.number} (closed ${complaint.closedAt?.slice(0, 10)}) removed after ${s.complaintYears} years with ${complaint.photos.length} photo(s).` });
+  }
+  for (const row of dueSelfInspections(db, c.selfInspection)) {
+    db.selfInspections = db.selfInspections.filter((x) => x.id !== row.id);
+    removed.selfInspections += 1;
+    removed.files += row.photos.length;
+    addAudit(db, { userId: actor.id, userName: actor.name, entityType: 'SupplierInspection', entityId: row.id, siteId: row.siteId, action: 'Deleted by retention', text: `Supplier self-inspection ${row.number} (${row.status}, ${(row.reviewedAt ?? row.updatedAt).slice(0, 10)}) removed after ${s.selfInspectionYears} years with ${row.photos.length} photo(s).` });
+  }
+  const existing = (type: string, id: Id | null) => recordExists(db, type, id);
   const before = db.audit.length;
   db.audit = db.audit.filter((a) => !(a.at < c.audit && !existing(a.entityType, a.entityId)));
   removed.auditEvents = before - db.audit.length;
@@ -218,6 +259,11 @@ export function retentionApi(ctx: MockContext): RetentionApi {
       range(input.outboxDays, 'outboxDays', 7, 3650, 'Keep sent e-mails between 7 and 3,650 days.');
       range(input.invitationDays, 'invitationDays', 1, 365, 'Keep used or expired invitations between 1 and 365 days.');
       range(input.auditYears, 'auditYears', 1, 100, 'Keep the audit log between 1 and 100 years.');
+      // Release 4, batch I: left out keeps the current value (older callers).
+      const complaintYears = input.complaintYears ?? db.retention.complaintYears;
+      const selfInspectionYears = input.selfInspectionYears ?? db.retention.selfInspectionYears;
+      range(complaintYears, 'complaintYears', 1, 50, 'Keep customer complaints between 1 and 50 years.');
+      range(selfInspectionYears, 'selfInspectionYears', 1, 50, 'Keep supplier self-inspections between 1 and 50 years.');
       const rules = { ...db.retentionTypes };
       for (const t of input.types ?? []) {
         if (!db.inspectionTypes.some((x) => x.id === t.id)) invalid('types', 'Unknown inspection type.');
@@ -225,7 +271,7 @@ export function retentionApi(ctx: MockContext): RetentionApi {
         if (t.years !== null && (!Number.isInteger(t.years) || t.years < 1 || t.years > 50)) invalid('types', 'Keep inspections of a type between 1 and 50 years.');
         rules[t.id] = { years: t.years, action: t.action };
       }
-      const longest = Math.max(input.inspectionYears, input.capaYears, ...Object.values(rules).filter((r) => r.action !== 'Keep' && r.years !== null).map((r) => r.years ?? 0));
+      const longest = Math.max(input.inspectionYears, input.capaYears, complaintYears, selfInspectionYears, ...Object.values(rules).filter((r) => r.action !== 'Keep' && r.years !== null).map((r) => r.years ?? 0));
       if (input.auditYears < longest) invalid('auditYears', `Keep the audit log at least as long as the records it describes (${longest} years).`);
 
       const old = db.retention;
@@ -237,6 +283,8 @@ export function retentionApi(ctx: MockContext): RetentionApi {
         outboxDays: input.outboxDays,
         invitationDays: input.invitationDays,
         auditYears: input.auditYears,
+        complaintYears,
+        selfInspectionYears,
       };
       const changes: { field: string; before: string; after: string }[] = [];
       const compare = (field: string, b: number | boolean, a: number | boolean) => {
@@ -251,6 +299,8 @@ export function retentionApi(ctx: MockContext): RetentionApi {
       compare('Sent e-mails (days)', old.outboxDays, next.outboxDays);
       compare('Invitations (days)', old.invitationDays, next.invitationDays);
       compare('Audit log (years)', old.auditYears, next.auditYears);
+      compare('Customer complaints (years)', old.complaintYears, next.complaintYears);
+      compare('Supplier self-inspections (years)', old.selfInspectionYears, next.selfInspectionYears);
       for (const t of db.inspectionTypes) {
         const was = rule(db, t.id);
         const now = rules[t.id] ?? was;

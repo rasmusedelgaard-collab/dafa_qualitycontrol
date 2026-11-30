@@ -103,6 +103,8 @@ export function seedDb(): MockDb {
     invitations: [],
     capaEscalationText: null,
     retention: { ...RETENTION_DEFAULTS },
+    // Off until an administrator switches it on, as on the server.
+    integration: { ai: { enabled: false, defectSuggestions: true, rootCauseSuggestions: true }, reportingKeys: [] },
     retentionTypes: {},
     retentionLastRun: null,
     formerUserSeq: 0,

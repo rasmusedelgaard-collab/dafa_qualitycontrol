@@ -37,7 +37,7 @@ export interface Me {
 export type ThemePreference = 'light' | 'dark' | 'system';
 
 /** Global search (Release 4): results grouped by kind, scoped like the registers. */
-export type SearchKind = 'inspections' | 'capas' | 'defects' | 'orders' | 'suppliers' | 'checklists';
+export type SearchKind = 'inspections' | 'capas' | 'defects' | 'orders' | 'suppliers' | 'checklists' | 'complaints' | 'selfInspections';
 
 export interface SearchHit {
   id: Id;
@@ -168,6 +168,10 @@ export interface RetentionSettings {
   outboxDays: number;
   invitationDays: number;
   auditYears: number;
+  /** Release 4 batch I: closed customer complaints. */
+  complaintYears: number;
+  /** Release 4 batch I: reviewed or cancelled supplier self-inspections that no inspection uses. */
+  selfInspectionYears: number;
 }
 
 export interface RetentionType {
@@ -197,6 +201,8 @@ export interface RetentionCounts {
   auditEvents: number;
   /** Release 4 (D1): superseded document revisions past 10 years that no inspection uses. */
   documentRevisions: number;
+  complaints: number;
+  selfInspections: number;
   total: number;
 }
 
@@ -250,7 +256,13 @@ export interface OutboxMessage {
   htmlBody?: string | null;
   sentAt: string | null;
   lastError: string | null;
+  /** Release 4 batch I: attempts so far and when the next one is due. */
+  attempts: number;
+  nextAttemptAt: string | null;
+  status: OutboxStatus;
 }
+
+export type OutboxStatus = 'Sent' | 'Waiting' | 'Retrying' | 'Failed';
 
 export interface JobResult {
   name: string;
@@ -2112,7 +2124,9 @@ export type NotificationType =
   | 'documentReview'
   | 'complaintNew'
   | 'complaintAssigned'
-  | 'selfInspectionSubmitted';
+  | 'selfInspectionSubmitted'
+  | 'selfInspectionAssigned'
+  | 'selfInspectionReviewed';
 
 export interface NotificationPreference {
   type: NotificationType;
@@ -2844,4 +2858,164 @@ export interface GalleryPhoto {
   caption: string | null;
   annotated: boolean;
   takenAt: string;
+}
+
+// ----- Release 4, batch I: e-mail through Microsoft Graph, reporting API, AI assistance -----
+
+export type EmailProvider = 'Outbox' | 'Smtp' | 'Graph';
+
+export interface EmailStatus {
+  provider: EmailProvider;
+  sender: string | null;
+  /** e.g. "App registration" or "Managed identity". */
+  authentication: string | null;
+  tenantId: string | null;
+  clientId: string | null;
+  secretConfigured: boolean;
+  saveToSentItems: boolean;
+  problems: string[];
+  waiting: number;
+  retrying: number;
+  failed: number;
+  sentLast7Days: number;
+  lastSentAt: string | null;
+  lastError: string | null;
+  lastErrorAt: string | null;
+  maxAttempts: number;
+  retryMinutes: number[];
+  jobLastRunAt: string | null;
+  jobLastResult: string | null;
+}
+
+export interface EmailTestResult {
+  sent: boolean;
+  queued: boolean;
+  message: string;
+  outboxId: Id;
+}
+
+export interface EmailRetryResult {
+  count: number;
+}
+
+export type ReportingKeyStatus = 'Active' | 'Expired' | 'Revoked';
+
+export interface ReportingKey {
+  id: Id;
+  name: string;
+  prefix: string;
+  /** Empty: every site. */
+  siteIds: Id[];
+  siteCodes: string[];
+  createdAt: string;
+  createdByName: string;
+  expiresAt: string | null;
+  revokedAt: string | null;
+  lastUsedAt: string | null;
+  status: ReportingKeyStatus;
+}
+
+export interface ReportingKeyInput {
+  name: string;
+  siteIds: Id[];
+  /** 1–730; null never expires. */
+  expiresInDays: number | null;
+}
+
+export interface ReportingKeyCreated {
+  key: ReportingKey;
+  /** The whole key: shown once. */
+  secret: string;
+}
+
+export interface ReportingColumn {
+  name: string;
+  type: 'text' | 'number' | 'integer' | 'boolean' | 'date' | 'datetime';
+  description: string;
+}
+
+export interface ReportingDataset {
+  name: string;
+  description: string;
+  dateColumn: string | null;
+  columns: ReportingColumn[];
+}
+
+export interface ReportingOverview {
+  basePath: string;
+  defaultPageSize: number;
+  maxPageSize: number;
+  datasets: ReportingDataset[];
+  keys: ReportingKey[];
+}
+
+export interface AiStatus {
+  enabled: boolean;
+  defectSuggestions: boolean;
+  rootCauseSuggestions: boolean;
+  /** Canned example suggestions, not a real AI service. */
+  demo: boolean;
+}
+
+export type AiProviderName = 'None' | 'AzureOpenAI' | 'Anthropic' | 'Demo';
+
+export interface AiAdmin {
+  provider: AiProviderName;
+  configured: boolean;
+  demo: boolean;
+  endpoint: string | null;
+  model: string | null;
+  keyConfigured: boolean;
+  problems: string[];
+  enabled: boolean;
+  defectSuggestions: boolean;
+  rootCauseSuggestions: boolean;
+  acceptedLast30Days: number;
+}
+
+export interface AiSettingsInput {
+  enabled: boolean;
+  defectSuggestions: boolean;
+  rootCauseSuggestions: boolean;
+}
+
+export interface AiTestResult {
+  ok: boolean;
+  message: string;
+  milliseconds: number;
+}
+
+export interface DefectSuggestionInput {
+  inspectionId: Id;
+  itemId?: string | null;
+  text: string;
+}
+
+export interface DefectTypeSuggestion {
+  defectTypeId: Id;
+  code: string;
+  name: string;
+  categoryName: string;
+  severity: Severity;
+  reason: string;
+}
+
+export interface DefectSuggestions {
+  suggestions: DefectTypeSuggestion[];
+  demo: boolean;
+}
+
+export interface RootCauseSuggestion {
+  whys: string[];
+  rootCause: string;
+  actions: { kind: CapaActionKind; description: string }[];
+  demo: boolean;
+}
+
+export interface AiAcceptInput {
+  kind: 'defectType' | 'rootCause' | 'action';
+  entityType: 'Inspection' | 'Capa';
+  entityId: Id;
+  text: string;
+  edited: boolean;
 }

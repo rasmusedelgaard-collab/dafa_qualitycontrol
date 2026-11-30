@@ -17,6 +17,8 @@ const KIND_LABEL: Record<SearchKind, MessageKey> = {
   orders: 'search.orders',
   suppliers: 'search.suppliers',
   checklists: 'nav.templates',
+  complaints: 'nav.complaints',
+  selfInspections: 'nav.selfInspections',
 };
 
 /** The register that lists every match of a group, when there is one. */
@@ -25,6 +27,8 @@ function allLink(kind: SearchKind, q: string, supplier: boolean): string | null 
   if (kind === 'inspections') return `/inspections?q=${enc}`;
   if (kind === 'defects') return `/defects?q=${enc}`;
   if (kind === 'capas') return supplier ? null : `/capa?q=${enc}`;
+  if (kind === 'complaints') return `/complaints?q=${enc}`;
+  if (kind === 'selfInspections') return supplier ? null : `/self-inspections?q=${enc}`;
   return null;
 }
 
@@ -160,6 +164,8 @@ export function GlobalSearch() {
     if (kind === 'defects') return t(`severity.${code}` as MessageKey);
     if (kind === 'orders') return t(code === 'Purchase' ? 'search.purchaseOrder' : 'search.productionOrder');
     if (kind === 'suppliers') return t('search.inactive');
+    if (kind === 'complaints') return t(`complaint.status.${code}` as MessageKey);
+    if (kind === 'selfInspections') return t(`self.status.${code}` as MessageKey);
     return code;
   };
 

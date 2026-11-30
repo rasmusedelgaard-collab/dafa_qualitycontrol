@@ -41,6 +41,8 @@ export const NOTIFICATION_TYPES: { type: NotificationType; kinds: string[]; conc
   { type: 'capaSupplierUpdate', kinds: ['CapaSupplierUpdate'], concerns: internal },
   { type: 'inspectionShared', kinds: ['InspectionShared'], concerns: supplier },
   { type: 'capaEscalated', kinds: ['CapaEscalated'], concerns: supplier },
+  { type: 'selfInspectionAssigned', kinds: ['SelfInspectionAssigned'], concerns: supplier },
+  { type: 'selfInspectionReviewed', kinds: ['SelfInspectionReviewed'], concerns: supplier },
 ];
 
 /** The channels a user wants for a notification kind (both when the user never chose). */

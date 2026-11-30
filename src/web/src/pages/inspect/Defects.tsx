@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useMutation } from '@tanstack/react-query';
 import { ApiError } from '../../api/api';
 import { Link } from 'react-router-dom';
-import type { CapaListItem, Defect, DefectInput, Disposition, Id, Inspection, Severity } from '../../api/types';
+import type { CapaListItem, Defect, DefectInput, DefectTypeSuggestion, Disposition, Id, Inspection, Severity } from '../../api/types';
 import { DISPOSITIONS, SEVERITIES } from '../../api/types';
 import { useApi, useLookups, useSites } from '../../app/context';
 import { Button, Card, CardTitle, Field, Modal, NumberValueInput, Pill, Segmented, Select, Textarea, useToast } from '../../components';
@@ -12,6 +12,8 @@ import { formatMoney } from '../../lib/format';
 import { SEVERITY_TONE, useDefectLabel, type DefectTarget } from './labels';
 import { PhotoStrip } from './Media';
 import { formatNumber } from '../../lib/displayFormat';
+import { DefectTypeSuggest } from '../ai/AiAssist';
+import { recordAccepted } from '../ai/aiStatus';
 
 type Put = (next: Inspection) => void;
 
@@ -120,6 +122,8 @@ export function DefectDialog({ inspection, target, canChange, onDone, onClose, c
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [current, setCurrent] = useState<Inspection>(inspection);
   const linked = d ? capas?.byDefect.get(d.id) : undefined;
+  /** Release 4, batch I: the AI suggestion the user picked, recorded in the audit log once saved. */
+  const [picked, setPicked] = useState<DefectTypeSuggestion | null>(null);
 
   const types = defectCategories.filter((c) => c.isActive).flatMap((c) => c.types.filter((x) => x.isActive || x.id === typeId).map((x) => ({ value: x.id, label: `${text(c.name)} › ${text(x.name)}`, type: x })));
   const rate = d?.hourlyRate ?? sites.find((s) => s.id === inspection.siteId)?.hourlyRate ?? 0;
@@ -147,7 +151,13 @@ export function DefectDialog({ inspection, target, canChange, onDone, onClose, c
   };
   const save = useMutation({
     mutationFn: () => (d ? api.updateDefect(inspection.id, d.id, input()) : api.addDefect(inspection.id, input())),
-    onSuccess: (next) => (onDone(next), onClose()),
+    onSuccess: (next) => {
+      if (picked && picked.defectTypeId === typeId) {
+        recordAccepted(api, { kind: 'defectType', entityType: 'Inspection', entityId: inspection.id, text: `${picked.code} ${picked.name} (${severity})`, edited: severity !== picked.severity });
+      }
+      onDone(next);
+      onClose();
+    },
     onError,
   });
   const remove = useMutation({ mutationFn: () => api.deleteDefect(inspection.id, d!.id), onSuccess: (next) => (onDone(next), onClose()), onError });
@@ -200,6 +210,19 @@ export function DefectDialog({ inspection, target, canChange, onDone, onClose, c
         <Field label={t('defect.description')} optional={!!typeId} error={errors.description}>
           {(p) => <Textarea {...p} rows={2} value={description} onChange={(e) => setDescription(e.target.value)} />}
         </Field>
+        {canChange ? (
+          <DefectTypeSuggest
+            inspectionId={inspection.id}
+            itemId={item?.id ?? null}
+            text={description}
+            chosenId={typeId}
+            onPick={(s) => {
+              setTypeId(s.defectTypeId);
+              setSeverity(s.severity);
+              setPicked(s);
+            }}
+          />
+        ) : null}
         <div className="field">
           <span className="field__label">{t('defect.severity')}</span>
           <Segmented<Severity> mode="radio" ariaLabel={t('defect.severity')} options={SEVERITIES.map((s) => ({ value: s, label: t(`severity.${s}`) }))} value={severity} onChange={setSeverity} />

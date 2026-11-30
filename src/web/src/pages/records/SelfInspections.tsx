@@ -74,8 +74,9 @@ export function SelfInspectionList() {
   const { suppliers } = useLookups();
   const perms = permissions(me);
   const [params] = useSearchParams();
-  const [filters, setFilters] = useState<SelfInspectionQuery>(() => ({ status: params.get('status') || SELF_OPEN, siteId: params.get('site') || undefined, supplierId: params.get('supplier') || undefined }));
-  const [q, setQ] = useState('');
+  // From global search ("show all"): the search text and every status.
+  const [filters, setFilters] = useState<SelfInspectionQuery>(() => ({ status: params.get('status') || (params.get('q') ? undefined : SELF_OPEN), siteId: params.get('site') || undefined, supplierId: params.get('supplier') || undefined }));
+  const [q, setQ] = useState(params.get('q') ?? '');
   const [assigning, setAssigning] = useState(false);
   const search = useDeferredValue(q.trim());
   const query: SelfInspectionQuery = { ...filters, q: search || undefined };

@@ -185,8 +185,8 @@ export function runRetention(db: MockDb, actor: { id: Id | null; name: string },
   for (const complaint of dueComplaints(db, c.complaint)) {
     db.complaints = db.complaints.filter((x) => x.id !== complaint.id);
     removed.complaints += 1;
-    removed.files += complaint.photos.length;
-    addAudit(db, { userId: actor.id, userName: actor.name, entityType: 'Complaint', entityId: complaint.id, siteId: complaint.siteId, action: 'Deleted by retention', text: `Customer complaint ${complaint.number} (closed ${complaint.closedAt?.slice(0, 10)}) removed after ${s.complaintYears} years with ${complaint.photos.length} photo(s).` });
+    removed.files += complaint.attachments.length;
+    addAudit(db, { userId: actor.id, userName: actor.name, entityType: 'Complaint', entityId: complaint.id, siteId: complaint.siteId, action: 'Deleted by retention', text: `Customer complaint ${complaint.number} (closed ${complaint.closedAt?.slice(0, 10)}) removed after ${s.complaintYears} years with ${complaint.attachments.length} attached file(s).` });
   }
   for (const row of dueSelfInspections(db, c.selfInspection)) {
     db.selfInspections = db.selfInspections.filter((x) => x.id !== row.id);

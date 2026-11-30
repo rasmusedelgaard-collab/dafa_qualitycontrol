@@ -30,8 +30,8 @@ type SettingsApi = Pick<
 
 export const POWER_BI_SECRET_SETTING = 'MasterData:PowerBi:ClientSecret';
 const SCHEDULE_CHOICES = [0, 1, 6, 12, 24, 168];
-const ENTITIES: MasterDataEntity[] = ['Items', 'ProductTypes', 'Suppliers'];
-const LABEL: Record<MasterDataEntity, string> = { Items: 'Items', ProductTypes: 'Product types', Suppliers: 'Suppliers' };
+const ENTITIES: MasterDataEntity[] = ['Items', 'ProductTypes', 'Suppliers', 'Customers'];
+const LABEL: Record<MasterDataEntity, string> = { Items: 'Items', ProductTypes: 'Product types', Suppliers: 'Suppliers', Customers: 'Customers' };
 const SOURCE_LABEL: Record<SyncSource, string> = { None: 'none', Sql: 'ERP SQL', PowerBi: 'Power BI' };
 const GUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -100,10 +100,11 @@ export function settingsApi(ctx: MockContext): SettingsApi {
     items: md.sources.Items,
     productTypes: md.sources.ProductTypes,
     suppliers: md.sources.Suppliers,
+    customers: md.sources.Customers,
     scheduleHours: md.scheduleHours,
     scheduleChoices: SCHEDULE_CHOICES,
     powerBi: { ...md.powerBi, clientSecretConfigured: false, clientSecretSetting: POWER_BI_SECRET_SETTING },
-    sql: { connectionConfigured: false, itemsQuery: false, productTypesQuery: false, suppliersQuery: false },
+    sql: { connectionConfigured: false, itemsQuery: false, productTypesQuery: false, suppliersQuery: false, customersQuery: false, customerSites: [] },
     status: ENTITIES.map((entity): MasterDataStatus => {
       const s = md.status[entity];
       const source = md.sources[entity];
@@ -263,7 +264,12 @@ export function settingsApi(ctx: MockContext): SettingsApi {
     saveMasterDataSync: async (input) => {
       admin();
       const parse = (value: string, field: string): SyncSource => (['None', 'Sql', 'PowerBi'].includes(value) ? (value as SyncSource) : invalid(field, 'Choose None, Sql or PowerBi.'));
-      const sources = { Items: parse(input.items, 'items'), ProductTypes: parse(input.productTypes, 'productTypes'), Suppliers: parse(input.suppliers, 'suppliers') };
+      const sources = {
+        Items: parse(input.items, 'items'),
+        ProductTypes: parse(input.productTypes, 'productTypes'),
+        Suppliers: parse(input.suppliers, 'suppliers'),
+        Customers: parse(input.customers, 'customers'),
+      };
       if (!SCHEDULE_CHOICES.includes(input.scheduleHours)) invalid('scheduleHours', 'Choose one of the offered schedules.');
       const describe = () => `${ENTITIES.map((e) => `${LABEL[e]}: ${SOURCE_LABEL[md.sources[e]]}`).join(', ')}; every ${md.scheduleHours} h`;
       const before = describe();
@@ -283,10 +289,19 @@ export function settingsApi(ctx: MockContext): SettingsApi {
       if (client && !GUID.test(client)) invalid('clientId', 'The client id is a GUID.');
       if (workspace && !GUID.test(workspace)) invalid('workspaceId', "The workspace id is a GUID (from the workspace's address in Power BI).");
       if (dataset && !GUID.test(dataset)) invalid('datasetId', "The dataset id is a GUID (from the dataset's address in Power BI).");
-      for (const [field, label] of [['itemsQuery', 'Items query'], ['productTypesQuery', 'Product types query'], ['suppliersQuery', 'Suppliers query']] as const) {
+      for (const [field, label] of [['itemsQuery', 'Items query'], ['productTypesQuery', 'Product types query'], ['suppliersQuery', 'Suppliers query'], ['customersQuery', 'Customers query']] as const) {
         if (input[field].length > 4000) invalid(field, `${label} can be at most 4000 characters.`);
       }
-      md.powerBi = { tenantId: tenant, clientId: client, workspaceId: workspace, datasetId: dataset, itemsQuery: input.itemsQuery.trim(), productTypesQuery: input.productTypesQuery.trim(), suppliersQuery: input.suppliersQuery.trim() };
+      md.powerBi = {
+        tenantId: tenant,
+        clientId: client,
+        workspaceId: workspace,
+        datasetId: dataset,
+        itemsQuery: input.itemsQuery.trim(),
+        productTypesQuery: input.productTypesQuery.trim(),
+        suppliersQuery: input.suppliersQuery.trim(),
+        customersQuery: input.customersQuery.trim(),
+      };
       const show = (v: string) => v || '–';
       ctx.audit('Settings', null, 'Power BI', `Power BI connection saved (tenant ${show(tenant)}, client ${show(client)}, workspace ${show(workspace)}, dataset ${show(dataset)}).`);
       return syncDto();
@@ -299,7 +314,7 @@ export function settingsApi(ctx: MockContext): SettingsApi {
     },
     syncMasterData: async (entity) => {
       admin();
-      if (entity && !ENTITIES.includes(entity)) invalid('entity', 'Entity must be Items, ProductTypes or Suppliers.');
+      if (entity && !ENTITIES.includes(entity)) invalid('entity', 'Entity must be Items, ProductTypes, Suppliers or Customers.');
       if (entity && !synced(entity)) fail(409, 'Conflict', `Choose a sync source for ${LABEL[entity].toLowerCase()} first.`);
       const list = entity ? [entity] : ENTITIES.filter(synced);
       if (list.length === 0) fail(409, 'Conflict', 'No entity has a sync source yet.');

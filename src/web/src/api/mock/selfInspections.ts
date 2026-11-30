@@ -111,13 +111,13 @@ export function takeSelfInspection(db: MockDb, i: Pick<MockInspection, 'supplier
 }
 
 /** The scorecard column: reviewed in the period, per supplier (apart from the score). */
-export function selfInspectionScores(db: MockDb, u: MockUser, from: string, to: string, siteId?: Id, supplierId?: Id, productTypeId?: Id): Map<Id, SelfInspectionScore> {
+export function selfInspectionScores(db: MockDb, u: MockUser, from: string, to: string, siteId?: Id, supplierId?: Id, productTypeId?: Id, itemNo?: string): Map<Id, SelfInspectionScore> {
   const out = new Map<Id, SelfInspectionScore>();
   for (const s of db.selfInspections) {
     if ((s.status !== 'Accepted' && s.status !== 'Rejected') || !s.reviewedAt) continue;
     const day = s.reviewedAt.slice(0, 10);
     if (day < from || day > to) continue;
-    if (!(seesAllSites(u) || u.siteIds.includes(s.siteId)) || (siteId && s.siteId !== siteId) || (supplierId && s.supplierId !== supplierId) || (productTypeId && s.productTypeId !== productTypeId)) continue;
+    if (!(seesAllSites(u) || u.siteIds.includes(s.siteId)) || (siteId && s.siteId !== siteId) || (supplierId && s.supplierId !== supplierId) || (productTypeId && s.productTypeId !== productTypeId) || (itemNo && s.itemNo !== itemNo)) continue;
     const row = out.get(s.supplierId) ?? { reviewed: 0, accepted: 0, rejected: 0, acceptanceRate: null, disagreements: 0 };
     row.reviewed += 1;
     if (s.status === 'Accepted') {

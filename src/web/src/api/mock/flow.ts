@@ -101,6 +101,14 @@ export interface MockNcrReview {
   respondedAt: string | null;
 }
 
+/** The catalogue type of the defect an NCR was raised for (null without one). */
+export function ncrDefectTypeId(db: MockDb, n: MockNcr): Id | null {
+  if (!n.defectId) return null;
+  const inspection = db.inspections.find((i) => i.id === n.inspectionId);
+  const defect = inspection?.defects.find((d) => d.id === n.defectId) ?? db.inspections.flatMap((i) => i.defects).find((d) => d.id === n.defectId);
+  return defect?.defectTypeId ?? null;
+}
+
 export interface MockNcr {
   id: Id;
   number: string;
@@ -635,6 +643,9 @@ export function flowApi(ctx: MockContext): FlowApi {
       .filter((n) => (!query.siteId || n.siteId === query.siteId) && (statuses.length === 0 || statuses.includes(n.status)))
       .filter((n) => (!query.supplierId || n.supplierId === query.supplierId) && (!query.inspectionId || n.inspectionId === query.inspectionId) && (!query.defectId || n.defectId === query.defectId))
       .filter((n) => !query.disposition || n.disposition === query.disposition)
+      // Round 3, batch B: dashboard drill-down (defect type through the NCR's defect, item, raised from/to).
+      .filter((n) => !query.defectTypeId || ncrDefectTypeId(db, n) === query.defectTypeId)
+      .filter((n) => (!query.itemNo || n.itemNo === query.itemNo.trim()) && (!query.from || n.createdAt.slice(0, 10) >= query.from) && (!query.to || n.createdAt.slice(0, 10) <= query.to))
       .filter((n) => !query.reviewByMe || (n.status === 'InReview' && n.reviews.some((r) => r.userId === u.id && !r.respondedAt)))
       .filter((n) => !q || [n.number, n.itemNo, n.itemName, n.orderNo, n.location, n.description].some((v) => v.toLowerCase().includes(q)))
       .sort((a, b) => order[a.status] - order[b.status] || b.createdAt.localeCompare(a.createdAt));

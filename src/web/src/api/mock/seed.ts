@@ -9,6 +9,7 @@ import { seedSpecs } from './specifications';
 import { emptyFlow } from './flow';
 import { emptyDocs } from './documents';
 import { SELF_DEFAULTS } from './selfInspections';
+import { seedCustomers } from './customers';
 
 export const SITE_IDS = {
   DK: '5a000000-0000-4000-8000-000000000001',
@@ -112,15 +113,16 @@ export function seedDb(): MockDb {
     general: { maxUploadMb: DEFAULT_MAX_UPLOAD_MB, logo: null, darkLogo: null },
     notificationAdmin: { ...NOTIFICATION_ADMIN_DEFAULTS, failedExtraUserIds: [], overdueExtraUserIds: [] },
     masterData: {
-      sources: { Items: 'None', ProductTypes: 'None', Suppliers: 'None' },
+      sources: { Items: 'None', ProductTypes: 'None', Suppliers: 'None', Customers: 'None' },
       scheduleHours: 24,
-      powerBi: { tenantId: '', clientId: '', workspaceId: '', datasetId: '', itemsQuery: '', productTypesQuery: '', suppliersQuery: '' },
+      powerBi: { tenantId: '', clientId: '', workspaceId: '', datasetId: '', itemsQuery: '', productTypesQuery: '', suppliersQuery: '', customersQuery: '' },
       status: {},
     },
     specs: {},
     flow: emptyFlow(),
     docs: emptyDocs(),
     complaints: [],
+    customers: [],
     selfInspections: [],
     selfSettings: { ...SELF_DEFAULTS, rules: [] },
   };
@@ -130,6 +132,7 @@ export function seedDb(): MockDb {
     ...PURCHASES.map(([, , number, name, unit]) => ({ number, name, productTypeCode: null, unit })),
   ].map((i, n) => ({ id: `1c000000-0000-4000-8000-${(n + 1).toString().padStart(12, '0')}`, ...i, isActive: true, source: 'Manual' as const, syncedAt: null }));
   db.orders = demoOrders(db.sites);
+  db.customers = seedCustomers(db.sites);
   const mette = db.users[0]!;
   db.suppliers = seedSuppliers(mette.id, mette.name);
   db.specs = seedSpecs(db.users[7]!.id);

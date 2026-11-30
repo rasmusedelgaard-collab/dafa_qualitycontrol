@@ -311,7 +311,7 @@ export const SEVERITIES: Severity[] = ['Critical', 'Major', 'Minor'];
 export type OrderKind = 'Production' | 'Purchase' | 'None';
 
 /** Where master data comes from (Release 4). */
-export type MasterDataSource = 'Manual' | 'Sql' | 'PowerBi';
+export type MasterDataSource = 'Manual' | 'Sql' | 'PowerBi' | 'Demo';
 
 export interface ProductType {
   id: Id;
@@ -1077,6 +1077,12 @@ export interface NcrQuery {
   supplierId?: Id;
   inspectionId?: Id;
   defectId?: Id;
+  /** Round 3, batch B: dashboard drill-down. */
+  defectTypeId?: Id;
+  itemNo?: string;
+  /** Raised from / to (yyyy-MM-dd, UTC days). */
+  from?: string;
+  to?: string;
   disposition?: string;
   reviewByMe?: boolean;
   page?: number;
@@ -1418,6 +1424,10 @@ export interface DashboardQuery {
   productTypeId?: Id;
   /** Inspections: the inspection's supplier; defects: the supplier the defect is put on; CAPAs: the CAPA's supplier. */
   supplierId?: Id;
+  /** Round 3, batch B: the customer (customer list id). */
+  customerId?: Id;
+  /** Round 3, batch B: exact item number. */
+  itemNo?: string;
 }
 
 /** Tables of the quality dashboard that export to CSV on their own. */
@@ -1503,8 +1513,75 @@ export interface QualityDashboard {
   score?: ScoreKpi;
   /** Release 4 (P01): re-inspections completed in the period (not in the KPIs above). */
   reinspections?: { completed: number; passed: number; passRate: number | null };
-  /** Release 4 (P18): customer complaints. */
-  complaints?: ComplaintStats;
+}
+
+// ----- Round 3, batch B: complaints and NCRs on the dashboards -----
+
+export interface RecordKpis {
+  /** Complaints received / NCRs raised in the period. */
+  opened: number;
+  previousOpened: number;
+  closed: number;
+  previousClosed: number;
+  /** Not closed now. */
+  open: number;
+  /** Complaints: unanswered past the response date. NCRs: open for more than 30 days. */
+  overdue: number;
+  avgDaysToClose: number | null;
+  /** Complaints only. */
+  justifiedRate: number | null;
+}
+
+export interface RecordAgeRow {
+  status: string;
+  days0To30: number;
+  days31To90: number;
+  over90: number;
+  total: number;
+}
+
+export interface RecordGroup {
+  /** Customer, supplier, category or defect type; null for none, not linked and other. */
+  id: Id | null;
+  code: string | null;
+  name: string | null;
+  text: Text | null;
+  isOther: boolean;
+  count: number;
+  open: number;
+}
+
+export interface RecordMonth {
+  month: string;
+  opened: number;
+  closed: number;
+}
+
+export interface RecordsDashboard {
+  from: string;
+  to: string;
+  previousFrom: string;
+  previousTo: string;
+  complaints: {
+    kpis: RecordKpis;
+    openByStatus: RecordAgeRow[];
+    byCustomer: RecordGroup[];
+    bySupplier: RecordGroup[];
+    byCategory: RecordGroup[];
+    trend: RecordMonth[];
+  };
+  ncrs: {
+    kpis: RecordKpis;
+    openByStatus: RecordAgeRow[];
+    bySupplier: RecordGroup[];
+    byDefectType: RecordGroup[];
+    trend: RecordMonth[];
+  };
+}
+
+export interface DashboardItem {
+  number: string;
+  name: string;
 }
 
 export interface ScoreKpi {
@@ -1584,6 +1661,9 @@ export interface SupplierScore {
   copq: number;
   openCapas: number;
   overdueCapas: number;
+  /** Round 3, batch B: NCRs raised and complaints received in the period (not in the score). */
+  ncrs: number;
+  complaints: number;
   /** 0–100; null without completed inspections. */
   score: number | null;
   rating: SupplierRating | null;
@@ -2162,7 +2242,7 @@ export interface ItemInput {
 }
 
 export type SyncSource = 'None' | 'Sql' | 'PowerBi';
-export type MasterDataEntity = 'Items' | 'ProductTypes' | 'Suppliers';
+export type MasterDataEntity = 'Items' | 'ProductTypes' | 'Suppliers' | 'Customers';
 
 export interface PowerBiSettings {
   tenantId: string;
@@ -2172,6 +2252,7 @@ export interface PowerBiSettings {
   itemsQuery: string;
   productTypesQuery: string;
   suppliersQuery: string;
+  customersQuery: string;
   /** The secret itself is never sent; only whether the server has it. */
   clientSecretConfigured: boolean;
   clientSecretSetting: string;
@@ -2191,6 +2272,8 @@ export interface MasterDataStatus {
   updated: number;
   deactivated: number;
   skipped: number;
+  /** Customers: complaints linked by name after the run. */
+  linked?: number;
   error: string | null;
   nextRunAt: string | null;
 }
@@ -2199,10 +2282,20 @@ export interface MasterDataSync {
   items: SyncSource;
   productTypes: SyncSource;
   suppliers: SyncSource;
+  customers: SyncSource;
   scheduleHours: number;
   scheduleChoices: number[];
   powerBi: PowerBiSettings;
-  sql: { connectionConfigured: boolean; itemsQuery: boolean; productTypesQuery: boolean; suppliersQuery: boolean };
+  sql: {
+    connectionConfigured: boolean;
+    itemsQuery: boolean;
+    productTypesQuery: boolean;
+    suppliersQuery: boolean;
+    /** Round 3, batch B: a group-wide or per-site customer query exists. */
+    customersQuery: boolean;
+    /** Site codes with their own customer query. */
+    customerSites: string[];
+  };
   status: MasterDataStatus[];
 }
 
@@ -2210,7 +2303,38 @@ export interface MasterDataSyncInput {
   items: SyncSource;
   productTypes: SyncSource;
   suppliers: SyncSource;
+  customers: SyncSource;
   scheduleHours: number;
+}
+
+/** Round 3, batch B: a customer of a site's ERP (read only). */
+export interface Customer {
+  id: Id;
+  siteId: Id;
+  siteCode: string;
+  /** ERP customer number. */
+  number: string;
+  name: string;
+  country: string | null;
+  isActive: boolean;
+  source: MasterDataSource;
+  syncedAt: string | null;
+}
+
+export interface CustomerRef {
+  id: Id;
+  siteId: Id;
+  number: string;
+  name: string;
+  country: string | null;
+}
+
+export interface CustomerQuery {
+  q?: string;
+  siteId?: Id;
+  active?: boolean;
+  page?: number;
+  pageSize?: number;
 }
 
 export interface ConnectionTest {
@@ -2545,6 +2669,9 @@ export interface ComplaintListItem {
   number: string;
   siteId: Id;
   siteCode: string;
+  /** Round 3, batch B: the customer of the customer list; null when not linked. */
+  customerId: Id | null;
+  customerNo: string | null;
   customerName: string;
   customerReference: string | null;
   receivedOn: string;
@@ -2561,13 +2688,23 @@ export interface ComplaintListItem {
   responseDue: string;
   overdue: boolean;
   justified: boolean | null;
-  photos: number;
+  /** Number of attached files. */
+  attachments: number;
   description: string;
   createdAt: string;
 }
 
-export interface ComplaintPhoto {
+export type AttachmentKind = 'image' | 'pdf' | 'word' | 'excel' | 'powerpoint' | 'email' | 'text';
+
+/** Round 3, batch B: a file attached to a complaint. */
+export interface ComplaintAttachment {
   id: Id;
+  fileName: string;
+  contentType: string;
+  kind: AttachmentKind;
+  size: number;
+  /** JPEG, PNG, WebP, GIF and PDF show in the browser. */
+  previewable: boolean;
   caption: string | null;
   uploadedAt: string;
   uploadedByName: string;
@@ -2580,8 +2717,10 @@ export interface ComplaintPermissions {
   canRespond: boolean;
   canClose: boolean;
   canReopen: boolean;
-  /** Link inspections, raise or link an NCR and a CAPA, add photos. */
+  /** Link inspections, raise or link an NCR and a CAPA, attach files. */
   canLink: boolean;
+  /** Remove attached files (the rule of editing the complaint). */
+  canDeleteAttachments: boolean;
   canRaiseCapa: boolean;
 }
 
@@ -2590,6 +2729,8 @@ export interface Complaint {
   number: string;
   siteId: Id;
   siteCode: string;
+  customerId: Id | null;
+  customerNo: string | null;
   customerName: string;
   customerReference: string | null;
   receivedOn: string;
@@ -2618,7 +2759,7 @@ export interface Complaint {
   ncr: LinkedRecord | null;
   capa: LinkedRecord | null;
   inspections: LinkedInspection[];
-  photos: ComplaintPhoto[];
+  attachments: ComplaintAttachment[];
   createdByName: string;
   createdAt: string;
   history: CapaHistoryEntry[];
@@ -2632,9 +2773,15 @@ export interface ComplaintQuery {
   /** One status or several separated by commas. */
   status?: string;
   severity?: Severity;
-  customer?: string;
+  /** Round 3, batch B: the customer (customer list id). */
+  customerId?: Id;
+  /** Only complaints linked (true) or not linked (false) to the customer list. */
+  linked?: boolean;
   supplierId?: Id;
   defectTypeId?: Id;
+  /** Dashboard drill-down: the defect type's category; exact item number. */
+  defectCategoryId?: Id;
+  itemNo?: string;
   ownerId?: Id;
   mine?: boolean;
   overdue?: boolean;
@@ -2650,6 +2797,9 @@ export interface ComplaintInput {
   siteId?: Id | null;
   /** Update only. */
   version?: Id;
+  /** Round 3, batch B: the customer from the site's customer list. */
+  customerId?: Id | null;
+  /** Free text only for a site without customers, or the unchanged text of a complaint that is not linked. */
   customerName?: string | null;
   customerReference?: string | null;
   receivedOn?: string | null;
@@ -2670,15 +2820,6 @@ export interface ComplaintInput {
 }
 
 export type ComplaintLinkKind = 'Inspection' | 'Ncr' | 'Capa';
-
-export interface ComplaintStats {
-  received: number;
-  previousReceived: number;
-  open: number;
-  overdue: number;
-  justifiedRate: number | null;
-  avgDaysToRespond: number | null;
-}
 
 export type SelfInspectionStatus = 'Assigned' | 'InProgress' | 'Submitted' | 'Accepted' | 'Rejected' | 'Cancelled';
 export const SELF_INSPECTION_STATUSES: SelfInspectionStatus[] = ['Assigned', 'InProgress', 'Submitted', 'Accepted', 'Rejected', 'Cancelled'];

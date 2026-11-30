@@ -6,7 +6,7 @@ import type { MockFlow } from './flow';
 import type { MockDocs } from './documents';
 import type { MockComplaint } from './complaints';
 import type { MockSelfInspection } from './selfInspections';
-import type { SelfInspectionSettings, AppNotification, AuditChange, Item, LogoInfo, MasterDataEntity, MasterDataStatus, NotificationAdminSettings, NotificationType, PowerBiSettingsInput, SyncSource, DefectCategory, FxRate, Id, InspectionType, LanguageCode, Order, OutboxMessage, RetentionAction, RetentionSettings, Template, ProductType, Role, Site, Supplier, Text, ThemePreference } from '../types';
+import type { Customer, SelfInspectionSettings, AppNotification, AuditChange, Item, LogoInfo, MasterDataEntity, MasterDataStatus, NotificationAdminSettings, NotificationType, PowerBiSettingsInput, SyncSource, DefectCategory, FxRate, Id, InspectionType, LanguageCode, Order, OutboxMessage, RetentionAction, RetentionSettings, Template, ProductType, Role, Site, Supplier, Text, ThemePreference } from '../types';
 
 export interface MockUser {
   id: Id;
@@ -140,6 +140,8 @@ export interface MockDb {
   docs: MockDocs;
   /** Release 4, batch H: customer complaints (P18), supplier self-inspections and their relief rule (P15). */
   complaints: MockComplaint[];
+  /** Round 3, batch B: the customer list of each site (read only). */
+  customers: Customer[];
   selfInspections: MockSelfInspection[];
   selfSettings: SelfInspectionSettings;
   /** Release 4, batch I: AI assistance switches and the reporting API keys (P11, P24). */

@@ -79,7 +79,7 @@ describe('mock API: settings and master data (Release 4, B2–B8)', () => {
     const item = await api.saveItem(null, { number: 'M-1', name: 'Manual item', productTypeCode: 'tape', unit: 'pcs', isActive: true });
     expect(item.productTypeCode).toBe('TAPE');
     await expect(api.saveItem(null, { number: 'M-1', name: 'Again', productTypeCode: null, unit: 'pcs', isActive: true })).rejects.toMatchObject({ status: 400 });
-    const sync = await api.saveMasterDataSync({ items: 'Sql', productTypes: 'None', suppliers: 'None', scheduleHours: 24 });
+    const sync = await api.saveMasterDataSync({ items: 'Sql', productTypes: 'None', suppliers: 'None', customers: 'None', scheduleHours: 24 });
     expect(sync.status.find((s) => s.entity === 'Items')?.notConfigured).toMatch(/MasterData:Sql:ConnectionString/);
     await expect(api.saveItem(null, { number: 'M-2', name: 'Y', productTypeCode: null, unit: 'pcs', isActive: true })).rejects.toMatchObject({ status: 409 });
     // The demo cannot reach the ERP: the run is recorded as failed, with the reason.
@@ -92,8 +92,8 @@ describe('mock API: settings and master data (Release 4, B2–B8)', () => {
   it('never returns a Power BI secret and validates the ids', async () => {
     const api = createMockApi();
     await api.devLogin(USERS.admin);
-    await expect(api.savePowerBi({ tenantId: 'x', clientId: '', workspaceId: '', datasetId: '', itemsQuery: '', productTypesQuery: '', suppliersQuery: '' })).rejects.toMatchObject({ status: 400 });
-    const saved = await api.savePowerBi({ tenantId: 'contoso.onmicrosoft.com', clientId: '11111111-2222-4333-8444-555555555555', workspaceId: '', datasetId: '', itemsQuery: 'Items', productTypesQuery: '', suppliersQuery: '' });
+    await expect(api.savePowerBi({ tenantId: 'x', clientId: '', workspaceId: '', datasetId: '', itemsQuery: '', productTypesQuery: '', suppliersQuery: '', customersQuery: '' })).rejects.toMatchObject({ status: 400 });
+    const saved = await api.savePowerBi({ tenantId: 'contoso.onmicrosoft.com', clientId: '11111111-2222-4333-8444-555555555555', workspaceId: '', datasetId: '', itemsQuery: 'Items', productTypesQuery: '', suppliersQuery: '', customersQuery: '' });
     expect(saved.powerBi.clientSecretConfigured).toBe(false);
     expect(saved.powerBi.clientSecretSetting).toBe('MasterData:PowerBi:ClientSecret');
     expect(JSON.stringify(saved)).not.toMatch(/secret"\s*:\s*"[^"]/i);

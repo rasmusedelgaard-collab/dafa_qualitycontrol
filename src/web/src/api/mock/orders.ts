@@ -15,7 +15,7 @@ export const ITEMS = [
   ['40-0712', 'Vapour barrier membrane 0.2 mm', 'MEMBRANE', 'm2', 200, 2000],
   ['50-0855', 'Moulded NBR grommet 22 mm', 'MOULDED', 'pcs', 1000, 15000],
 ] as const;
-const CUSTOMERS = ['Nordic Ventilation A/S', 'Euro Window Systems GmbH', 'Scandi Appliances AB', 'Alpine Doors S.p.A.', 'Baltic Bus Bodies', 'Harbour Marine Ltd.'];
+export const CUSTOMERS = ['Nordic Ventilation A/S', 'Euro Window Systems GmbH', 'Scandi Appliances AB', 'Alpine Doors S.p.A.', 'Baltic Bus Bodies', 'Harbour Marine Ltd.'];
 export const PURCHASES = [
   ['S-1001', 'Nordic Polymer Supply ApS', 'R-100', 'EPDM compound 70 Shore A', 'kg'],
   ['S-1002', 'Baltic Rubber Compounds', 'R-210', 'Silicone compound 60 Shore A', 'kg'],

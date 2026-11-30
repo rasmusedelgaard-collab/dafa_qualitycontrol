@@ -136,7 +136,7 @@ function Sidebar({ inspect, manage, onUser }: { inspect: NavItem[]; manage: NavI
   const role = primaryRole(me);
   return (
     <nav className="sidebar" aria-label="Main">
-      <Link to="/" className="brand" aria-label={`${t('app.name')}, ${t('nav.home')}`}>
+      <Link to="/" className="brand" aria-label={`${t('app.name')} ${t('app.subtitle')}, ${t('nav.home')}`}>
         <BrandMark />
       </Link>
       <span className="nav-group">{me.isExternal ? (me.supplierName ?? t('role.Supplier')) : t('nav.inspect')}</span>
@@ -148,7 +148,7 @@ function Sidebar({ inspect, manage, onUser }: { inspect: NavItem[]; manage: NavI
         <NavLinkItem key={item.to} item={item} />
       ))}
       <div style={{ flex: '1 1 auto', minHeight: 24 }} />
-      <button type="button" className="user-card" onClick={onUser} aria-haspopup="dialog" aria-label={`${me.name}. ${me.authMode === 'Dev' ? t('signin.switchUser') : t('nav.profile')}`}>
+      <button type="button" className="user-card" onClick={onUser} aria-haspopup="dialog" aria-label={`${me.initials} ${me.name}${role ? ` ${t(`role.${role}`)}` : ''}. ${me.authMode === 'Dev' ? t('signin.switchUser') : t('nav.profile')}`}>
         <Avatar initials={me.initials} solid />
         <span className="stack" style={{ minWidth: 0 }}>
           <span className="user-card__name truncate">{me.name}</span>
@@ -175,7 +175,7 @@ function TopBar({ onUser }: { onUser: () => void }) {
       <div className="spacer" />
       <NotificationBell />
       <div id="topbar-actions" className="topbar__actions" />
-      <button type="button" className="topbar__avatar" onClick={onUser} aria-haspopup="dialog" aria-label={`${me.name}. ${me.authMode === 'Dev' ? t('signin.switchUser') : t('nav.profile')}`}>
+      <button type="button" className="topbar__avatar" onClick={onUser} aria-haspopup="dialog" aria-label={`${me.initials} ${me.name}. ${me.authMode === 'Dev' ? t('signin.switchUser') : t('nav.profile')}`}>
         <Avatar initials={me.initials} solid size="lg" />
       </button>
     </header>

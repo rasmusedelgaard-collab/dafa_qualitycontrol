@@ -116,6 +116,14 @@ public sealed class StaticFileCachingTests : IClassFixture<StaticFilesApiFactory
     {
         Assert.Equal(expected, PerformanceSupport.CacheControlFor(new PathString(path), status));
     }
+
+    [Theory]
+    [InlineData(true, PerformanceSupport.ImmutableAsset)]
+    [InlineData(false, "public, max-age=86400")]
+    public void Logo_is_kept_for_a_year_only_when_its_address_is_versioned(bool versioned, string expected)
+    {
+        Assert.Equal(expected, PerformanceSupport.LogoCacheControl(versioned));
+    }
 }
 
 /// <summary>Release 4 (E1): the queries changed for speed give the same answers as before.</summary>

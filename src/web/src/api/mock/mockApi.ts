@@ -24,7 +24,6 @@ import { flowApi, seedFlowDemo } from './flow';
 import { eightDApi } from './eightD';
 import { complaintPhotoUrl, complaintsApi } from './complaints';
 import { selfInspectionPhotoUrl, selfInspectionsApi } from './selfInspections';
-import { galleryApi } from './gallery';
 import { seedRecordsDemo } from './seedRecords';
 import { aiApi, emailApi, outboxDto, reportingApi, seedIntegrationDemo } from './integrations';
 import { documentFileUrl, documentsApi, runDocumentReviews, seedDocumentsDemo, supplierDocumentUrl } from './documents';
@@ -199,7 +198,6 @@ export function createMockApi(options: MockOptions = {}): Api & { ctx: MockConte
       const u = db.users.find((x) => x.id === currentId && x.active);
       return u?.isExternal ? selfInspectionPhotoUrl(db, u, id, photoId) : '';
     },
-    ...wrap(galleryApi(ctx), { allow: ['getSupplierGallery'] }),
     ...wrap(flowApi(ctx), { allow: ['getSupplierNcrs', 'getSupplierNcr'] }),
     ...wrap(documentsApi(ctx), { allow: ['getSupplierDocuments'] }),
     documentFileUrl: (id, revisionId, language) => documentFileUrl(db, db.users.find((x) => x.id === currentId && x.active), id, revisionId, language),

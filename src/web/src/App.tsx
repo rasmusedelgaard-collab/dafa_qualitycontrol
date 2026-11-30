@@ -38,7 +38,6 @@ const ComplaintList = lazyPage(() => import('./pages/records/ComplaintList').the
 const ComplaintDetail = lazyPage(() => import('./pages/records/ComplaintDetail').then((m) => m.ComplaintDetail));
 const SelfInspectionList = lazyPage(() => import('./pages/records/SelfInspections').then((m) => m.SelfInspectionList));
 const SelfInspectionDetail = lazyPage(() => import('./pages/records/SelfInspections').then((m) => m.SelfInspectionDetail));
-const Gallery = lazyPage(() => import('./pages/records/Gallery').then((m) => m.Gallery));
 const Settings = lazyPage(() => import('./pages/settings/Settings').then((m) => m.Settings));
 // Supplier users (R3): their own, reduced set of pages on the same addresses.
 const SupplierHome = lazyPage(() => import('./pages/supplier/SupplierHome').then((m) => m.SupplierHome));
@@ -74,7 +73,6 @@ function SupplierRoutes() {
         <Route path="/documents" element={<SupplierDocumentList />} />
         <Route path="/self-inspections" element={<SupplierSelfInspectionList />} />
         <Route path="/self-inspections/:id" element={<SupplierSelfInspectionDetail />} />
-        <Route path="/gallery" element={<Gallery />} />
         <Route path="*" element={<NotFound />} />
       </Route>
     </Routes>
@@ -156,7 +154,6 @@ function SignedOutApp() {
                   <Route path="/complaints/:id" element={<ComplaintDetail />} />
                   <Route path="/self-inspections" element={<SelfInspectionList />} />
                   <Route path="/self-inspections/:id" element={<SelfInspectionDetail />} />
-                  <Route path="/gallery" element={<Gallery />} />
                   <Route path="/dashboards" element={<Dashboards />} />
                   <Route path="/dashboards/copq" element={<Copq />} />
                   <Route path="/suppliers" element={<Suppliers />} />

@@ -3708,20 +3708,8 @@ button.audit-card:focus-visible {
   white-space: nowrap;
 }
 
-/* ----- Defect photo gallery (P12) ----- */
-.gallery-dates {
-  align-items: flex-end;
-}
-.gallery-date {
-  display: inline-flex;
-  flex-direction: column;
-  gap: 2px;
-}
-.gallery-date .input {
-  min-width: 0;
-  width: 160px;
-}
-.gallery-grid {
+/* ----- Photo grid: the photos of an order (round 3, batch A; was the defect photo gallery) ----- */
+.photo-grid {
   list-style: none;
   margin: 12px 0 0;
   padding: 0;
@@ -3729,7 +3717,7 @@ button.audit-card:focus-visible {
   grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
   gap: 12px;
 }
-.gallery-tile {
+.photo-tile {
   display: flex;
   flex-direction: column;
   width: 100%;
@@ -3744,45 +3732,42 @@ button.audit-card:focus-visible {
   cursor: pointer;
   overflow: hidden;
 }
-.gallery-tile:hover,
-.gallery-tile:focus-visible {
+.photo-tile:hover,
+.photo-tile:focus-visible {
   border-color: var(--primary);
 }
-.gallery-tile img {
+.photo-tile img {
   display: block;
   width: 100%;
   aspect-ratio: 4 / 3;
   object-fit: cover;
   background: var(--track);
 }
-.gallery-tile__text {
+.photo-tile__text {
   display: flex;
   flex-direction: column;
   gap: 2px;
   padding: 8px 10px 10px;
   min-width: 0;
 }
-.gallery-tile__top {
+.photo-tile__top {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 6px;
 }
-.gallery-tile__defect {
+.photo-tile__defect {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.gallery-tile .caption {
+.photo-tile .caption {
   overflow-wrap: anywhere;
 }
 @media (max-width: 720px) {
-  .gallery-grid {
+  .photo-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 8px;
-  }
-  .gallery-date .input {
-    width: 140px;
   }
 }
 

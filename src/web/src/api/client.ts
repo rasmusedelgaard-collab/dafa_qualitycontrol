@@ -259,8 +259,6 @@ export function createHttpApi(): Api {
     deleteSelfInspectionPhoto: (id, photoId) => json(`supplier/self-inspections/${id}/photos/${photoId}`, { method: 'DELETE' }),
     supplierSelfInspectionPhotoUrl: (id, photoId) => `${BASE}/supplier/self-inspections/${id}/photos/${photoId}`,
     submitSelfInspection: (id, input) => post(`supplier/self-inspections/${id}/submit`, input),
-    getGallery: (query) => get(`gallery${qs(query)}`),
-    getSupplierGallery: (query) => get(`supplier/gallery${qs(query)}`),
 
     getSupplierInspections: (query) => get(`supplier/inspections${qs(query)}`),
     getSupplierInspection: (id) => get(`supplier/inspections/${id}`),

@@ -2502,7 +2502,7 @@ export interface SupplierDocument {
   linkedTo: string[];
 }
 
-// ----- Release 4, batch H: 8D (P07), customer complaints (P18), supplier self-inspection (P15), photo gallery (P12) -----
+// ----- Release 4, batch H: 8D (P07), customer complaints (P18), supplier self-inspection (P15) -----
 
 export type DisciplineStatus = 'NotStarted' | 'InProgress' | 'Done';
 export const DISCIPLINE_STATUSES: DisciplineStatus[] = ['NotStarted', 'InProgress', 'Done'];
@@ -2825,39 +2825,6 @@ export interface SelfInspectionScore {
   acceptanceRate: number | null;
   /** Accepted self-inspections whose incoming inspection then failed. */
   disagreements: number;
-}
-
-export interface GalleryQuery {
-  siteId?: Id;
-  supplierId?: Id;
-  itemNo?: string;
-  productTypeId?: Id;
-  defectTypeId?: Id;
-  severity?: Severity;
-  from?: string;
-  to?: string;
-  page?: number;
-  pageSize?: number;
-}
-
-export interface GalleryPhoto {
-  photoId: Id;
-  inspectionId: Id;
-  inspectionNumber: string;
-  defectId: Id;
-  defectDescription: string;
-  defectTypeId: Id | null;
-  severity: Severity;
-  /** Null for supplier users. */
-  siteCode: string | null;
-  itemNo: string;
-  itemName: string;
-  productTypeId: Id | null;
-  supplierId: Id | null;
-  supplierName: string | null;
-  caption: string | null;
-  annotated: boolean;
-  takenAt: string;
 }
 
 // ----- Release 4, batch I: e-mail through Microsoft Graph, reporting API, AI assistance -----

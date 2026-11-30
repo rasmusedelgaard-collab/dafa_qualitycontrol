@@ -69,14 +69,13 @@ public static class ServiceCollectionExtensions
         services.AddScoped<AuditLogService>();
         services.AddScoped<RetentionService>();
         services.AddScoped<IJob, RetentionJob>();
-        // Release 4, batch H: 8D, customer complaints, supplier self-inspection and the photo gallery.
+        // Release 4, batch H: 8D, customer complaints and supplier self-inspection.
         services.AddScoped<RecordNotifier>();
         services.AddScoped<EightDService>();
         services.AddScoped<CapaReportService>();
         services.AddScoped<Complaints.ComplaintService>();
         services.AddScoped<SelfInspections.SelfInspectionRelief>();
         services.AddScoped<SelfInspections.SelfInspectionService>();
-        services.AddScoped<PhotoGalleryService>();
         // Release 4, batch I: e-mail set-up, the reporting API and AI assistance.
         services.AddScoped<Integration.EmailAdminService>();
         services.AddScoped<Integration.ReportingKeyService>();

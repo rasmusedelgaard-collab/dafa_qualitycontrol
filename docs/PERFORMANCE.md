@@ -110,7 +110,7 @@ What changed:
 | Supplier scorecard, inspector workload and reporting supplier scores counted in memory over all rows for every supplier or inspector: O(suppliers × rows). | The rows are grouped once (`ToLookup`). The results are the same. |
 | Reporting CAPA dataset searched the actions again for every CAPA: O(CAPAs × actions). | Grouped once. |
 | No index on `Inspections.ApprovedAt`, the period filter of the dashboards, the scorecard and the supplier scores. | Index added. |
-| No index on `Defects.DefectTypeId`, used by the register filter, the gallery and "is this type used?". | Index added. |
+| No index on `Defects.DefectTypeId`, used by the register filter and "is this type used?". | Index added. |
 | No index on `AuditEvents.Action`, used by the audit filter and its list of actions. | Index added. |
 
 Left as it was, on purpose:
@@ -136,7 +136,7 @@ Left as it was, on purpose:
 
 - Search boxes that query the server wait 250 ms after the last key
   (`lib/useDebouncedValue.ts`): one request for "PO-1234" instead of seven. This covers the
-  inspections, defects, CAPA, NCR, concessions, complaints, self-inspections, gallery, documents,
+  inspections, defects, CAPA, NCR, concessions, complaints, self-inspections, documents,
   items, audit log, the supplier lists and the order search on New inspection. Before, it was
   `useDeferredValue`, which does not reduce requests.
 - Settings opens with its menu at once. The section shows a short skeleton while its chunk loads.

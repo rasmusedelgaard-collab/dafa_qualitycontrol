@@ -155,8 +155,6 @@ import type {
   ComplaintListItem,
   ComplaintQuery,
   CreateSelfInspectionInput,
-  GalleryPhoto,
-  GalleryQuery,
   SelfInspection,
   SelfInspectionDecision,
   SelfInspectionListItem,
@@ -455,9 +453,6 @@ export interface Api {
   supplierSelfInspectionPhotoUrl(id: Id, photoId: Id): string;
   submitSelfInspection(id: Id, input: { version: Id; performedBy: string; comment?: string | null }): Promise<SelfInspection>;
 
-  // Release 4, batch H (P12): defect photo gallery (internal: their sites; suppliers: shared inspections)
-  getGallery(query?: GalleryQuery): Promise<Paged<GalleryPhoto>>;
-  getSupplierGallery(query?: GalleryQuery): Promise<Paged<GalleryPhoto>>;
 
   // Supplier portal (supplier users only; everything is limited to their own supplier)
   getSupplierSummary(): Promise<SupplierSummary>;

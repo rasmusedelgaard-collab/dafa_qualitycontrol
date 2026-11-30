@@ -78,10 +78,9 @@ export function useNavigation(): { inspect: NavItem[]; manage: NavItem[]; tabs: 
       { to: '/ncr', label: 'nav.ncr', icon: 'alert' },
       { to: '/self-inspections', label: 'nav.selfInspections', icon: 'check', badge: selfBadge || undefined },
       { to: '/documents', label: 'nav.documents', icon: 'doc' },
-      { to: '/gallery', label: 'nav.gallery', icon: 'image' },
     ];
     // Four tabs fit a phone; shared NCRs are reached from My work there.
-    return { inspect: items, manage: [], tabs: items.filter((x) => x.to !== '/ncr' && x.to !== '/documents' && x.to !== '/self-inspections' && x.to !== '/gallery') };
+    return { inspect: items, manage: [], tabs: items.filter((x) => x.to !== '/ncr' && x.to !== '/documents' && x.to !== '/self-inspections') };
   }
   const capa: NavItem = { to: '/capa', label: 'nav.capa', icon: 'wrench', badge: capaBadge || undefined };
   const approvals: NavItem = { to: '/approvals', label: 'nav.approvals', icon: 'check', badge: waiting || undefined };
@@ -100,7 +99,6 @@ export function useNavigation(): { inspect: NavItem[]; manage: NavItem[]; tabs: 
     ...(perms.canSeeCapa ? [capa] : []),
     ...(perms.canSeeComplaints ? [{ to: '/complaints', label: 'nav.complaints' as const, icon: 'chat' as const }] : []),
     ...(perms.canSeeSelfInspections ? [{ to: '/self-inspections', label: 'nav.selfInspections' as const, icon: 'check' as const }] : []),
-    { to: '/gallery', label: 'nav.gallery', icon: 'image' },
     ...(perms.canSeeDashboards ? [{ to: '/suppliers', label: 'nav.suppliers' as const, icon: 'building' as const }] : []),
     ...(perms.canSeeDashboards ? [{ to: '/dashboards', label: 'nav.dashboards' as const, icon: 'chart' as const }] : []),
     ...(perms.canManageTemplates ? [{ to: '/templates', label: 'nav.templates' as const, icon: 'list' as const }] : []),

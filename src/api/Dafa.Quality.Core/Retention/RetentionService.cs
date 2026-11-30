@@ -340,6 +340,7 @@ public sealed class RetentionService
         next.OutboxMessages = Math.Min(await _db.Outbox.AsNoTracking().CountAsync(OutboxDue(settings, now), ct), RowBatch * MaxBatches);
         next.Invitations = Math.Min(await _db.Invitations.AsNoTracking().CountAsync(InvitationDue(settings, now), ct), RowBatch * MaxBatches);
         next.AuditEvents = Math.Min(await _db.AuditEvents.AsNoTracking().CountAsync(AuditDue(settings, now), ct), RowBatch * MaxBatches);
+        next.DocumentRevisions = (await DueRevisionsAsync(now, ct)).Count;
         return new RetentionPreviewDto
         {
             Next = next,
@@ -447,6 +448,7 @@ public sealed class RetentionService
         var automatic = due.Where(d => d.Rule.Action == RetentionAction.DeleteAutomatically).Take(InspectionBatch * MaxBatches).ToList();
         var skipped = await DeleteInspectionsAsync(automatic, removed, ct);
         await DeleteCapasAsync(settings, now, removed, ct);
+        await DeleteRevisionsAsync(now, removed, ct);
         removed.Notifications = await DeleteRowsAsync(_db.Notifications, NotificationDue(settings, now), ct);
         removed.OutboxMessages = await DeleteRowsAsync(_db.Outbox, OutboxDue(settings, now), ct);
         removed.Invitations = await DeleteRowsAsync(_db.Invitations, InvitationDue(settings, now), ct);
@@ -462,6 +464,56 @@ public sealed class RetentionService
             await _db.SaveChangesAsync(ct);
         }
         return new RetentionRunDto { Ran = true, Message = message, Removed = removed, Skipped = skipped };
+    }
+
+    /// <summary>
+    /// Release 4 (D1): superseded document revisions are kept as long as the inspections that used
+    /// them; one superseded more than 10 years ago that no remaining inspection recorded is removed.
+    /// </summary>
+    private async Task<List<DocumentRevision>> DueRevisionsAsync(DateTime now, CancellationToken ct)
+    {
+        var cutoff = now.AddYears(-Documents.DocumentRules.SupersededYears);
+        return await _db.DocumentRevisions.Where(r => r.Status == RevisionStatus.Superseded && r.SupersededAt != null && r.SupersededAt < cutoff
+            && !_db.InspectionDocuments.Any(x => x.RevisionId == r.Id)).Take(RowBatch).ToListAsync(ct);
+    }
+
+    private async Task DeleteRevisionsAsync(DateTime now, RetentionCountsDto removed, CancellationToken ct)
+    {
+        var due = await DueRevisionsAsync(now, ct);
+        foreach (var r in due)
+        {
+            var files = await _db.DocumentFiles.Where(f => f.RevisionId == r.Id).ToListAsync(ct);
+            var ok = true;
+            foreach (var f in files)
+            {
+                try
+                {
+                    await _files.DeleteAsync(f.FileKey, ct);
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    _logger.LogWarning(ex, "Retention: a file of a document revision could not be deleted; it is tried again on the next run.");
+                    ok = false;
+                    break;
+                }
+            }
+            if (!ok)
+            {
+                continue;
+            }
+            var number = await _db.Documents.AsNoTracking().Where(d => d.Id == r.DocumentId).Select(d => d.Number).FirstOrDefaultAsync(ct) ?? "?";
+            _db.DocumentFiles.RemoveRange(files);
+            _db.DocumentReads.RemoveRange(await _db.DocumentReads.Where(x => x.RevisionId == r.Id).ToListAsync(ct));
+            _db.Approvals.RemoveRange(await _db.Approvals.Where(a => a.EntityType == "DocumentRevision" && a.EntityId == r.Id).ToListAsync(ct));
+            _db.DocumentRevisions.Remove(r);
+            removed.DocumentRevisions++;
+            removed.Files += files.Count;
+            _audit.Record("Document", r.DocumentId, "Deleted by retention", $"Revision {r.Revision} of {number} (superseded {r.SupersededAt:yyyy-MM-dd}) removed after {Documents.DocumentRules.SupersededYears} years; no inspection uses it any more.", Array.Empty<AuditChange>());
+        }
+        if (due.Count > 0)
+        {
+            await _db.SaveChangesAsync(ct);
+        }
     }
 
     private async Task<int> DeleteRowsAsync<T>(DbSet<T> set, Expression<Func<T, bool>> due, CancellationToken ct) where T : class
@@ -508,6 +560,7 @@ public sealed class RetentionService
             var photos = await _db.Photos.Where(p => ids.Contains(p.InspectionId)).ToListAsync(ct);
             var signatures = await _db.Signatures.Where(s => ids.Contains(s.InspectionId)).ToListAsync(ct);
             var approvals = await _db.Approvals.Where(a => a.EntityType == "Inspection" && ids.Contains(a.EntityId)).ToListAsync(ct);
+            var instructionRows = await _db.InspectionDocuments.Where(x => ids.Contains(x.InspectionId)).ToListAsync(ct);
             foreach (var inspection in inspections)
             {
                 var myPhotos = photos.Where(p => p.InspectionId == inspection.Id).ToList();
@@ -542,6 +595,7 @@ public sealed class RetentionService
                 _db.Photos.RemoveRange(myPhotos);
                 _db.Signatures.RemoveRange(mySignatures);
                 _db.Approvals.RemoveRange(approvals.Where(a => a.EntityId == inspection.Id));
+                _db.InspectionDocuments.RemoveRange(instructionRows.Where(x => x.InspectionId == inspection.Id));
                 _db.Inspections.Remove(inspection);
                 removed.Inspections++;
                 removed.Defects += myDefects.Count;
@@ -604,6 +658,7 @@ public sealed class RetentionService
             if (c.Files > 0) inner.Add(N(c.Files, "file", "files"));
             parts.Add(N(c.Inspections, "inspection", "inspections") + (inner.Count > 0 ? " (" + string.Join(", ", inner) + ")" : ""));
         }
+        if (c.DocumentRevisions > 0) parts.Add(N(c.DocumentRevisions, "superseded document revision", "superseded document revisions"));
         if (c.Capas > 0) parts.Add(N(c.Capas, "CAPA", "CAPAs") + (c.CapaActions > 0 ? " (" + N(c.CapaActions, "action", "actions") + ")" : ""));
         if (c.Notifications > 0) parts.Add(N(c.Notifications, "notification", "notifications"));
         if (c.OutboxMessages > 0) parts.Add(N(c.OutboxMessages, "e-mail", "e-mails"));

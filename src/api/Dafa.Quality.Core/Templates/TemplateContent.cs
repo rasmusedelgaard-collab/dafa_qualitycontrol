@@ -132,6 +132,15 @@ public sealed class TemplateItem
     public decimal Points { get; set; } = 1;
     /// <summary>Release 4 (P10): what happens when the answer meets a condition.</summary>
     public List<ItemRule> Rules { get; set; } = new();
+    /// <summary>Release 4 (D1): "How to check" opens this page of an instruction document.</summary>
+    public HowToCheckRef? HowToCheck { get; set; }
+}
+
+/// <summary>Release 4 (D1): a page of an instruction document that explains how to check an item.</summary>
+public sealed class HowToCheckRef
+{
+    public Guid DocumentId { get; set; }
+    public int Page { get; set; } = 1;
 }
 
 public sealed class TemplateChoice

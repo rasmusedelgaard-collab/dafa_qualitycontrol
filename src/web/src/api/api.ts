@@ -121,6 +121,18 @@ import type {
   SwitchingSettings,
   SwitchOverrideInput,
   UpdateNcrInput,
+  CreateDocumentInput,
+  DocumentLinkInput,
+  DocumentLanguage,
+  DocumentListItem,
+  DocumentQuery,
+  DocumentSummary,
+  DocumentTarget,
+  InstructionDocument,
+  LinkedDocument,
+  RevisionInput,
+  SupplierDocument,
+  UpdateDocumentInput,
 } from './types';
 
 function firstFieldMessage(problem: ProblemDetails): string | undefined {
@@ -337,6 +349,39 @@ export interface Api {
   raiseNcrCapa(id: Id): Promise<Ncr>;
   requestNcrConcession(id: Id, input: CreateConcessionInput): Promise<Ncr>;
   reinspectNcr(id: Id): Promise<Ncr>;
+
+  // Release 4, batch G (D1): instruction documents (QC managers, Management and admins see the library)
+  getDocuments(query?: DocumentQuery): Promise<Paged<DocumentListItem>>;
+  getDocumentSummary(): Promise<DocumentSummary>;
+  exportDocuments(query?: DocumentQuery): Promise<FileDownload>;
+  /** What applies to a product type, inspection type or item (an item also lists what it inherits). */
+  getLinkedDocuments(target: DocumentTarget, targetId: Id): Promise<LinkedDocument[]>;
+  getDocument(id: Id): Promise<InstructionDocument>;
+  createDocument(input: CreateDocumentInput): Promise<InstructionDocument>;
+  updateDocument(id: Id, input: UpdateDocumentInput): Promise<InstructionDocument>;
+  retireDocument(id: Id, input: { version: Id; reason: string }): Promise<InstructionDocument>;
+  /** The periodic review is done: the next one is set from today. */
+  recordDocumentReview(id: Id, comment?: string | null): Promise<InstructionDocument>;
+  linkDocument(id: Id, input: DocumentLinkInput): Promise<InstructionDocument>;
+  unlinkDocument(id: Id, linkId: Id): Promise<InstructionDocument>;
+  /** "I have read this" for a revision (optionally on an inspection). */
+  readDocument(id: Id, input: { revisionId: Id; inspectionId?: Id | null }): Promise<{ readAt: string }>;
+  remindDocumentReaders(id: Id): Promise<InstructionDocument>;
+  exportDocumentReaders(id: Id): Promise<FileDownload>;
+  newDocumentRevision(id: Id, input: RevisionInput): Promise<InstructionDocument>;
+  updateDocumentRevision(id: Id, revisionId: Id, input: RevisionInput): Promise<InstructionDocument>;
+  /** A draft; returns null when the document had nothing else and is gone too. */
+  deleteDocumentDraft(id: Id, revisionId: Id): Promise<InstructionDocument | null>;
+  uploadDocumentFile(id: Id, revisionId: Id, file: File, language: DocumentLanguage): Promise<InstructionDocument>;
+  deleteDocumentFile(id: Id, revisionId: Id, fileId: Id): Promise<InstructionDocument>;
+  submitDocumentRevision(id: Id, revisionId: Id): Promise<InstructionDocument>;
+  approveDocumentRevision(id: Id, revisionId: Id, comment?: string | null): Promise<InstructionDocument>;
+  returnDocumentRevision(id: Id, revisionId: Id, comment: string): Promise<InstructionDocument>;
+  /** Address of a revision's file; PDFs and images open inline unless `download`. */
+  documentFileUrl(id: Id, revisionId: Id, language?: string | null, download?: boolean): string;
+  /** Shared documents (supplier users). */
+  getSupplierDocuments(): Promise<SupplierDocument[]>;
+  supplierDocumentUrl(id: Id, language?: string | null, download?: boolean): string;
 
   // Supplier portal (supplier users only; everything is limited to their own supplier)
   getSupplierSummary(): Promise<SupplierSummary>;

@@ -61,6 +61,13 @@ inspection per supplier by the ISO 2859-1 rules, **second approvals** by rule (S
 **concessions** with their own register, and **NCRs** for material on hold with a review board per
 site, a final disposition, CSV export and optional sharing with the supplier.
 
+Release 4 batch G adds **instruction documents** with version control (Settings › Documents): work
+instructions, photo guides and drawings as PDF, Word, Excel or photos, numbered `DOC-<site>-####`
+with revisions A, B, C, an approval by the site's QC manager, an effective date, a periodic review,
+links to product types, inspection types and items, and an **Instructions** card on the inspection
+where the inspector confirms **I have read this** before submitting. Checklist items can point to a
+page (**How to check**), and suppliers see the documents shared with them.
+
 The final review (T22) added browser security headers and a guard against demo sign-in with
 production settings, updated vulnerable packages, made numbers and dates follow the user's language
 (decimal comma in Danish, Polish and Italian), and translated the remaining sign-in and start-up
@@ -268,6 +275,30 @@ his open inspections (in progress or returned) and the tiles to start one.
    done. **Concessions** has its own register; a concession needs a first and, by default, a second
    approval. As **Katarzyna Zielińska**, **NCR** on My work shows the NCR shared with Vistula Foam,
    read-only.
+
+**9. Instruction documents (5 min).**
+1. As **Sara Dahl**, open **Settings › Documents** (QC managers such as **Mette Holm** and Management
+   see only this part of Settings, for their sites). The tiles count approved documents, those
+   waiting for approval (one for Sara), reviews due and how many inspectors have read the current
+   versions. Filter by **Linked to**, **Status**, **Owner** or **Site**, search, or **Export CSV**.
+2. Open *Incoming goods: foam roll checks*: Rev C became effective five days ago, so the **Read by
+   inspectors** card shows who has not read it yet (**Remind**). **Versions** lists B and C;
+   **Compare** shows what changed. **Upload new version** opens the dialog: drop a PDF (and a copy
+   per language if you have one), choose **Changes how to inspect** or **Correction only**, write the
+   change note and **Send for approval**. Nobody approves their own upload: the approver is the
+   site's QC manager, or an administrator or group QC manager.
+3. Open *Thickness and grammage of breathable membranes*: Giulia's first issue waits for approval;
+   **Approve** it (or **Send back** with a comment). *Visual and dimensional check of die-cut
+   gaskets* shows Rev D in review while Rev C stays in force.
+4. As **Jonas Berg**, start an **Incoming goods** inspection. The **Instructions** card shows the foam
+   roll document with *What changed in Rev C*; **Open** or **Download** it and press **I have read
+   this**. Until then the inspection cannot be submitted (it says which document to confirm). On the
+   *Packaging* question, **How to check** opens page 3.
+5. As **Sara Dahl**, **Settings › Product types** › *Extruded profiles* (or an inspection type or an
+   item) shows **Instruction documents** with **Link existing** and **Upload new**; an item lists
+   what it inherits and can **Hide here**. **Checklists** › an item's **How to check** chooses the
+   document and page. As **Katarzyna Zielińska**, **Documents** lists the foam roll checks shared
+   with suppliers.
 
 Henrik Vang (management) sees the dashboards and the register for all sites but cannot inspect or
 approve. Freja Lund (production) can run in-line checks.

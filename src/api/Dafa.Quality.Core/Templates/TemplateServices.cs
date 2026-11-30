@@ -452,8 +452,14 @@ public sealed class TemplateService
                     HighLabel = type is ItemTypes.Scale or ItemTypes.Slider && item.HighLabel is not null && !string.IsNullOrWhiteSpace(item.HighLabel.En) ? CleanText(item.HighLabel) : null,
                     Choices = cleanChoices,
                     Points = ItemTypes.IsScored(type) ? Math.Clamp(item.Points, 0, 1000) : 0,
-                    Rules = item.Rules ?? new List<ItemRule>()
+                    Rules = item.Rules ?? new List<ItemRule>(),
+                    HowToCheck = item.HowToCheck is { } how && how.DocumentId != Guid.Empty ? new HowToCheckRef { DocumentId = how.DocumentId, Page = how.Page } : null
                 };
+                if (clean.HowToCheck is { } howTo)
+                {
+                    v.Require(howTo.Page is >= 1 and <= 999, f + ".howToCheck", "Give a page between 1 and 999.");
+                    v.Require(await _db.Documents.AnyAsync(d => d.Id == howTo.DocumentId && d.RetiredAt == null, ct), f + ".howToCheck", "The instruction document was not found or is retired.");
+                }
                 section.Items.Add(clean);
                 rules.Add((f, si, order++, clean));
             }

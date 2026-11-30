@@ -38,6 +38,7 @@ import { assess, startReinspection, type MockInspection } from './inspections';
 import { channels } from './preferences';
 import { TYPE_IDS } from './seedReference';
 import { capasApi } from './capas';
+import { documentsWaitingFor } from './documents';
 
 export interface MockSwitchState extends SwitchCounters {
   id: Id;
@@ -656,7 +657,8 @@ export function flowApi(ctx: MockContext): FlowApi {
       const second = db.inspections.filter((i) => i.status === 'SecondApproval' && isSecondApprover(db.flow.approvals, u, i.siteId, firstApproval(db, i.id)?.userId ?? null)).length;
       const concessions = db.flow.concessions.filter((c) => canSeeSite(u, c.siteId) && waitingForConcession(db, c, u)).length;
       const ncrReviews = db.flow.ncrs.filter((n) => n.status === 'InReview' && n.reviews.some((r) => r.userId === u.id && !r.respondedAt)).length;
-      return { inspections, secondApprovals: second, concessions, ncrReviews, total: inspections + second + concessions };
+      const documents = documentsWaitingFor(db, u);
+      return { inspections, secondApprovals: second, concessions, ncrReviews, documents, total: inspections + second + concessions + documents };
     },
 
     getSupplierSampling: async (supplierId) => {

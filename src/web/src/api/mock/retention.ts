@@ -48,10 +48,10 @@ function dueInspections(db: MockDb, s: RetentionSettings, now: string) {
   return { due, heldByCapa };
 }
 
-const emptyCounts = (): RetentionCounts => ({ inspections: 0, defects: 0, photos: 0, signatures: 0, files: 0, capas: 0, capaActions: 0, notifications: 0, outboxMessages: 0, invitations: 0, auditEvents: 0, total: 0 });
+const emptyCounts = (): RetentionCounts => ({ inspections: 0, defects: 0, photos: 0, signatures: 0, files: 0, capas: 0, capaActions: 0, notifications: 0, outboxMessages: 0, invitations: 0, auditEvents: 0, documentRevisions: 0, total: 0 });
 
 function total(c: RetentionCounts): RetentionCounts {
-  c.total = c.inspections + c.defects + c.photos + c.signatures + c.capas + c.capaActions + c.notifications + c.outboxMessages + c.invitations + c.auditEvents;
+  c.total = c.inspections + c.defects + c.photos + c.signatures + c.capas + c.capaActions + c.notifications + c.outboxMessages + c.invitations + c.auditEvents + c.documentRevisions;
   return c;
 }
 
@@ -64,6 +64,12 @@ function cutoffs(s: RetentionSettings, now: string) {
     audit: addYears(now, -s.auditYears),
   };
 }
+
+/** Release 4 (D1): superseded document revisions past 10 years that no inspection uses any more. */
+const dueRevisions = (db: MockDb, now: string) => {
+  const cutoff = addYears(now, -10);
+  return db.docs.revisions.filter((r) => r.status === 'Superseded' && r.supersededAt && r.supersededAt < cutoff && !db.docs.inspectionDocs.some((x) => x.revisionId === r.id));
+};
 
 const files = (i: MockInspection) => i.photos.length + i.photos.filter((p) => p.annotated).length + i.signatures.length;
 
@@ -88,6 +94,7 @@ function preview(db: MockDb, now: string): RetentionPreview {
     outboxMessages: db.outbox.filter((m) => m.createdAt < c.outbox).length,
     invitations: db.invitations.filter((x) => x.expiresAt < c.invitation || (!!x.usedAt && x.usedAt < c.invitation) || (!!x.revokedAt && x.revokedAt < c.invitation)).length,
     auditEvents: db.audit.filter((a) => a.at < c.audit && !existing(a.entityType, a.entityId)).length,
+    documentRevisions: dueRevisions(db, now).length,
   });
   return { next, waitingForReview: due.filter((d) => d.action === 'ReviewThenDelete').length, heldByCapa, calculatedAt: now };
 }
@@ -107,6 +114,7 @@ export function describeCounts(c: RetentionCounts): string {
   if (c.outboxMessages) parts.push(plural(c.outboxMessages, 'e-mail', 'e-mails'));
   if (c.invitations) parts.push(plural(c.invitations, 'invitation', 'invitations'));
   if (c.auditEvents) parts.push(plural(c.auditEvents, 'audit event', 'audit events'));
+  if (c.documentRevisions) parts.push(plural(c.documentRevisions, 'superseded document revision', 'superseded document revisions'));
   return parts.length ? parts.join(', ') : 'nothing';
 }
 
@@ -149,6 +157,11 @@ export function runRetention(db: MockDb, actor: { id: Id | null; name: string },
   const before = db.audit.length;
   db.audit = db.audit.filter((a) => !(a.at < c.audit && !existing(a.entityType, a.entityId)));
   removed.auditEvents = before - db.audit.length;
+  const revisions = dueRevisions(db, now);
+  const gone = new Set(revisions.map((r) => r.id));
+  db.docs.revisions = db.docs.revisions.filter((r) => !gone.has(r.id));
+  db.docs.files = db.docs.files.filter((f) => !gone.has(f.revisionId));
+  removed.documentRevisions = revisions.length;
   removeInspections(db, dueInspections(db, s, now).due.filter((d) => d.action === 'DeleteAutomatically'), removed, actor);
   for (const capa of db.capas.filter((x) => x.status === 'Closed' && x.closedAt && x.closedAt < c.capa)) {
     db.capas = db.capas.filter((x) => x.id !== capa.id);

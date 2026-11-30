@@ -13,6 +13,8 @@ import { RetentionSection } from './RetentionSection';
 import { UsersSection } from './UsersSection';
 import { GeneralSection } from './GeneralSection';
 import { DataSyncSection, ItemsSection, PowerBiSection } from './MasterDataSections';
+import { DocumentList } from '../documents/DocumentList';
+import { DocumentDetail } from '../documents/DocumentDetail';
 
 /** The subpages, grouped as the navigation shows them (Release 4: General, Items, Data sync, Power BI and E-mail outbox added). */
 const GROUPS = [
@@ -38,6 +40,7 @@ const GROUPS = [
     label: 'Quality',
     sections: [
       { value: 'inspection-types', label: 'Inspection types' },
+      { value: 'documents', label: 'Documents' },
       { value: 'defects', label: 'Defect catalogue' },
       { value: 'capa', label: 'CAPA' },
       { value: 'approvals', label: 'Approvals' },
@@ -70,6 +73,7 @@ const BODIES: Record<Section, () => React.ReactElement> = {
   'data-sync': DataSyncSection,
   'power-bi': PowerBiSection,
   'inspection-types': InspectionTypesSection,
+  documents: DocumentsSection,
   defects: DefectsSection,
   capa: CapaSection,
   approvals: ApprovalsSection,
@@ -83,14 +87,38 @@ const BODIES: Record<Section, () => React.ReactElement> = {
   system: SystemSection,
 };
 
-/** Admin settings: reference data and system. The admin screens are in English for now (DECISIONS.md). */
+/** Release 4 (D1): the library, or one document when the address has its id. */
+function DocumentsSection() {
+  const { id } = useParams();
+  return id ? <DocumentDetail /> : <DocumentList />;
+}
+
+/**
+ * Admin settings: reference data and system. The admin screens are in English for now (DECISIONS.md).
+ * Release 4 (D1): QC managers and management see only Settings › Documents, which is translated.
+ */
 export function Settings() {
   const me = useMe();
   const t = useT();
   const navigate = useNavigate();
-  const { section = 'general' } = useParams();
+  const perms = permissions(me);
+  const params = useParams();
+  const section = params.section ?? (params.id || !perms.canSeeSettings ? 'documents' : 'general');
 
-  if (!permissions(me).canSeeSettings) {
+  if (!perms.canSeeSettings && perms.canSeeDocuments) {
+    if (section !== 'documents') return <NotFound />;
+    return (
+      <div className="page">
+        <header className="page-head page-head--stack">
+          <h1 className="h1">{t('nav.settings')}</h1>
+        </header>
+        <div className="settings-body settings-body--solo">
+          <DocumentsSection />
+        </div>
+      </div>
+    );
+  }
+  if (!perms.canSeeSettings) {
     return (
       <div className="page">
         <Card pad>

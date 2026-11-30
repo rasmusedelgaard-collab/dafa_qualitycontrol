@@ -67,5 +67,9 @@ export function missingLines(i: Inspection, t: Translate, text: (x: Text) => str
   const noComment = items.filter((x) => needComment.has(x.id) && !answer(x.id)?.comment?.trim());
   if (noComment.length === 1) out.push(t('inspect.missingComment', { text: text(noComment[0]!.text) }));
   else if (noComment.length > 1) out.push(t('inspect.missingComments', { n: noComment.length }));
+  // Release 4 (D1): work instructions the inspector has not confirmed yet (while the inspection is open).
+  if (i.status === 'InProgress' || i.status === 'Returned' || i.status === 'Draft') {
+    for (const x of i.instructions ?? []) if (x.requiresRead && !x.readAt) out.push(t('doc.missingRead', { number: x.number, rev: x.revision, title: x.title }));
+  }
   return out.length === i.missing.length ? out : i.missing;
 }

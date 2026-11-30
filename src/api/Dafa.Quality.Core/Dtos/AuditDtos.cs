@@ -124,8 +124,10 @@ public sealed class RetentionCountsDto
     public int OutboxMessages { get; set; }
     public int Invitations { get; set; }
     public int AuditEvents { get; set; }
+    /// <summary>Release 4 (D1): superseded document revisions no inspection uses any more.</summary>
+    public int DocumentRevisions { get; set; }
 
-    public int Total => Inspections + Defects + Photos + Signatures + Capas + CapaActions + Notifications + OutboxMessages + Invitations + AuditEvents;
+    public int Total => Inspections + Defects + Photos + Signatures + Capas + CapaActions + Notifications + OutboxMessages + Invitations + AuditEvents + DocumentRevisions;
 }
 
 public sealed class RetentionPreviewDto

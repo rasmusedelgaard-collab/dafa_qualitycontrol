@@ -11,6 +11,7 @@ import { Button, Card, CardTitle, ChipSelect, EmptyState, ErrorState, Field, Mod
 import { formatDateTime } from '../../lib/dates';
 import { fieldErrors } from '../../lib/errors';
 import { useText } from '../../i18n';
+import { LinkedDocuments } from './LinkedDocuments';
 
 const SOURCE_LABEL: Record<SyncSource, string> = { None: 'Kept here', Sql: 'ERP SQL', PowerBi: 'Power BI' };
 const ENTITY_LABEL: Record<MasterDataEntity, string> = { Items: 'Items', ProductTypes: 'Product types', Suppliers: 'Suppliers' };
@@ -242,6 +243,7 @@ function ItemEditor({ item, synced, onClose }: { item: Item | null; synced: bool
         <input type="checkbox" checked={isActive} disabled={readOnly} onChange={(e) => setActive(e.target.checked)} />
         Active
       </label>
+      {item ? <LinkedDocuments target="Item" targetId={item.id} name={item.number} /> : null}
     </Modal>
   );
 }

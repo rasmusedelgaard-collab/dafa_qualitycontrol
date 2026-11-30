@@ -66,9 +66,10 @@ export function useNavigation(): { inspect: NavItem[]; manage: NavItem[]; tabs: 
       { to: '/defects', label: 'nav.defects', icon: 'flag' },
       { to: '/capa', label: 'nav.capa', icon: 'wrench', badge: supplierBadge || undefined },
       { to: '/ncr', label: 'nav.ncr', icon: 'alert' },
+      { to: '/documents', label: 'nav.documents', icon: 'doc' },
     ];
     // Four tabs fit a phone; shared NCRs are reached from My work there.
-    return { inspect: items, manage: [], tabs: items.filter((x) => x.to !== '/ncr') };
+    return { inspect: items, manage: [], tabs: items.filter((x) => x.to !== '/ncr' && x.to !== '/documents') };
   }
   const capa: NavItem = { to: '/capa', label: 'nav.capa', icon: 'wrench', badge: capaBadge || undefined };
   const approvals: NavItem = { to: '/approvals', label: 'nav.approvals', icon: 'check', badge: waiting || undefined };
@@ -89,6 +90,8 @@ export function useNavigation(): { inspect: NavItem[]; manage: NavItem[]; tabs: 
     ...(perms.canSeeDashboards ? [{ to: '/dashboards', label: 'nav.dashboards' as const, icon: 'chart' as const }] : []),
     ...(perms.canManageTemplates ? [{ to: '/templates', label: 'nav.templates' as const, icon: 'list' as const }] : []),
     ...(perms.canSeeSettings ? [{ to: '/settings', label: 'nav.settings' as const, icon: 'gear' as const }] : []),
+    // Release 4 (D1): QC managers and management reach Settings › Documents only.
+    ...(!perms.canSeeSettings && perms.canSeeDocuments ? [{ to: '/settings/documents', label: 'nav.documents' as const, icon: 'doc' as const }] : []),
   ];
   const tabs: NavItem[] = [
     inspect[0]!,

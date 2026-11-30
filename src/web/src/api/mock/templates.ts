@@ -158,7 +158,13 @@ function clean(db: MockDb, input: TemplateInput, publishing: boolean): TemplateC
             choices: choosing ? item.choices.map((c) => ({ id: c.id || shortId(), text: cleanText(c.text), isFail: c.isFail })) : type === 'YesNo' ? yesNoChoices(item.choices ?? []) : [],
             points: isScored(type) ? points : 0,
             rules: item.rules ?? [],
+            howToCheck: item.howToCheck?.documentId ? { documentId: item.howToCheck.documentId, page: item.howToCheck.page } : null,
           };
+          if (cleanItem.howToCheck) {
+            const how = cleanItem.howToCheck;
+            if (!(Number.isInteger(how.page) && how.page >= 1 && how.page <= 999)) invalid(`${f}.howToCheck`, 'Give a page between 1 and 999.');
+            if (!db.docs.documents.some((d) => d.id === how.documentId && !d.retiredAt)) invalid(`${f}.howToCheck`, 'The instruction document was not found or is retired.');
+          }
           positions.push({ field: f, section: si, order: positions.length, item: cleanItem });
           return cleanItem;
         }),

@@ -26,10 +26,12 @@ public sealed class InspectionService
     private readonly Flow.SwitchingService _switching;
     private readonly Flow.FlowSettingsService _flowSettings;
     private readonly FlowNotifier _flowNotifier;
+    private readonly Documents.DocumentResolver _documents;
 
     public InspectionService(IAppDbContext db, ICurrentUser currentUser, AuditService audit, InspectionNotifier notifier, IClock clock, IFileStore files, SupplierNotifier supplierNotifier,
-        Flow.SwitchingService switching, Flow.FlowSettingsService flowSettings, FlowNotifier flowNotifier)
+        Flow.SwitchingService switching, Flow.FlowSettingsService flowSettings, FlowNotifier flowNotifier, Documents.DocumentResolver documents)
     {
+        _documents = documents;
         _switching = switching;
         _flowSettings = flowSettings;
         _flowNotifier = flowNotifier;
@@ -392,6 +394,12 @@ public sealed class InspectionService
                 _db.DiscardChanges();
             }
         }
+        // Release 4 (D1): the approved instruction revisions that apply, so the history shows what the inspector was told.
+        if (await _documents.RecordAsync(inspection, content, ct) is string recorded)
+        {
+            _audit.Record("Inspection", inspection.Id, "Instructions recorded", $"Instructions that apply to {inspection.Number}: {recorded}.");
+            await _db.SaveChangesAsync(ct);
+        }
         return await ToDtoAsync(inspection, profile, ct);
     }
 
@@ -568,6 +576,11 @@ public sealed class InspectionService
                 v.Add("answers", m);
             }
             v.ThrowIfInvalid();
+        }
+        // Release 4 (D1): a revision that came into force while the inspection was open is recorded too.
+        if (await _documents.RecordAsync(inspection, Snapshot(inspection).Content, ct) is string recorded)
+        {
+            _audit.Record("Inspection", inspection.Id, "Instructions updated", $"Instructions that applied when {inspection.Number} was submitted: {recorded}.");
         }
         var type = await _db.InspectionTypes.AsNoTracking().FirstAsync(t => t.Id == inspection.InspectionTypeId, ct);
         var now = _clock.UtcNow;
@@ -871,6 +884,7 @@ public sealed class InspectionService
         var signatures = await _db.Signatures.Where(a => a.InspectionId == id).ToListAsync(ct);
         _db.Photos.RemoveRange(photos);
         _db.Signatures.RemoveRange(signatures);
+        _db.InspectionDocuments.RemoveRange(await _db.InspectionDocuments.Where(x => x.InspectionId == id).ToListAsync(ct));
         _db.Inspections.Remove(inspection);
         _audit.Record("Inspection", id, "Deleted", $"Inspection {inspection.Number} deleted before submission.");
         await _db.SaveChangesAsync(ct);
@@ -999,6 +1013,14 @@ public sealed class InspectionService
             .Select(n => new LinkedRecordDto { Id = n.Id, Number = n.Number, Status = n.Status.ToString(), DefectId = n.DefectId }).ToListAsync(ct);
         var concessions = await _db.Concessions.AsNoTracking().Where(c => c.InspectionId == i.Id).OrderBy(c => c.CreatedAt)
             .Select(c => new LinkedRecordDto { Id = c.Id, Number = c.Number, Status = c.Status.ToString(), DefectId = c.DefectId }).ToListAsync(ct);
+        // Release 4 (D1): live while the inspection is open, otherwise the revisions recorded on it.
+        var open = i.Status is InspectionStatus.InProgress or InspectionStatus.Returned or InspectionStatus.Draft;
+        var instructions = await _documents.InstructionsAsync(i, snapshot.Content, open, ct);
+        var missing = InspectionRules.Missing(snapshot, assessment.State, facts, itemsWithPhotos);
+        if (open)
+        {
+            missing.AddRange(Documents.DocumentResolver.Missing(instructions));
+        }
         static LinkedInspectionDto Link(Inspection x) => new() { Id = x.Id, Number = x.Number, Status = x.Status.ToString(), Result = x.Result.ToString(), CreatedAt = x.CreatedAt, ApprovedAt = x.ApprovedAt };
         return new InspectionDto
         {
@@ -1074,7 +1096,8 @@ public sealed class InspectionService
             Specification = snapshot.Specification is { } spec
                 ? new InspectionSpecDto { ProductTypeCode = spec.ProductTypeCode, Revision = spec.Revision, RevisionDate = spec.RevisionDate, CopiedAt = spec.CopiedAt }
                 : null,
-            Missing = InspectionRules.Missing(snapshot, assessment.State, facts, itemsWithPhotos),
+            Missing = missing,
+            Instructions = instructions,
             Original = original is null ? null : Link(original),
             Reinspections = reinspections.Select(Link).ToList(),
             SamplingSeverity = i.SamplingSeverity?.ToString(),

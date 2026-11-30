@@ -28,6 +28,12 @@ public sealed partial class AppDbContext
     public DbSet<Ncr> Ncrs => Set<Ncr>();
     public DbSet<NcrReview> NcrReviews => Set<NcrReview>();
     public DbSet<NcrBoardMember> NcrBoardMembers => Set<NcrBoardMember>();
+    public DbSet<InstructionDocument> Documents => Set<InstructionDocument>();
+    public DbSet<DocumentRevision> DocumentRevisions => Set<DocumentRevision>();
+    public DbSet<DocumentFile> DocumentFiles => Set<DocumentFile>();
+    public DbSet<DocumentLink> DocumentLinks => Set<DocumentLink>();
+    public DbSet<DocumentRead> DocumentReads => Set<DocumentRead>();
+    public DbSet<InspectionDocument> InspectionDocuments => Set<InspectionDocument>();
 
     partial void ConfigureDomainConventions(ModelConfigurationBuilder configurationBuilder)
     {
@@ -47,6 +53,11 @@ public sealed partial class AppDbContext
         configurationBuilder.Properties<ConcessionStatus>().HaveConversion<string>().HaveMaxLength(16);
         configurationBuilder.Properties<NcrStatus>().HaveConversion<string>().HaveMaxLength(16);
         configurationBuilder.Properties<BoardRole>().HaveConversion<string>().HaveMaxLength(16);
+        configurationBuilder.Properties<DocumentKind>().HaveConversion<string>().HaveMaxLength(20);
+        configurationBuilder.Properties<RevisionStatus>().HaveConversion<string>().HaveMaxLength(16);
+        configurationBuilder.Properties<RevisionChangeKind>().HaveConversion<string>().HaveMaxLength(16);
+        configurationBuilder.Properties<DocumentLanguage>().HaveConversion<string>().HaveMaxLength(4);
+        configurationBuilder.Properties<DocumentTarget>().HaveConversion<string>().HaveMaxLength(16);
     }
 
     partial void ConfigureDomain(ModelBuilder modelBuilder)
@@ -296,6 +307,57 @@ public sealed partial class AppDbContext
             e.ToTable("NcrBoardMembers");
             e.HasIndex(x => new { x.SiteId, x.Role, x.UserId }).IsUnique();
         });
+        modelBuilder.Entity<InstructionDocument>(e =>
+        {
+            e.ToTable("Documents");
+            e.Property(x => x.Number).HasMaxLength(20);
+            e.Property(x => x.Title).HasMaxLength(300);
+            e.Property(x => x.UsedAtSiteIds).HasMaxLength(400);
+            e.Property(x => x.RetiredReason).HasMaxLength(1000);
+            e.Property(x => x.Version).IsConcurrencyToken();
+            e.HasIndex(x => x.Number).IsUnique();
+            e.HasIndex(x => x.SiteId);
+            e.HasIndex(x => x.OwnerId);
+        });
+        modelBuilder.Entity<DocumentRevision>(e =>
+        {
+            e.ToTable("DocumentRevisions");
+            e.Property(x => x.Revision).HasMaxLength(16);
+            e.Property(x => x.ChangeNote).HasMaxLength(2000);
+            e.Property(x => x.ReturnComment).HasMaxLength(2000);
+            e.HasIndex(x => new { x.DocumentId, x.Sequence }).IsUnique();
+            e.HasIndex(x => x.Status);
+        });
+        modelBuilder.Entity<DocumentFile>(e =>
+        {
+            e.ToTable("DocumentFiles");
+            e.Property(x => x.FileName).HasMaxLength(200);
+            e.Property(x => x.ContentType).HasMaxLength(100);
+            e.Property(x => x.FileKey).HasMaxLength(400);
+            e.HasIndex(x => new { x.RevisionId, x.Language }).IsUnique();
+        });
+        modelBuilder.Entity<DocumentLink>(e =>
+        {
+            e.ToTable("DocumentLinks");
+            e.Property(x => x.InspectionTypeIds).HasMaxLength(400);
+            e.HasIndex(x => new { x.DocumentId, x.Target, x.TargetId }).IsUnique();
+            e.HasIndex(x => new { x.Target, x.TargetId });
+        });
+        modelBuilder.Entity<DocumentRead>(e =>
+        {
+            e.ToTable("DocumentReads");
+            e.HasIndex(x => new { x.DocumentId, x.UserId });
+            e.HasIndex(x => x.RevisionId);
+        });
+        modelBuilder.Entity<InspectionDocument>(e =>
+        {
+            e.ToTable("InspectionDocuments");
+            e.Property(x => x.Number).HasMaxLength(20);
+            e.Property(x => x.Title).HasMaxLength(300);
+            e.Property(x => x.Revision).HasMaxLength(16);
+            e.HasIndex(x => new { x.InspectionId, x.DocumentId }).IsUnique();
+            e.HasIndex(x => x.RevisionId);
+        });
         modelBuilder.Entity<CapaAction>(e =>
         {
             e.ToTable("CapaActions");
@@ -328,6 +390,10 @@ public sealed partial class AppDbContext
                 case Concession concession:
                     concession.Version = Guid.NewGuid();
                     concession.UpdatedAt = DateTime.UtcNow;
+                    break;
+                case InstructionDocument document:
+                    document.Version = Guid.NewGuid();
+                    document.UpdatedAt = DateTime.UtcNow;
                     break;
                 case Ncr ncr:
                     ncr.Version = Guid.NewGuid();

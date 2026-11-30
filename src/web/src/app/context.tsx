@@ -36,6 +36,8 @@ export const qk = {
   concessions: (...rest: unknown[]) => ['concessions', ...rest] as const,
   /** What waits for the user (approvals, second approvals, concessions, NCR reviews). */
   approvalSummary: ['approval-summary'] as const,
+  /** Release 4 (D1): instruction documents. */
+  documents: (...rest: unknown[]) => ['documents', ...rest] as const,
   sampling: (...rest: unknown[]) => ['sampling', ...rest] as const,
   admin: (resource: string, ...rest: unknown[]) => ['admin', resource, ...rest] as const,
 };
@@ -113,6 +115,9 @@ export function permissions(me: Me) {
     /** Raise CAPAs, change owner and due date, verify (QC managers of the site and admins; the API checks the site). */
     canRaiseCapa: !me.isExternal && (has('QcManager') || isAdmin),
     canSeeSettings: isAdmin,
+    /** Release 4 (D1): Settings › Documents for QC managers, management and admins (the API checks the site). */
+    canSeeDocuments: has('QcManager') || has('Management') || isAdmin,
+    canManageDocuments: has('QcManager') || isAdmin,
     /** Release 4: NCRs and concessions are read by every internal user of the site; inspectors and production raise them. */
     canSeeNcr: !me.isExternal && !has('Supplier'),
     canRaiseNcr: has('Inspector') || has('ProductionUser') || has('QcManager') || isAdmin,

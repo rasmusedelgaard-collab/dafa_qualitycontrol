@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
+import { Link } from 'react-router-dom';
 import { permissions, qk, useApi, useMe } from '../../app/context';
 import { Card, CardTitle, EmptyState, ErrorState, Pager, SkeletonRows, usePaging } from '../../components';
 import { useT } from '../../i18n';
@@ -31,6 +32,13 @@ export function Approvals() {
     queryFn: () => api.getConcessions({ status: CONCESSION_WAITING, waitingForMe: true, pageSize: 50 }),
     enabled: perms.canSeeNcr,
   });
+  // Release 4 (D1): document revisions waiting for this user's approval.
+  const documents = useQuery({
+    queryKey: qk.documents('list', 'approvals'),
+    queryFn: () => api.getDocuments({ waitingForMe: true, status: 'All', pageSize: 50 }),
+    enabled: perms.canManageDocuments,
+  });
+  const documentRows = documents.data?.items ?? [];
   const secondRows = second.data?.items ?? [];
   const concessionRows = concessions.data?.items ?? [];
 
@@ -43,7 +51,7 @@ export function Approvals() {
       </div>
     );
   }
-  const nothingElse = !second.isLoading && !concessions.isLoading && secondRows.length === 0 && concessionRows.length === 0;
+  const nothingElse = !second.isLoading && !concessions.isLoading && secondRows.length === 0 && concessionRows.length === 0 && documentRows.length === 0;
   return (
     <div className="page">
       <header className="page-head page-head--stack">
@@ -63,9 +71,26 @@ export function Approvals() {
           <ConcessionCards caption={t('approvals.concessions')} rows={concessionRows} />
         </Card>
       ) : null}
+      {documentRows.length > 0 ? (
+        <Card pad>
+          <CardTitle>{t('approvals.documents')}</CardTitle>
+          <ul className="doc-approvals">
+            {documentRows.map((d) => (
+              <li key={d.id}>
+                <Link to={`/settings/documents/${d.id}`}>
+                  <strong>{d.title}</strong>
+                </Link>
+                <span className="caption">
+                  {d.number} · {t('doc.rev')} {d.pendingRevision} · {d.siteCode === 'Group' ? t('doc.group') : d.siteCode} · {d.ownerName}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </Card>
+      ) : null}
       {perms.canApprove ? (
         <Card pad>
-          {secondRows.length > 0 || concessionRows.length > 0 ? <CardTitle>{t('approvals.first')}</CardTitle> : null}
+          {secondRows.length > 0 || concessionRows.length > 0 || documentRows.length > 0 ? <CardTitle>{t('approvals.first')}</CardTitle> : null}
           {first.isLoading ? (
             <SkeletonRows rows={4} label={t('common.loading')} />
           ) : first.isError ? (

@@ -1,7 +1,7 @@
 // Checklist template endpoints of the mock: same rules as TemplateService (drafts, publish retires
 // the previous version, one draft per family, admin-only changes, ISO 2859-1 sampling).
 import type { Api } from '../api';
-import { ITEM_TYPES, RULE_ROLES, type Id, type ItemRule, type ResultRule, type SamplingResult, type SamplingSettings, type Severity, type Template, type TemplateChoice, type TemplateContent, type TemplateInput, type TemplateItem, type TemplateSummary, type Text } from '../types';
+import { ITEM_TYPES, RULE_ROLES, type AqlSeverity, type Id, type ItemRule, type ResultRule, type SamplingResult, type SamplingSettings, type Severity, type Template, type TemplateChoice, type TemplateContent, type TemplateInput, type TemplateItem, type TemplateSummary, type Text } from '../types';
 import { isChoice, isGraded, isNumeric, isScored, normalizeContent, usesScore } from '../../lib/checklist';
 import { AQL_VALUES, samplingPlan } from '../../lib/aql';
 import { newId, nowIso, type MockDb } from './db';
@@ -10,7 +10,7 @@ import { PRODUCT_TYPE_IDS, TYPE_IDS } from './seedReference';
 
 const SEVERITIES: Severity[] = ['Critical', 'Major', 'Minor'];
 
-export function computeSampling(s: SamplingSettings, lotSize: number): SamplingResult {
+export function computeSampling(s: SamplingSettings, lotSize: number, aqlSeverity?: AqlSeverity | null): SamplingResult {
   const lot = Math.max(0, lotSize);
   const result: SamplingResult = { method: s.method, lotSize: lot, sampleSize: null, plans: [] };
   if (s.method === 'Fixed') result.sampleSize = Math.min(Math.max(1, s.fixedSampleSize ?? 1), Math.max(lot, 1));
@@ -19,7 +19,7 @@ export function computeSampling(s: SamplingSettings, lotSize: number): SamplingR
   else if (s.method === 'Aql') {
     for (const [severity, aql] of [['Critical', s.aqlCritical], ['Major', s.aqlMajor], ['Minor', s.aqlMinor]] as const) {
       if (aql === null || !AQL_VALUES.includes(aql)) continue;
-      const p = samplingPlan(Math.max(lot, 1), s.aqlLevel, aql, s.aqlTightened);
+      const p = samplingPlan(Math.max(lot, 1), s.aqlLevel, aql, aqlSeverity ?? (s.aqlTightened ? 'Tightened' : 'Normal'));
       result.plans.push({ severity, aql, codeLetter: p.codeLetter, sampleSize: p.sampleSize, accept: p.accept, reject: p.reject });
     }
     // One sample: the largest major/minor plan; critical is zero-acceptance on that sample.
@@ -29,6 +29,8 @@ export function computeSampling(s: SamplingSettings, lotSize: number): SamplingR
       for (const p of result.plans) if (p.severity === 'Critical') Object.assign(p, { sampleSize: n, accept: 0, reject: 1 });
     }
     result.sampleSize = result.plans.length ? Math.max(...result.plans.map((p) => p.sampleSize)) : null;
+    result.severity = aqlSeverity ?? (s.aqlTightened ? 'Tightened' : 'Normal');
+    result.switching = !!aqlSeverity;
   }
   return result;
 }

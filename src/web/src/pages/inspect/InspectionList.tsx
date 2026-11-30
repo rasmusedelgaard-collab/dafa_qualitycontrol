@@ -13,9 +13,10 @@ import { InspectionCards } from './InspectionCards';
 import { RESULT_TONE, STATUS_TONE } from './labels';
 
 type View = 'mine' | 'all';
-const STATUSES = ['InProgress', 'Submitted', 'Returned', 'Approved', 'Closed'] as const;
+const STATUSES = ['InProgress', 'Submitted', 'SecondApproval', 'Returned', 'Approved', 'Closed'] as const;
 /** Address parameters of the register's filters (also used by dashboard drill-downs). */
-const FILTER_PARAMS = ['site', 'type', 'status', 'result', 'supplier', 'product', 'inspector', 'basis', 'from', 'to'] as const;
+const FILTER_PARAMS = ['site', 'type', 'status', 'result', 'supplier', 'product', 'inspector', 'basis', 'from', 'to', 'reinspection'] as const;
+const KINDS = ['only', 'exclude'] as const;
 const RESULTS: InspectionResult[] = ['Pass', 'ConditionalPass', 'Fail'];
 
 /** Inspections table, shared by the register and Approvals. `filters` puts filters in headings. */
@@ -25,7 +26,18 @@ export function InspectionTable({ rows, caption, filters }: { rows: InspectionSu
   const navigate = useNavigate();
   const { inspectionTypes } = useLookups();
   const base: Column<InspectionSummary>[] = [
-    { key: 'number', header: t('inspect.number'), className: 'nowrap', render: (x) => <strong>{x.number}</strong> },
+    {
+      key: 'number',
+      header: t('inspect.number'),
+      className: 'nowrap',
+      render: (x) => (
+        <span className="cell-stack">
+          <strong>{x.number}</strong>
+          {/* Release 4 (P01): a re-inspection names its original. */}
+          {x.originalNumber ? <span className="caption">{t('reinspect.of', { number: x.originalNumber })}</span> : null}
+        </span>
+      ),
+    },
     { key: 'status', header: t('inspect.status'), render: (x) => <Pill small tone={STATUS_TONE[x.status]}>{t(`status.${x.status}` as MessageKey)}</Pill> },
     {
       key: 'result',
@@ -97,6 +109,7 @@ export function InspectionList() {
     dateBasis: url.get('basis') === 'completed' ? 'completed' : undefined,
     from: url.get('from'),
     to: url.get('to'),
+    reinspection: KINDS.find((k) => k === url.get('reinspection')),
   };
   const query: InspectionQuery = view === 'mine' ? { mine: true, status: 'InProgress,Returned', q: search || undefined } : { ...filters, q: search || undefined };
   const paging = usePaging('inspections', JSON.stringify(query));
@@ -161,6 +174,16 @@ export function InspectionList() {
             <ChipSelect allLabel={all} label={t('inspect.type')} options={typeOpts} value={filters.inspectionTypeId} onChange={(v) => url.set({ type: v || undefined })} />
             <ChipSelect allLabel={all} label={t('inspect.status')} options={statusOpts} value={statuses} onChange={(v) => url.set({ status: v || undefined })} />
             <ChipSelect allLabel={all} label={t('inspect.result')} options={resultOpts} value={filters.result} onChange={(v) => url.set({ result: v || undefined })} />
+            <ChipSelect
+              allLabel={all}
+              label={t('reinspect.kind')}
+              options={[
+                { value: 'only', label: t('reinspect.only') },
+                { value: 'exclude', label: t('reinspect.exclude') },
+              ]}
+              value={filters.reinspection}
+              onChange={(v) => url.set({ reinspection: v || undefined })}
+            />
             <ChipSelect allLabel={all} label={t('inspect.supplier')} options={suppliers.map((x) => ({ value: x.id, label: x.name, hint: x.number }))} value={filters.supplierId} onChange={(v) => url.set({ supplier: v || undefined })} />
             <ChipSelect allLabel={all} label={t('dash.productType')} options={productTypes.map((x) => ({ value: x.id, label: text(x.name) }))} value={filters.productTypeId} onChange={(v) => url.set({ product: v || undefined })} />
             <ChipSelect allLabel={all} label={t('inspect.inspector')} options={inspectors.map((u) => ({ value: u.id, label: u.name }))} value={filters.inspectorId} onChange={(v) => url.set({ inspector: v || undefined })} />

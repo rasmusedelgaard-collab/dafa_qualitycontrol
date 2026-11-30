@@ -87,15 +87,16 @@ public sealed class AqlSwitchingTests
     }
 
     [Theory]
-    [InlineData(1000, "2.5", 32, 2, 3)]
-    [InlineData(1000, "1.0", 32, 1, 2)]
-    [InlineData(5000, "1.0", 80, 2, 3)]
-    [InlineData(5000, "2.5", 80, 5, 6)]
-    public void Reduced_plans(int lot, string aql, int n, int ac, int re)
+    [InlineData(1000, "2.5", 32, 2, 3, "J")]
+    // Table II-C, letter J at AQL 1.0 is an arrow: the first plan below it (letter K: n 50, Ac 1, Re 2).
+    [InlineData(1000, "1.0", 50, 1, 2, "K")]
+    [InlineData(5000, "1.0", 80, 2, 3, "L")]
+    [InlineData(5000, "2.5", 80, 5, 6, "L")]
+    public void Reduced_plans(int lot, string aql, int n, int ac, int re, string letter)
     {
         var plan = Aql.Plan(lot, "II", decimal.Parse(aql, System.Globalization.CultureInfo.InvariantCulture), AqlSeverity.Reduced);
         Assert.Equal((n, ac, re), (plan.SampleSize, plan.Accept, plan.Reject));
-        Assert.Equal(Aql.CodeLetter(lot, "II").ToString(), plan.CodeLetter);
+        Assert.Equal(letter, plan.CodeLetter);
     }
 
     [Fact]

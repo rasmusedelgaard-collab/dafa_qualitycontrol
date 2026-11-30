@@ -18,6 +18,7 @@ import { DefectDialog, DefectsCard, type DefectCapas } from './Defects';
 import { NewCapaDialog } from '../capa/CapaDialogs';
 import { CapaCards } from '../capa/CapaCards';
 import { PhotoStrip, SignatureBlock } from './Media';
+import { ApprovalsCard, FlowBanners, FollowUpCard, SecondApproveDialog, SeverityPill } from './InspectionFlow';
 
 /** One inspection: answer the checklist, submit, and approve or return (QC managers). */
 export function InspectionRun() {
@@ -30,7 +31,7 @@ export function InspectionRun() {
   const navigate = useNavigate();
   const key = qk.inspections(id);
   const query = useQuery({ queryKey: key, queryFn: () => api.getInspection(id) });
-  const [dialog, setDialog] = useState<'approve' | 'return' | 'delete' | null>(null);
+  const [dialog, setDialog] = useState<'approve' | 'second' | 'return' | 'delete' | null>(null);
   const [defect, setDefect] = useState<DefectTarget | null>(null);
   const [raise, setRaise] = useState<Defect | null>(null);
   const [raiseFromInspection, setRaiseFromInspection] = useState(false);
@@ -47,6 +48,7 @@ export function InspectionRun() {
   const acted = (next: Inspection) => {
     put(next);
     void client.invalidateQueries({ queryKey: qk.notifications });
+    void client.invalidateQueries({ queryKey: qk.approvalSummary });
   };
   const onError = (e: unknown) => {
     if (isConflict(e)) {
@@ -121,6 +123,8 @@ export function InspectionRun() {
           <h1 className="h1">{i.number}</h1>
           <Pill tone={STATUS_TONE[i.status]}>{t(`status.${i.status}` as MessageKey)}</Pill>
           {i.result !== 'None' ? <Pill tone={RESULT_TONE[i.result]}>{t(`result.${i.result}` as MessageKey)}</Pill> : null}
+          {i.original ? <Pill tone="gray">{t('reinspect.short')}</Pill> : null}
+          <SeverityPill inspection={i} />
         </div>
         <p className="secondary">
           {[i.orderNo, [i.itemNo, i.itemName].filter(Boolean).join(' '), i.supplierName ?? i.customerName].filter(Boolean).join(' · ')}
@@ -142,6 +146,8 @@ export function InspectionRun() {
           <p>{i.returnComment}</p>
         </Card>
       ) : null}
+
+      <FlowBanners inspection={i} />
 
       <Card pad className="run-summary">
         <div className="run-summary__row">
@@ -230,6 +236,10 @@ export function InspectionRun() {
         ) : null}
       </Card>
 
+      <ApprovalsCard inspection={i} />
+
+      <FollowUpCard inspection={i} />
+
       <ReportCard inspection={i} />
 
       <ShareCard inspection={i} onDone={acted} onError={onError} />
@@ -261,6 +271,16 @@ export function InspectionRun() {
             </Button>
           </div>
         ) : null}
+        {i.can.canSecondApprove ? (
+          <div className="sticky-actions__pair">
+            <Button variant="secondary" onClick={() => setDialog('return')}>
+              {t('inspect.return')}
+            </Button>
+            <Button icon="check" onClick={() => setDialog('second')}>
+              {t('approval2.give')}
+            </Button>
+          </div>
+        ) : null}
         {i.can.canDelete ? (
           <Button variant="ghost" size="sm" icon="trash" onClick={() => setDialog('delete')}>
             {t('inspect.delete')}
@@ -272,6 +292,7 @@ export function InspectionRun() {
       {raiseFromInspection ? <NewCapaDialog inspection={{ id: i.id, siteId: i.siteId, number: i.number }} onClose={() => setRaiseFromInspection(false)} /> : null}
       {raise ? <NewCapaDialog defect={{ id: raise.id, siteId: i.siteId, severity: raise.severity, label: defectLabel(raise), inspectionNumber: i.number }} onClose={() => setRaise(null)} /> : null}
       {dialog === 'approve' ? <ApproveDialog inspection={i} onDone={(x) => (acted(x), setDialog(null))} onError={onError} onClose={() => setDialog(null)} /> : null}
+      {dialog === 'second' ? <SecondApproveDialog inspection={i} onDone={(x) => (acted(x), setDialog(null))} onError={onError} onClose={() => setDialog(null)} /> : null}
       {dialog === 'return' ? <ReturnDialog inspection={i} onDone={(x) => (acted(x), setDialog(null))} onError={onError} onClose={() => setDialog(null)} /> : null}
       {dialog === 'delete' ? (
         <Modal
@@ -648,6 +669,7 @@ function ApproveDialog({ inspection, onDone, onError, onClose }: { inspection: I
           onChange={setResult}
         />
       </div>
+      {differs && result !== 'Fail' ? <p className="caption">{t('approval2.overrideNote')}</p> : null}
       {differs ? <Field label={t('inspect.overrideReason')}>{(p) => <Textarea {...p} rows={3} value={comment} onChange={(e) => setComment(e.target.value)} />}</Field> : null}
     </Modal>
   );

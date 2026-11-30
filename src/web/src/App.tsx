@@ -30,6 +30,10 @@ const Dashboards = lazyPage(() => import('./pages/dashboards/Dashboards').then((
 const Copq = lazyPage(() => import('./pages/dashboards/Copq').then((m) => m.Copq));
 const Suppliers = lazyPage(() => import('./pages/dashboards/Suppliers').then((m) => m.Suppliers));
 const SupplierDetail = lazyPage(() => import('./pages/dashboards/SupplierDetail').then((m) => m.SupplierDetail));
+const NcrList = lazyPage(() => import('./pages/flow/NcrList').then((m) => m.NcrList));
+const NcrDetail = lazyPage(() => import('./pages/flow/NcrDetail').then((m) => m.NcrDetail));
+const ConcessionList = lazyPage(() => import('./pages/flow/Concessions').then((m) => m.ConcessionList));
+const ConcessionDetail = lazyPage(() => import('./pages/flow/Concessions').then((m) => m.ConcessionDetail));
 const Settings = lazyPage(() => import('./pages/settings/Settings').then((m) => m.Settings));
 // Supplier users (R3): their own, reduced set of pages on the same addresses.
 const SupplierHome = lazyPage(() => import('./pages/supplier/SupplierHome').then((m) => m.SupplierHome));
@@ -38,6 +42,8 @@ const SupplierInspectionDetail = lazyPage(() => import('./pages/supplier/Supplie
 const SupplierDefectList = lazyPage(() => import('./pages/supplier/SupplierDefects').then((m) => m.SupplierDefectList));
 const SupplierCapaList = lazyPage(() => import('./pages/supplier/SupplierCapas').then((m) => m.SupplierCapaList));
 const SupplierCapaDetail = lazyPage(() => import('./pages/supplier/SupplierCapas').then((m) => m.SupplierCapaDetail));
+const SupplierNcrList = lazyPage(() => import('./pages/supplier/SupplierNcrs').then((m) => m.SupplierNcrList));
+const SupplierNcrDetail = lazyPage(() => import('./pages/supplier/SupplierNcrs').then((m) => m.SupplierNcrDetail));
 
 /**
  * A supplier user gets the supplier pages on the same addresses as DAFA users (/inspections/:id,
@@ -55,6 +61,8 @@ function SupplierRoutes() {
         <Route path="/defects" element={<SupplierDefectList />} />
         <Route path="/capa" element={<SupplierCapaList />} />
         <Route path="/capa/:id" element={<SupplierCapaDetail />} />
+        <Route path="/ncr" element={<SupplierNcrList />} />
+        <Route path="/ncr/:id" element={<SupplierNcrDetail />} />
         <Route path="*" element={<NotFound />} />
       </Route>
     </Routes>
@@ -127,6 +135,10 @@ function SignedOutApp() {
                   <Route path="/defects" element={<DefectList />} />
                   <Route path="/capa" element={<CapaList />} />
                   <Route path="/capa/:id" element={<CapaDetail />} />
+                  <Route path="/ncr" element={<NcrList />} />
+                  <Route path="/ncr/:id" element={<NcrDetail />} />
+                  <Route path="/concessions" element={<ConcessionList />} />
+                  <Route path="/concessions/:id" element={<ConcessionDetail />} />
                   <Route path="/dashboards" element={<Dashboards />} />
                   <Route path="/dashboards/copq" element={<Copq />} />
                   <Route path="/suppliers" element={<Suppliers />} />

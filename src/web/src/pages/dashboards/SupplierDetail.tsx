@@ -14,6 +14,7 @@ import { NOT_CLOSED } from '../capa/labels';
 import { Pareto } from './Dashboards';
 import { dec, money, monthRange, pct, registerLink, useDashboardFilters, useRatingHint } from './dashboardUtils';
 import { DashboardHead, KpiTile, StatTile, TrendCard } from './shared';
+import { SupplierSamplingCard } from './SupplierSampling';
 import { RatingPill } from './Suppliers';
 
 type Metric = 'passRate' | 'defectQuantity' | 'copq' | 'completed';
@@ -148,6 +149,8 @@ export function SupplierDetail() {
               <CapaCards caption={t('sup.openCapas')} rows={capas.data!.items} />
             )}
           </Card>
+
+          <SupplierSamplingCard supplierId={id} />
         </>
       )}
     </div>

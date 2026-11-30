@@ -2631,3 +2631,168 @@ button.audit-card:focus-visible {
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
+
+/* ----- Release 4, batch F: re-inspection, second approval, concessions and NCR ----- */
+.run-banner--amber {
+  background: var(--amber-bg);
+  color: var(--amber-fg);
+}
+.flow-check {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 4px 0 12px;
+  cursor: pointer;
+}
+.flow-check input {
+  margin-top: 3px;
+  width: 18px;
+  height: 18px;
+  flex: none;
+}
+.flow-warning {
+  color: var(--amber-fg);
+  background: var(--amber-bg);
+  border-radius: 6px;
+  padding: 6px 10px;
+}
+.flow-links,
+.flow-reviews,
+.flow-approvals {
+  list-style: none;
+  margin: 0 0 12px;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.flow-links li {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+}
+.flow-links li > a {
+  font-weight: 600;
+}
+.flow-subhead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.flow-reviews li,
+.flow-approvals li {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  min-width: 0;
+}
+.flow-reviews__who,
+.flow-approvals__head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.flow-reviews__answer {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  min-width: 0;
+}
+.capa-text + .capa-facts {
+  margin-top: 14px;
+}
+.flow-reviews__comment,
+.flow-approvals__comment {
+  color: var(--text-2);
+  overflow-wrap: anywhere;
+}
+.flow-reviews--compact li {
+  padding: 6px 10px;
+}
+.flow-decision {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.flow-decision strong {
+  font-size: 1.05rem;
+}
+.flow-sampling {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 12px;
+  margin: 0 0 12px;
+  padding: 0;
+  list-style: none;
+}
+.flow-sampling li {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.flow-sampling__head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 6px 8px;
+}
+.settings-fieldset {
+  border: 0;
+  margin: 0 0 8px;
+  padding: 0;
+  min-width: 0;
+}
+.settings-fieldset legend {
+  margin-bottom: 6px;
+}
+.flow-people {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-width: 420px;
+}
+.flow-people__chosen {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.flow-people__chosen li {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 4px 2px 10px;
+  border-radius: 999px;
+  background: var(--gray-bg);
+  color: var(--gray-fg);
+  font-size: 13px;
+}
+.flow-people__remove {
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font-size: 16px;
+  line-height: 1;
+  min-width: 28px;
+  min-height: 28px;
+  cursor: pointer;
+  border-radius: 999px;
+}
+.flow-people__remove:hover {
+  background: var(--row-hover);
+}

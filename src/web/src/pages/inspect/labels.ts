@@ -7,6 +7,7 @@ export const STATUS_TONE: Record<InspectionStatus, Tone> = {
   Draft: 'gray',
   InProgress: 'blue',
   Submitted: 'amber',
+  SecondApproval: 'amber',
   Returned: 'red',
   Approved: 'green',
   Closed: 'gray',

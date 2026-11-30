@@ -644,14 +644,18 @@ export interface SamplingResult {
   lotSize: number;
   sampleSize: number | null;
   plans: SamplingPlanRow[];
+  /** AQL: Normal, Tightened or Reduced (Release 4, P06). */
+  severity?: AqlSeverity | null;
+  /** The severity came from the supplier's switching state. */
+  switching?: boolean;
 }
 
 // ----- Inspections (T07) -----
 
-export type InspectionStatus = 'Draft' | 'InProgress' | 'Submitted' | 'Returned' | 'Approved' | 'Closed';
+export type InspectionStatus = 'Draft' | 'InProgress' | 'Submitted' | 'SecondApproval' | 'Returned' | 'Approved' | 'Closed';
 export type InspectionResult = 'None' | 'Pass' | 'ConditionalPass' | 'Fail';
 export type AnswerOutcome = 'None' | 'Pass' | 'Fail' | 'NotApplicable';
-export type Disposition = 'Accept' | 'Rework' | 'Hold' | 'Reject' | 'Scrap' | 'ReturnToSupplier';
+export type Disposition = 'Accept' | 'Rework' | 'Hold' | 'Reject' | 'Scrap' | 'ReturnToSupplier' | 'UseAsIs' | 'Sort';
 
 export interface InspectionSummary {
   id: Id;
@@ -675,6 +679,11 @@ export interface InspectionSummary {
   defectCount: number;
   /** Score in percent, for checklists that score (Release 4). */
   score?: number | null;
+  /** Release 4 (P01): set on a re-inspection. */
+  originalInspectionId?: Id | null;
+  originalNumber?: string | null;
+  /** Release 4 (P06): the AQL severity when switching applied. */
+  samplingSeverity?: AqlSeverity | null;
   createdAt: string;
   submittedAt: string | null;
   approvedAt: string | null;
@@ -796,7 +805,387 @@ export interface Inspection {
   commentRequiredItemIds?: string[];
   /** Release 4 (P05): the specification revision the limits came from. */
   specification?: InspectionSpec | null;
-  can: { canEdit: boolean; canSubmit: boolean; canApprove: boolean; canDelete: boolean; canShare?: boolean };
+  /** Release 4 (P01): the original inspection when this is a re-inspection, and the re-inspections of an original. */
+  original?: LinkedInspection | null;
+  reinspections?: LinkedInspection[];
+  /** Release 4 (P06): severity from the supplier's switching state, and the "discontinue" warning. */
+  samplingSeverity?: AqlSeverity | null;
+  samplingDiscontinued?: boolean;
+  /** Release 4 (P22): why a second approval is needed (Override, Critical, UseAsIs) and the approval steps. */
+  secondApprovalReasons?: SecondApprovalReason[];
+  approvals?: Approval[];
+  ncrs?: LinkedRecord[];
+  concessions?: LinkedRecord[];
+  can: {
+    canEdit: boolean;
+    canSubmit: boolean;
+    canApprove: boolean;
+    canDelete: boolean;
+    canShare?: boolean;
+    canSecondApprove?: boolean;
+    canReinspect?: boolean;
+  };
+}
+
+// ----- Release 4, batch F: re-inspection, switching, approvals, concessions, NCR -----
+
+export type AqlSeverity = 'Normal' | 'Tightened' | 'Reduced';
+export type SecondApprovalReason = 'Override' | 'Critical' | 'UseAsIs';
+
+export interface LinkedInspection {
+  id: Id;
+  number: string;
+  status: InspectionStatus;
+  result: InspectionResult;
+  createdAt: string;
+  approvedAt: string | null;
+}
+
+export interface LinkedRecord {
+  id: Id;
+  number: string;
+  status: string;
+  defectId: Id | null;
+}
+
+export interface Approval {
+  /** 1 = first approval, 2 = second approval. */
+  level: number;
+  decision: 'Approved' | 'Returned' | 'Rejected';
+  result: InspectionResult | null;
+  userName: string;
+  at: string;
+  comment: string | null;
+}
+
+export interface ApprovalSummary {
+  inspections: number;
+  secondApprovals: number;
+  concessions: number;
+  ncrReviews: number;
+  total: number;
+}
+
+export interface SwitchState {
+  id: Id;
+  supplierId: Id;
+  supplierName: string;
+  productTypeId: Id | null;
+  productTypeCode: string | null;
+  inspectionTypeId: Id;
+  severity: AqlSeverity;
+  discontinued: boolean;
+  switchingScore: number;
+  /** Last lots on normal inspection, oldest first: A accepted, R not accepted. */
+  recentLots: string;
+  tightenedAccepted: number;
+  tightenedRejected: number;
+  lotCount: number;
+  lastLotAt: string | null;
+  version: Id;
+}
+
+export interface SwitchEvent {
+  id: Id;
+  stateId: Id;
+  at: string;
+  kind: 'Lot' | 'Switch' | 'Override';
+  inspectionId: Id | null;
+  inspectionNumber: string | null;
+  accepted: boolean | null;
+  severityBefore: AqlSeverity;
+  severityAfter: AqlSeverity;
+  scoreAfter: number;
+  text: string;
+  userName: string | null;
+}
+
+export interface SupplierSampling {
+  states: SwitchState[];
+  events: SwitchEvent[];
+  canOverride: boolean;
+}
+
+export interface SwitchOverrideInput {
+  version: Id;
+  severity: AqlSeverity;
+  reason: string;
+}
+
+export interface SwitchingSettings {
+  enabledTypeIds: Id[];
+  reducedTypeIds: Id[];
+  maxGapDays: number;
+}
+
+export interface ApprovalRules {
+  overrideToBetter: boolean;
+  criticalDefect: boolean;
+  useAsIs: boolean;
+  concession: boolean;
+  approverMode: 'Role' | 'Users';
+  approverRole: 'QcManager' | 'Admin' | 'Management';
+  approverUserIds: Id[];
+}
+
+export type BoardRole = 'Quality' | 'Production' | 'Purchasing';
+
+export interface NcrBoard {
+  siteId: Id;
+  members: { role: BoardRole; userId: Id }[];
+}
+
+export interface FlowSettings {
+  switching: SwitchingSettings;
+  approvals: ApprovalRules;
+  boards: NcrBoard[];
+}
+
+export type ConcessionStatus = 'Requested' | 'SecondApproval' | 'Approved' | 'Rejected' | 'Withdrawn';
+
+export interface ConcessionQuery {
+  q?: string;
+  siteId?: Id;
+  status?: string;
+  supplierId?: Id;
+  inspectionId?: Id;
+  ncrId?: Id;
+  waitingForMe?: boolean;
+  page?: number;
+  pageSize?: number;
+}
+
+export interface ConcessionListItem {
+  id: Id;
+  number: string;
+  siteId: Id;
+  siteCode: string;
+  itemNo: string;
+  itemName: string;
+  lotNo: string;
+  quantity: number;
+  unit: string;
+  deviation: string;
+  supplierName: string | null;
+  status: ConcessionStatus;
+  validUntil: string | null;
+  expired: boolean;
+  customerApprovalNeeded: boolean;
+  requestedByName: string;
+  createdAt: string;
+}
+
+export interface Concession {
+  id: Id;
+  number: string;
+  siteId: Id;
+  siteCode: string;
+  inspectionId: Id | null;
+  inspectionNumber: string | null;
+  defectId: Id | null;
+  defectDescription: string | null;
+  ncrId: Id | null;
+  ncrNumber: string | null;
+  supplierId: Id | null;
+  supplierName: string | null;
+  itemNo: string;
+  itemName: string;
+  lotNo: string;
+  quantity: number;
+  unit: string;
+  deviation: string;
+  reason: string;
+  validUntil: string | null;
+  validQuantity: number | null;
+  expired: boolean;
+  customerApprovalNeeded: boolean;
+  customerReference: string | null;
+  status: ConcessionStatus;
+  decisionComment: string | null;
+  requestedByName: string;
+  createdAt: string;
+  decidedAt: string | null;
+  secondApprovalNeeded: boolean;
+  approvals: Approval[];
+  history: CapaHistoryEntry[];
+  version: Id;
+  can: { canApprove: boolean; canSecondApprove: boolean; canWithdraw: boolean };
+}
+
+export interface CreateConcessionInput {
+  inspectionId?: Id | null;
+  defectId?: Id | null;
+  ncrId?: Id | null;
+  siteId?: Id | null;
+  supplierId?: Id | null;
+  itemNo?: string | null;
+  itemName?: string | null;
+  lotNo?: string | null;
+  quantity: number;
+  unit?: string | null;
+  deviation: string;
+  reason: string;
+  validUntil?: string | null;
+  validQuantity?: number | null;
+  customerApprovalNeeded: boolean;
+  customerReference?: string | null;
+}
+
+export interface ConcessionDecisionInput {
+  version: Id;
+  decision: 'Approve' | 'Reject';
+  comment?: string | null;
+}
+
+export type NcrStatus = 'Open' | 'InReview' | 'Decided' | 'Closed';
+/** What an NCR can decide (and a board member recommend). */
+export type NcrDisposition = 'UseAsIs' | 'Rework' | 'Scrap' | 'ReturnToSupplier' | 'Sort';
+
+export interface NcrQuery {
+  q?: string;
+  siteId?: Id;
+  status?: string;
+  supplierId?: Id;
+  inspectionId?: Id;
+  defectId?: Id;
+  disposition?: string;
+  reviewByMe?: boolean;
+  page?: number;
+  pageSize?: number;
+}
+
+export interface NcrListItem {
+  id: Id;
+  number: string;
+  siteId: Id;
+  siteCode: string;
+  itemNo: string;
+  itemName: string;
+  orderNo: string;
+  quantity: number;
+  unit: string;
+  location: string;
+  heldSince: string;
+  daysHeld: number;
+  description: string;
+  supplierName: string | null;
+  status: NcrStatus;
+  disposition: NcrDisposition | null;
+  reviewers: number;
+  recommendations: number;
+  waitingForMe: boolean;
+  sharedWithSupplier: boolean;
+  createdAt: string;
+}
+
+export interface NcrReview {
+  id: Id;
+  role: BoardRole;
+  userId: Id;
+  userName: string;
+  recommendation: NcrDisposition | null;
+  comment: string | null;
+  respondedAt: string | null;
+}
+
+export interface Ncr {
+  id: Id;
+  number: string;
+  siteId: Id;
+  siteCode: string;
+  inspectionId: Id | null;
+  inspectionNumber: string | null;
+  defectId: Id | null;
+  defectDescription: string | null;
+  defectSeverity: Severity | null;
+  defectCost: number | null;
+  currency: string | null;
+  supplierId: Id | null;
+  supplierName: string | null;
+  orderNo: string;
+  itemNo: string;
+  itemName: string;
+  quantity: number;
+  unit: string;
+  location: string;
+  heldSince: string;
+  daysHeld: number;
+  description: string;
+  status: NcrStatus;
+  disposition: NcrDisposition | null;
+  decisionComment: string | null;
+  decidedAt: string | null;
+  decidedByName: string | null;
+  concessionId: Id | null;
+  concessionNumber: string | null;
+  concessionStatus: ConcessionStatus | null;
+  capaId: Id | null;
+  capaNumber: string | null;
+  reinspectionId: Id | null;
+  reinspectionNumber: string | null;
+  reinspectionStatus: InspectionStatus | null;
+  reinspectionResult: InspectionResult | null;
+  closureComment: string | null;
+  closedAt: string | null;
+  sharedWithSupplierAt: string | null;
+  createdByName: string;
+  createdAt: string;
+  reviews: NcrReview[];
+  history: CapaHistoryEntry[];
+  version: Id;
+  can: {
+    canEdit: boolean;
+    canStartReview: boolean;
+    canRecommend: boolean;
+    canDecide: boolean;
+    canClose: boolean;
+    canShare: boolean;
+    canRaiseCapa: boolean;
+    canRequestConcession: boolean;
+    canReinspect: boolean;
+  };
+}
+
+export interface CreateNcrInput {
+  defectId?: Id | null;
+  siteId?: Id | null;
+  inspectionId?: Id | null;
+  supplierId?: Id | null;
+  orderNo?: string | null;
+  itemNo?: string | null;
+  itemName?: string | null;
+  quantity?: number | null;
+  unit?: string | null;
+  location: string;
+  heldSince?: string | null;
+  description?: string | null;
+}
+
+export interface UpdateNcrInput {
+  version: Id;
+  quantity: number;
+  unit?: string | null;
+  location: string;
+  heldSince: string;
+  description: string;
+}
+
+export interface SupplierNcr {
+  id: Id;
+  number: string;
+  siteCode: string;
+  inspectionNumber: string | null;
+  orderNo: string;
+  itemNo: string;
+  itemName: string;
+  quantity: number;
+  unit: string;
+  heldSince: string;
+  description: string;
+  status: NcrStatus;
+  disposition: NcrDisposition | null;
+  decidedAt: string | null;
+  sharedAt: string;
 }
 
 export interface SectionScore {
@@ -872,6 +1261,11 @@ export interface InspectionQuery {
   to?: string;
   /** What from/to compare with: started (default) or 'completed' (approved inspections by approval time, as on the dashboards). */
   dateBasis?: DateBasis;
+  /** Release 4 (P01): 'only' re-inspections, 'exclude' originals only. */
+  reinspection?: 'only' | 'exclude';
+  originalInspectionId?: Id;
+  /** Release 4 (P22): inspections waiting for a second approval the user may give. */
+  secondApprovalForMe?: boolean;
   page?: number;
   pageSize?: number;
 }
@@ -918,7 +1312,7 @@ export interface SignatureInput {
 
 // ----- Defects (T10) -----
 
-export const DISPOSITIONS: Disposition[] = ['Hold', 'Accept', 'Rework', 'Reject', 'Scrap', 'ReturnToSupplier'];
+export const DISPOSITIONS: Disposition[] = ['Hold', 'Accept', 'Rework', 'Sort', 'UseAsIs', 'Reject', 'Scrap', 'ReturnToSupplier'];
 
 export interface DefectInput {
   defectTypeId?: Id | null;
@@ -1078,6 +1472,8 @@ export interface QualityDashboard {
   capas: CapaStats;
   /** Release 4 (P13): average score of the scored inspections. */
   score?: ScoreKpi;
+  /** Release 4 (P01): re-inspections completed in the period (not in the KPIs above). */
+  reinspections?: { completed: number; passed: number; passRate: number | null };
 }
 
 export interface ScoreKpi {
@@ -1675,7 +2071,12 @@ export type NotificationType =
   | 'capaClosed'
   | 'capaSupplierUpdate'
   | 'inspectionShared'
-  | 'capaEscalated';
+  | 'capaEscalated'
+  | 'secondApproval'
+  | 'concessionWaiting'
+  | 'concessionDecided'
+  | 'ncrReview'
+  | 'ncrDecided';
 
 export interface NotificationPreference {
   type: NotificationType;

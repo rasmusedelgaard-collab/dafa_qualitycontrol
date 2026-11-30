@@ -61,6 +61,8 @@ interface Data {
   previous: Row[];
   currentDefects: DefectRow[];
   previousDefects: DefectRow[];
+  /** Release 4 (P01): re-inspections completed in the period, counted apart from the KPIs. */
+  currentReinspections: Row[];
 }
 
 type DashboardsApi = Pick<
@@ -78,6 +80,12 @@ const csvFile = (lines: string[], fileName: string) => {
   const csv = '﻿' + lines.join('\r\n') + '\r\n';
   return { blob: new Blob([csv], { type: 'text/csv;charset=utf-8' }), fileName };
 };
+
+/** Re-inspections completed in the period and how many passed (Pass or Conditional pass). */
+function reinspectionStats(rows: Row[]) {
+  const passed = rows.filter((r) => r.kpi.result === 'Pass' || r.kpi.result === 'ConditionalPass').length;
+  return { completed: rows.length, passed, passRate: rows.length ? Math.round((passed / rows.length) * 1000) / 10 : null };
+}
 
 export function dashboardsApi(ctx: MockContext): DashboardsApi {
   const { db } = ctx;
@@ -116,7 +124,7 @@ export function dashboardsApi(ctx: MockContext): DashboardsApi {
     const end = fromDayNumber(to + 1);
     const prevStart = fromDayNumber(prevFrom);
     const completed = scope(query, false).filter((i) => (i.status === 'Approved' || i.status === 'Closed') && i.approvedAt && i.approvedAt >= prevStart && i.approvedAt < end);
-    const rows: Row[] = completed
+    const all: Row[] = completed
       .filter((i) => !query.supplierId || i.supplierId === query.supplierId)
       .map((i) => ({
         i,
@@ -131,6 +139,10 @@ export function dashboardsApi(ctx: MockContext): DashboardsApi {
           defectQuantity: i.defects.reduce((n, d) => n + d.quantity, 0),
         },
       }));
+    // Release 4 (P01): pass rate, first-pass yield and the supplier score count the original
+    // inspection of a lot; re-inspections after rework or sorting are counted apart.
+    const rows = all.filter((r) => !r.i.originalInspectionId);
+    const currentReinspections = all.filter((r) => !!r.i.originalInspectionId && r.kpi.completedAt >= start);
     const defects: DefectRow[] = completed.flatMap((i) => i.defects.filter((d) => !query.supplierId || d.supplierId === query.supplierId).map((d) => ({ d, i, completedAt: i.approvedAt! })));
     return {
       from: start,
@@ -143,6 +155,7 @@ export function dashboardsApi(ctx: MockContext): DashboardsApi {
       previous: rows.filter((r) => r.kpi.completedAt < start),
       currentDefects: defects.filter((r) => r.completedAt >= start),
       previousDefects: defects.filter((r) => r.completedAt < start),
+      currentReinspections,
     };
   };
 
@@ -303,6 +316,7 @@ export function dashboardsApi(ctx: MockContext): DashboardsApi {
       inspectors,
       capas: computeCapaStats(capaRows(query, data).map(capaInput), new Date().toISOString().slice(0, 10), data.start, data.end),
       score: scoreKpi(current, data.previous),
+      reinspections: reinspectionStats(data.currentReinspections),
     };
   };
 

@@ -34,6 +34,13 @@ public sealed partial class AppDbContext
     public DbSet<DocumentLink> DocumentLinks => Set<DocumentLink>();
     public DbSet<DocumentRead> DocumentReads => Set<DocumentRead>();
     public DbSet<InspectionDocument> InspectionDocuments => Set<InspectionDocument>();
+    public DbSet<CapaDiscipline> CapaDisciplines => Set<CapaDiscipline>();
+    public DbSet<Complaint> Complaints => Set<Complaint>();
+    public DbSet<ComplaintInspection> ComplaintInspections => Set<ComplaintInspection>();
+    public DbSet<ComplaintPhoto> ComplaintPhotos => Set<ComplaintPhoto>();
+    public DbSet<SupplierInspection> SupplierInspections => Set<SupplierInspection>();
+    public DbSet<SupplierInspectionAnswer> SupplierInspectionAnswers => Set<SupplierInspectionAnswer>();
+    public DbSet<SupplierInspectionPhoto> SupplierInspectionPhotos => Set<SupplierInspectionPhoto>();
 
     partial void ConfigureDomainConventions(ModelConfigurationBuilder configurationBuilder)
     {
@@ -58,6 +65,10 @@ public sealed partial class AppDbContext
         configurationBuilder.Properties<RevisionChangeKind>().HaveConversion<string>().HaveMaxLength(16);
         configurationBuilder.Properties<DocumentLanguage>().HaveConversion<string>().HaveMaxLength(4);
         configurationBuilder.Properties<DocumentTarget>().HaveConversion<string>().HaveMaxLength(16);
+        configurationBuilder.Properties<DisciplineStatus>().HaveConversion<string>().HaveMaxLength(16);
+        configurationBuilder.Properties<ComplaintStatus>().HaveConversion<string>().HaveMaxLength(16);
+        configurationBuilder.Properties<SelfInspectionStatus>().HaveConversion<string>().HaveMaxLength(16);
+        configurationBuilder.Properties<ReliefKind>().HaveConversion<string>().HaveMaxLength(16);
     }
 
     partial void ConfigureDomain(ModelBuilder modelBuilder)
@@ -358,6 +369,86 @@ public sealed partial class AppDbContext
             e.HasIndex(x => new { x.InspectionId, x.DocumentId }).IsUnique();
             e.HasIndex(x => x.RevisionId);
         });
+        // Release 4, batch H: 8D, customer complaints, supplier self-inspection.
+        modelBuilder.Entity<CapaDiscipline>(e =>
+        {
+            e.ToTable("CapaDisciplines");
+            e.Property(x => x.Text).HasMaxLength(4000);
+            e.Property(x => x.TeamUserIds).HasMaxLength(2000);
+            e.HasIndex(x => new { x.CapaId, x.Step }).IsUnique();
+            e.HasIndex(x => x.OwnerId);
+        });
+        modelBuilder.Entity<Complaint>(e =>
+        {
+            e.ToTable("Complaints");
+            e.Property(x => x.Number).HasMaxLength(20);
+            e.Property(x => x.CustomerName).HasMaxLength(200);
+            e.Property(x => x.CustomerReference).HasMaxLength(100);
+            e.Property(x => x.OrderNo).HasMaxLength(64);
+            e.Property(x => x.ItemNo).HasMaxLength(64);
+            e.Property(x => x.ItemName).HasMaxLength(300);
+            e.Property(x => x.LotNo).HasMaxLength(64);
+            e.Property(x => x.Unit).HasMaxLength(16);
+            e.Property(x => x.Description).HasMaxLength(4000);
+            e.Property(x => x.Response).HasMaxLength(4000);
+            e.Property(x => x.ClosureComment).HasMaxLength(2000);
+            e.Property(x => x.Version).IsConcurrencyToken();
+            e.HasIndex(x => x.Number).IsUnique();
+            e.HasIndex(x => new { x.SiteId, x.Status });
+            e.HasIndex(x => x.OwnerId);
+            e.HasIndex(x => x.CustomerName);
+        });
+        modelBuilder.Entity<ComplaintInspection>(e =>
+        {
+            e.ToTable("ComplaintInspections");
+            e.HasIndex(x => new { x.ComplaintId, x.InspectionId }).IsUnique();
+            e.HasIndex(x => x.InspectionId);
+        });
+        modelBuilder.Entity<ComplaintPhoto>(e =>
+        {
+            e.ToTable("ComplaintPhotos");
+            e.Property(x => x.FileKey).HasMaxLength(300);
+            e.Property(x => x.ContentType).HasMaxLength(100);
+            e.Property(x => x.Caption).HasMaxLength(500);
+            e.HasIndex(x => x.ComplaintId);
+        });
+        modelBuilder.Entity<SupplierInspection>(e =>
+        {
+            e.ToTable("SupplierInspections");
+            e.Property(x => x.Number).HasMaxLength(20);
+            e.Property(x => x.TemplateName).HasMaxLength(200);
+            e.Property(x => x.OrderNo).HasMaxLength(64);
+            e.Property(x => x.ItemNo).HasMaxLength(64);
+            e.Property(x => x.ItemName).HasMaxLength(300);
+            e.Property(x => x.Unit).HasMaxLength(16);
+            e.Property(x => x.Instructions).HasMaxLength(2000);
+            e.Property(x => x.PerformedBy).HasMaxLength(200);
+            e.Property(x => x.SupplierComment).HasMaxLength(2000);
+            e.Property(x => x.ReturnComment).HasMaxLength(2000);
+            e.Property(x => x.ReviewComment).HasMaxLength(2000);
+            e.Property(x => x.Version).IsConcurrencyToken();
+            e.HasIndex(x => x.Number).IsUnique();
+            e.HasIndex(x => new { x.SupplierId, x.Status });
+            e.HasIndex(x => new { x.SiteId, x.Status });
+            e.HasIndex(x => x.OrderNo);
+        });
+        modelBuilder.Entity<SupplierInspectionAnswer>(e =>
+        {
+            e.ToTable("SupplierInspectionAnswers");
+            e.Property(x => x.ItemId).HasMaxLength(64);
+            e.Property(x => x.TextValue).HasMaxLength(4000);
+            e.Property(x => x.Choices).HasMaxLength(2000);
+            e.Property(x => x.Comment).HasMaxLength(2000);
+            e.HasIndex(x => new { x.SupplierInspectionId, x.ItemId }).IsUnique();
+        });
+        modelBuilder.Entity<SupplierInspectionPhoto>(e =>
+        {
+            e.ToTable("SupplierInspectionPhotos");
+            e.Property(x => x.ItemId).HasMaxLength(64);
+            e.Property(x => x.FileKey).HasMaxLength(300);
+            e.Property(x => x.ContentType).HasMaxLength(100);
+            e.HasIndex(x => x.SupplierInspectionId);
+        });
         modelBuilder.Entity<CapaAction>(e =>
         {
             e.ToTable("CapaActions");
@@ -398,6 +489,14 @@ public sealed partial class AppDbContext
                 case Ncr ncr:
                     ncr.Version = Guid.NewGuid();
                     ncr.UpdatedAt = DateTime.UtcNow;
+                    break;
+                case Complaint complaint:
+                    complaint.Version = Guid.NewGuid();
+                    complaint.UpdatedAt = DateTime.UtcNow;
+                    break;
+                case SupplierInspection selfInspection:
+                    selfInspection.Version = Guid.NewGuid();
+                    selfInspection.UpdatedAt = DateTime.UtcNow;
                     break;
                 case AqlSwitchState state:
                     state.Version = Guid.NewGuid();

@@ -11,6 +11,8 @@ import { applySpecifications } from './specifications';
 import { canReinspect, countLot, firstApproval, inspectionFlow, isSecondApprover, notifyFlow, secondApprovalReasons, secondApprovers, stateFor } from './flow';
 import { translate } from '../../i18n';
 import { instructionMissing, instructionsOf, recordInstructions } from './documents';
+import { takeSelfInspection } from './selfInspections';
+import { complaintsOfInspection } from './complaints';
 
 /** What the mock stores: the inspection without derived fields. */
 export interface MockInspection {
@@ -67,6 +69,8 @@ export interface MockInspection {
   switchCounted?: boolean;
   /** Release 4 (P22): why a second approval is needed while it waits for one. */
   secondApprovalReasons?: SecondApprovalReason[];
+  /** Release 4 (P15): the accepted supplier self-inspection this incoming inspection used. */
+  selfInspectionId?: Id | null;
 }
 
 const allItems = (c: TemplateContent) => c.sections.flatMap((s) => s.items);
@@ -105,7 +109,7 @@ export function toDto(db: MockDb, i: MockInspection, u: MockUser): Inspection {
   const site = db.sites.find((s) => s.id === i.siteId)!;
   const name = (id: Id | null) => db.users.find((x) => x.id === id)?.name ?? '';
   const editable = isEditable(i, u);
-  const { samplingSettings: _s, returnCount: _r, ruleAlerts: _ra, originalInspectionId: _o, switchStateId: _ss, switchCounted: _sc, secondApprovalReasons: _sr, approvedById, sharedWithSupplierById, answers, photos, signatures, ...rest } = i;
+  const { samplingSettings: _s, returnCount: _r, ruleAlerts: _ra, originalInspectionId: _o, switchStateId: _ss, switchCounted: _sc, secondApprovalReasons: _sr, selfInspectionId, approvedById, sharedWithSupplierById, answers, photos, signatures, ...rest } = i;
   void _s;
   void _r;
   void _ra;
@@ -113,6 +117,7 @@ export function toDto(db: MockDb, i: MockInspection, u: MockUser): Inspection {
   void _ss;
   void _sc;
   void _sr;
+  const self = selfInspectionId ? db.selfInspections.find((x) => x.id === selfInspectionId) : undefined;
   const { canSecondApprove, canReinspect: reinspectable, ...flow } = inspectionFlow(db, i, u);
   const a = assess(i);
   const visible = (id: string) => !a.state.hiddenItems.has(id);
@@ -134,6 +139,8 @@ export function toDto(db: MockDb, i: MockInspection, u: MockUser): Inspection {
     instructions: instructionsOf(db, i),
     score: a.score,
     specification: i.specification ?? null,
+    selfInspection: self ? { id: self.id, number: self.number, status: self.relief, defectId: null } : null,
+    complaints: u.isExternal ? [] : complaintsOfInspection(db, i.id, u),
     hiddenItemIds: [...a.state.hiddenItems],
     hiddenSectionIds: [...a.state.hiddenSections],
     photoRequiredItemIds: [...a.state.photoRequired].filter(visible),
@@ -340,7 +347,12 @@ export function inspectionsApi(ctx: MockContext): InspectionsApi {
       if (template.sampling.method !== 'None' && !(lot >= 1)) invalid('lotSize', 'Give the lot size: the checklist samples from it.');
       // Release 4 (P06): the supplier's switching state chooses normal, tightened or reduced.
       const state = stateFor(db, type.id, base.supplierId, base.productTypeId, template.sampling);
-      const sampling = computeSampling(template.sampling, Math.ceil(lot), state?.severity ?? null);
+      // Release 4 (P15): an accepted supplier self-inspection of the same order and item is taken by
+      // the incoming inspection; with relief it samples on reduced inspection, outside switching.
+      const taken = type.orderKind === 'Purchase' ? takeSelfInspection(db, base, template.sampling, state?.severity ?? null) : null;
+      const severity = taken?.reduced ? 'Reduced' : (state?.severity ?? null);
+      const stateId = taken?.reduced ? null : (state?.id ?? null);
+      const sampling = computeSampling(template.sampling, Math.ceil(lot), severity);
       const content = normalizeContent(structuredClone(template.content));
       const specification = applySpecifications(db, content, base.productTypeId);
       const year = new Date().getUTCFullYear();
@@ -359,8 +371,9 @@ export function inspectionsApi(ctx: MockContext): InspectionsApi {
         sampling,
         lotSize: lot,
         sampleSize: sampling.sampleSize ?? 0,
-        samplingSeverity: state?.severity ?? null,
-        switchStateId: state?.id ?? null,
+        samplingSeverity: severity,
+        switchStateId: stateId,
+        selfInspectionId: taken?.self.id ?? null,
         inspectorId: u.id,
         status: 'InProgress',
         computedResult: 'Pass',
@@ -383,6 +396,14 @@ export function inspectionsApi(ctx: MockContext): InspectionsApi {
       ctx.audit('Inspection', i.id, 'Created', `Inspection ${i.number} started (${i.templateName} v${i.templateVersion}).`);
       const recorded = recordInstructions(db, i);
       if (recorded) ctx.audit('Inspection', i.id, 'Instructions recorded', `Instructions that apply to ${i.number}: ${recorded}.`);
+      if (taken) {
+        taken.self.usedByInspectionId = i.id;
+        taken.self.updatedAt = nowIso();
+        taken.self.version = newId();
+        const how = taken.self.relief === 'None' ? 'no relief' : taken.reduced ? 'reduced inspection' : 'no relief (tightened or no AQL sampling)';
+        ctx.audit('Inspection', i.id, 'Self-inspection linked', `Inspection ${i.number} uses the supplier self-inspection ${taken.self.number}: ${how}.`);
+        ctx.audit('SupplierInspection', taken.self.id, 'Used', `Self-inspection ${taken.self.number} used by incoming inspection ${i.number}.`);
+      }
       return toDto(db, i, u);
     },
 

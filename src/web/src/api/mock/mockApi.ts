@@ -21,6 +21,11 @@ import { RETENTION_JOB, retentionApi, runRetention } from './retention';
 import { searchApi } from './search';
 import { mockLogoUrl, settingsApi } from './settings';
 import { flowApi, seedFlowDemo } from './flow';
+import { eightDApi } from './eightD';
+import { complaintPhotoUrl, complaintsApi } from './complaints';
+import { selfInspectionPhotoUrl, selfInspectionsApi } from './selfInspections';
+import { galleryApi } from './gallery';
+import { seedRecordsDemo } from './seedRecords';
 import { documentFileUrl, documentsApi, runDocumentReviews, seedDocumentsDemo, supplierDocumentUrl } from './documents';
 
 export interface MockOptions {
@@ -82,6 +87,7 @@ export function createMockApi(options: MockOptions = {}): Api & { ctx: MockConte
     seedSupplierDemo(db);
     seedFlowDemo(db);
     seedDocumentsDemo(db);
+    seedRecordsDemo(db);
   }
   supplierNameOf = (user) => (user.isExternal ? (db.suppliers.find((s) => s.id === user.supplierId)?.name ?? null) : null);
   const latency = options.latencyMs ?? 0;
@@ -177,6 +183,19 @@ export function createMockApi(options: MockOptions = {}): Api & { ctx: MockConte
     ...wrap(defects, {}),
     ...wrap(dashboardsApi(ctx), {}),
     ...wrap(capas, {}),
+    ...wrap(eightDApi(ctx), {}),
+    ...wrap(complaintsApi(ctx), {}),
+    complaintPhotoUrl: (id, photoId) => complaintPhotoUrl(db, db.users.find((x) => x.id === currentId && x.active), id, photoId),
+    ...wrap(selfInspectionsApi(ctx), { allow: ['getSupplierSelfInspections', 'getSupplierSelfInspection', 'answerSelfInspection', 'addSelfInspectionPhoto', 'deleteSelfInspectionPhoto', 'submitSelfInspection'] }),
+    selfInspectionPhotoUrl: (id, photoId) => {
+      const u = db.users.find((x) => x.id === currentId && x.active);
+      return u?.isExternal ? '' : selfInspectionPhotoUrl(db, u, id, photoId);
+    },
+    supplierSelfInspectionPhotoUrl: (id, photoId) => {
+      const u = db.users.find((x) => x.id === currentId && x.active);
+      return u?.isExternal ? selfInspectionPhotoUrl(db, u, id, photoId) : '';
+    },
+    ...wrap(galleryApi(ctx), { allow: ['getSupplierGallery'] }),
     ...wrap(flowApi(ctx), { allow: ['getSupplierNcrs', 'getSupplierNcr'] }),
     ...wrap(documentsApi(ctx), { allow: ['getSupplierDocuments'] }),
     documentFileUrl: (id, revisionId, language) => documentFileUrl(db, db.users.find((x) => x.id === currentId && x.active), id, revisionId, language),

@@ -45,6 +45,13 @@ public interface IAppDbContext
     DbSet<DocumentLink> DocumentLinks { get; }
     DbSet<DocumentRead> DocumentReads { get; }
     DbSet<InspectionDocument> InspectionDocuments { get; }
+    DbSet<CapaDiscipline> CapaDisciplines { get; }
+    DbSet<Complaint> Complaints { get; }
+    DbSet<ComplaintInspection> ComplaintInspections { get; }
+    DbSet<ComplaintPhoto> ComplaintPhotos { get; }
+    DbSet<SupplierInspection> SupplierInspections { get; }
+    DbSet<SupplierInspectionAnswer> SupplierInspectionAnswers { get; }
+    DbSet<SupplierInspectionPhoto> SupplierInspectionPhotos { get; }
 
     Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
 

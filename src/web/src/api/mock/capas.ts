@@ -18,6 +18,7 @@ import { canSeeSite, MAX_PAGE_SIZE, newId, nowIso, type MockDb, type MockUser } 
 import { fail, invalid, type MockContext } from './mockApi';
 import { notifyCapaEscalated } from './supplierNotify';
 import { channels } from './preferences';
+import { canStartEightD, canStopEightD, disciplinesOf, notDone, stepList, type MockDiscipline } from './eightD';
 
 export interface MockCapaAction {
   id: Id;
@@ -62,6 +63,9 @@ export interface MockCapa {
   updatedAt: string;
   version: Id;
   actions: MockCapaAction[];
+  /** Release 4 (P07): worked as an 8D report, with its disciplines. */
+  eightD?: boolean;
+  disciplines?: MockDiscipline[];
 }
 
 /** Reminder window of the job (days before the due date). */
@@ -291,7 +295,8 @@ const KIND_ORDER: Record<CapaActionKind, number> = { Containment: 0, Corrective:
 
 export function toCapaDto(db: MockDb, c: MockCapa, u: MockUser, today: string = todayIso()): Capa {
   const name = (id: Id | null) => db.users.find((x) => x.id === id)?.name ?? '';
-  const { actions, createdById, closedById, ...rest } = c;
+  const { actions, createdById, closedById, disciplines: _d, ...rest } = c;
+  void _d;
   return {
     ...rest,
     siteCode: db.sites.find((s) => s.id === c.siteId)?.code ?? '',
@@ -314,7 +319,9 @@ export function toCapaDto(db: MockDb, c: MockCapa, u: MockUser, today: string = 
         completedByName: completedById ? name(completedById) : null,
       })),
     history: db.audit.filter((a) => a.entityType === 'Capa' && a.entityId === c.id).map((a) => ({ at: a.at, userName: a.userName, action: a.action, text: a.text })),
-    can: capaPermissions(c, u),
+    eightD: !!c.eightD,
+    disciplines: c.eightD ? disciplinesOf(db, c, u, today) : [],
+    can: { ...capaPermissions(c, u), canStartEightD: canStartEightD(c, u), canStopEightD: canStopEightD(c, u) },
   };
 }
 
@@ -635,6 +642,11 @@ export function capasApi(ctx: MockContext): CapasApi {
       if (!c.actions.some((a) => a.kind !== 'Containment')) invalid('actions', 'Add at least one corrective or preventive action.');
       const open = c.actions.filter((a) => !a.completedAt).length;
       if (open > 0) invalid('actions', open === 1 ? 'One action is not done yet.' : `${open} actions are not done yet.`);
+      if (c.eightD) {
+        // Release 4 (P07): D1–D7 of the 8D report are done before verification.
+        const left = notDone(c, 7);
+        if (left.length > 0) invalid('eightD', `Finish the 8D report first: ${stepList(left)} not done.`);
+      }
       const now = nowIso();
       c.status = 'Verification';
       c.startedAt ??= now;
@@ -653,6 +665,7 @@ export function capasApi(ctx: MockContext): CapasApi {
       checkVersion(c, input.version);
       const comment = input.comment?.trim();
       if (!comment) return invalid('comment', 'Verification of effectiveness is required.');
+      if (c.eightD && notDone(c, 8).length > 0) invalid('eightD', `Finish the 8D report first: ${stepList(notDone(c, 8))} not done.`);
       c.status = 'Closed';
       c.closureComment = comment;
       c.closedAt = nowIso();

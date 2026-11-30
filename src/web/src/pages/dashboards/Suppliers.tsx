@@ -11,6 +11,19 @@ import { formatMoney } from '../../lib/format';
 import { dec, pct, RATING_TONE, sortSuppliers, useDashboardFilters, useRatingHint } from './dashboardUtils';
 import { DashboardHead } from './shared';
 
+/** Release 4 (P15): accepted of reviewed self-inspections, and how many failed at incoming inspection anyway. */
+export function SelfScore({ score }: { score: Pick<SupplierScore, 'selfInspections'> }) {
+  const { t } = useI18n();
+  const x = score.selfInspections;
+  if (!x || x.reviewed === 0) return <span className="secondary">–</span>;
+  return (
+    <span className="sup-self" title={t('self.scoreHint')}>
+      {x.accepted}/{x.reviewed}
+      {x.disagreements > 0 ? <span className="sup-critical"> · {t('self.disagreements', { n: x.disagreements })}</span> : null}
+    </span>
+  );
+}
+
 /** The rating as a pill with the score, or a dash without inspections. */
 export function RatingPill({ score }: { score: Pick<SupplierScore, 'rating' | 'score'> }) {
   const { t } = useI18n();
@@ -101,6 +114,8 @@ export function Suppliers() {
       className: 'num nowrap',
       render: (s) => (s.overdueCapas > 0 ? <span className="capa-overdue">{t('sup.capasOverdue', { open: s.openCapas, overdue: s.overdueCapas })}</span> : formatNumber(s.openCapas)),
     },
+    // Release 4 (P15): supplier self-inspections, apart from the score.
+    { key: 'self', header: <span title={t('self.scoreHint')}>{t('self.scoreColumn')}</span>, label: t('self.scoreColumn'), className: 'num nowrap', render: (s) => <SelfScore score={s} /> },
   ];
   const sortOptions: { value: string; label: string }[] = [
     { value: 'score', label: t('sup.sortWorst') },
@@ -165,6 +180,11 @@ export function Suppliers() {
                       <span className={s.overdueCapas > 0 ? 'capa-overdue' : undefined}>
                         {t('sup.capas')}: {s.overdueCapas > 0 ? t('sup.capasOverdue', { open: s.openCapas, overdue: s.overdueCapas }) : formatNumber(s.openCapas)}
                       </span>
+                      {s.selfInspections ? (
+                        <span>
+                          {t('self.scoreColumn')}: <SelfScore score={s} />
+                        </span>
+                      ) : null}
                     </span>
                   </Link>
                 </li>

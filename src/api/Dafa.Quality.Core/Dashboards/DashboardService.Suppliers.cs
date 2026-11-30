@@ -17,8 +17,10 @@ public sealed partial class DashboardService
         var data = await LoadAsync(query, ct);
         var (local, currency) = await CurrencyAsync(query, ct);
         var capas = await CapaRowsAsync(query, data.Profile, data.Period, ct);
+        var self = await SelfInspectionScoresAsync(query, data.Profile, data.Period, ct);
         var ids = data.Current.Select(r => r.SupplierId)
             .Concat(data.CurrentDefects.Select(d => d.SupplierId))
+            .Concat(self.Keys.Select(k => (Guid?)k))
             .Concat(capas.Where(c => c.Capa.Status != CapaStatus.Closed).Select(c => c.SupplierId))
             .Where(id => id.HasValue)
             .Select(id => id!.Value)
@@ -32,7 +34,7 @@ public sealed partial class DashboardService
             To = data.Period.To,
             Currency = currency,
             Suppliers = suppliers
-                .Select(s => Score(s, data.Current, data.CurrentDefects, capas, local, today))
+                .Select(s => WithSelf(Score(s, data.Current, data.CurrentDefects, capas, local, today), self))
                 .OrderBy(s => s.Name, StringComparer.CurrentCulture)
                 .ToList()
         };
@@ -55,6 +57,7 @@ public sealed partial class DashboardService
             ?? throw new NotFoundException("The supplier was not found.");
         var (local, currency) = await CurrencyAsync(query, ct);
         var capas = await CapaRowsAsync(query, data.Profile, data.Period, ct);
+        var self = await SelfInspectionScoresAsync(query, data.Profile, data.Period, ct);
         var period = data.Period;
         return new SupplierDetailDto
         {
@@ -63,7 +66,7 @@ public sealed partial class DashboardService
             PreviousFrom = period.PreviousFrom,
             PreviousTo = period.PreviousTo,
             Currency = currency,
-            Current = Score(supplier, data.Current, data.CurrentDefects, capas, local, Today),
+            Current = WithSelf(Score(supplier, data.Current, data.CurrentDefects, capas, local, Today), self),
             Previous = Kpis(data.Previous),
             PreviousCopq = Copq(data.PreviousDefects, local).Total,
             Trend = Months(period).Select(m =>
@@ -105,5 +108,59 @@ public sealed partial class DashboardService
             Score = score,
             Rating = DashboardMath.SupplierRating(score)
         };
+    }
+
+    private static SupplierScoreDto WithSelf(SupplierScoreDto score, Dictionary<Guid, SelfInspectionScoreDto> self)
+    {
+        score.SelfInspections = self.GetValueOrDefault(score.SupplierId);
+        return score;
+    }
+
+    /// <summary>
+    /// Release 4 (P15): the self-inspections DAFA reviewed in the period, per supplier, shown apart
+    /// from the score (they do not enter the formula). A disagreement is an accepted self-inspection
+    /// whose incoming inspection then failed.
+    /// </summary>
+    private async Task<Dictionary<Guid, SelfInspectionScoreDto>> SelfInspectionScoresAsync(DashboardQuery query, Abstractions.AccessProfile profile, Period period, CancellationToken ct)
+    {
+        var q = _db.SupplierInspections.AsNoTracking()
+            .Where(s => (s.Status == SelfInspectionStatus.Accepted || s.Status == SelfInspectionStatus.Rejected)
+                && s.ReviewedAt != null && s.ReviewedAt >= period.Start && s.ReviewedAt < period.End);
+        if (!profile.SeesAllSites)
+        {
+            var siteIds = profile.SiteIds.ToList();
+            q = q.Where(s => siteIds.Contains(s.SiteId));
+        }
+        if (query.SiteId is Guid siteId)
+        {
+            q = q.Where(s => s.SiteId == siteId);
+        }
+        if (query.SupplierId is Guid supplierId)
+        {
+            q = q.Where(s => s.SupplierId == supplierId);
+        }
+        if (query.ProductTypeId is Guid productTypeId)
+        {
+            q = q.Where(s => s.ProductTypeId == productTypeId);
+        }
+        var rows = await q.Select(s => new
+        {
+            s.SupplierId,
+            s.Status,
+            Failed = s.UsedByInspectionId != null && _db.Inspections.Any(i => i.Id == s.UsedByInspectionId && i.Result == InspectionResult.Fail)
+        }).ToListAsync(ct);
+        return rows.GroupBy(r => r.SupplierId).ToDictionary(g => g.Key, g =>
+        {
+            var accepted = g.Count(r => r.Status == SelfInspectionStatus.Accepted);
+            var reviewed = g.Count();
+            return new SelfInspectionScoreDto
+            {
+                Reviewed = reviewed,
+                Accepted = accepted,
+                Rejected = reviewed - accepted,
+                AcceptanceRate = reviewed == 0 ? null : Math.Round(100.0 * accepted / reviewed, 1),
+                Disagreements = g.Count(r => r.Status == SelfInspectionStatus.Accepted && r.Failed)
+            };
+        });
     }
 }

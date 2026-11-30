@@ -68,6 +68,12 @@ links to product types, inspection types and items, and an **Instructions** card
 where the inspector confirms **I have read this** before submitting. Checklist items can point to a
 page (**How to check**), and suppliers see the documents shared with them.
 
+Release 4 batch H adds an optional **8D report** on a CAPA (D1–D8 with owners, due dates and status,
+gating verification and closing) and a CAPA PDF, a **customer complaint** register (Manage ›
+Complaints) linked to inspections, NCRs and CAPAs with a dashboard tile, **supplier self-inspection**
+before shipment in the supplier portal, reviewed by QC, with a rule (Settings › Self-inspection) that
+reduces the incoming inspection, and a **defect photo gallery** for DAFA users and suppliers.
+
 The final review (T22) added browser security headers and a guard against demo sign-in with
 production settings, updated vulnerable packages, made numbers and dates follow the user's language
 (decimal comma in Danish, Polish and Italian), and translated the remaining sign-in and start-up

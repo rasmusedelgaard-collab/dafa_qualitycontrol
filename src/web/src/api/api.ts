@@ -133,6 +133,20 @@ import type {
   RevisionInput,
   SupplierDocument,
   UpdateDocumentInput,
+  CapaDisciplineInput,
+  Complaint,
+  ComplaintInput,
+  ComplaintLinkKind,
+  ComplaintListItem,
+  ComplaintQuery,
+  CreateSelfInspectionInput,
+  GalleryPhoto,
+  GalleryQuery,
+  SelfInspection,
+  SelfInspectionDecision,
+  SelfInspectionListItem,
+  SelfInspectionQuery,
+  SelfInspectionSettings,
 } from './types';
 
 function firstFieldMessage(problem: ProblemDetails): string | undefined {
@@ -382,6 +396,53 @@ export interface Api {
   /** Shared documents (supplier users). */
   getSupplierDocuments(): Promise<SupplierDocument[]>;
   supplierDocumentUrl(id: Id, language?: string | null, download?: boolean): string;
+
+  // Release 4, batch H (P07): the 8D report on a CAPA and the CAPA PDF
+  startEightD(id: Id, version: Id): Promise<Capa>;
+  stopEightD(id: Id, version: Id): Promise<Capa>;
+  updateDiscipline(id: Id, step: number, input: CapaDisciplineInput): Promise<Capa>;
+  downloadCapaReport(id: Id, language: LanguageCode): Promise<FileDownload>;
+
+  // Release 4, batch H (P18): customer complaints (internal users of the site)
+  getComplaints(query?: ComplaintQuery): Promise<Paged<ComplaintListItem>>;
+  exportComplaints(query?: ComplaintQuery): Promise<FileDownload>;
+  getComplaint(id: Id): Promise<Complaint>;
+  createComplaint(input: ComplaintInput): Promise<Complaint>;
+  updateComplaint(id: Id, input: ComplaintInput): Promise<Complaint>;
+  startComplaint(id: Id, version: Id): Promise<Complaint>;
+  respondComplaint(id: Id, input: { version: Id; justified: boolean | null; response: string }): Promise<Complaint>;
+  closeComplaint(id: Id, input: { version: Id; comment?: string | null }): Promise<Complaint>;
+  reopenComplaint(id: Id, input: { version: Id; comment: string }): Promise<Complaint>;
+  linkComplaint(id: Id, input: { kind: ComplaintLinkKind; number?: string | null; id?: Id | null }): Promise<Complaint>;
+  unlinkComplaint(id: Id, kind: ComplaintLinkKind, targetId?: Id | null): Promise<Complaint>;
+  raiseComplaintCapa(id: Id): Promise<Complaint>;
+  raiseComplaintNcr(id: Id, input: { quantity?: number | null; location?: string | null }): Promise<Complaint>;
+  addComplaintPhoto(id: Id, file: Blob, caption?: string | null): Promise<Complaint>;
+  deleteComplaintPhoto(id: Id, photoId: Id): Promise<Complaint>;
+  complaintPhotoUrl(id: Id, photoId: Id): string;
+
+  // Release 4, batch H (P15): supplier self-inspection (DAFA side, settings and the supplier side)
+  getSelfInspections(query?: SelfInspectionQuery): Promise<Paged<SelfInspectionListItem>>;
+  exportSelfInspections(query?: SelfInspectionQuery): Promise<FileDownload>;
+  getSelfInspection(id: Id): Promise<SelfInspection>;
+  createSelfInspection(input: CreateSelfInspectionInput): Promise<SelfInspection>;
+  reviewSelfInspection(id: Id, input: { version: Id; decision: SelfInspectionDecision; comment?: string | null }): Promise<SelfInspection>;
+  cancelSelfInspection(id: Id, input: { version: Id; comment?: string | null }): Promise<SelfInspection>;
+  selfInspectionPhotoUrl(id: Id, photoId: Id): string;
+  /** Admin: Settings › Self-inspection. */
+  getSelfInspectionSettings(): Promise<SelfInspectionSettings>;
+  saveSelfInspectionSettings(input: SelfInspectionSettings): Promise<SelfInspectionSettings>;
+  getSupplierSelfInspections(query?: SelfInspectionQuery): Promise<Paged<SelfInspectionListItem>>;
+  getSupplierSelfInspection(id: Id): Promise<SelfInspection>;
+  answerSelfInspection(id: Id, itemId: string, input: AnswerInput): Promise<SelfInspection>;
+  addSelfInspectionPhoto(id: Id, file: Blob, itemId?: string | null): Promise<SelfInspection>;
+  deleteSelfInspectionPhoto(id: Id, photoId: Id): Promise<SelfInspection>;
+  supplierSelfInspectionPhotoUrl(id: Id, photoId: Id): string;
+  submitSelfInspection(id: Id, input: { version: Id; performedBy: string; comment?: string | null }): Promise<SelfInspection>;
+
+  // Release 4, batch H (P12): defect photo gallery (internal: their sites; suppliers: shared inspections)
+  getGallery(query?: GalleryQuery): Promise<Paged<GalleryPhoto>>;
+  getSupplierGallery(query?: GalleryQuery): Promise<Paged<GalleryPhoto>>;
 
   // Supplier portal (supplier users only; everything is limited to their own supplier)
   getSupplierSummary(): Promise<SupplierSummary>;

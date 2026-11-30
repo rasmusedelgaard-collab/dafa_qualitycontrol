@@ -265,6 +265,17 @@ public sealed class AuditLogService
         {
             Add("Document", (await _db.Documents.AsNoTracking().Where(d => documentIds.Contains(d.Id)).Select(d => new { d.Id, d.Number, d.Title }).ToListAsync(ct)).Select(x => (x.Id, $"{x.Number} {x.Title}")));
         }
+        // Release 4, batch H.
+        var complaintIds = IdsOf("Complaint");
+        if (complaintIds.Count > 0)
+        {
+            Add("Complaint", (await _db.Complaints.AsNoTracking().Where(c => complaintIds.Contains(c.Id)).Select(c => new { c.Id, c.Number }).ToListAsync(ct)).Select(x => (x.Id, x.Number)));
+        }
+        var selfInspectionIds = IdsOf("SupplierInspection");
+        if (selfInspectionIds.Count > 0)
+        {
+            Add("SupplierInspection", (await _db.SupplierInspections.AsNoTracking().Where(c => selfInspectionIds.Contains(c.Id)).Select(c => new { c.Id, c.Number }).ToListAsync(ct)).Select(x => (x.Id, x.Number)));
+        }
         var sites = await _db.Sites.AsNoTracking().Select(s => new { s.Id, s.Code }).ToListAsync(ct);
         var siteCodes = sites.ToDictionary(s => s.Id, s => s.Code);
         foreach (var site in sites)

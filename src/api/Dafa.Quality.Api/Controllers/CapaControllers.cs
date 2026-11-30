@@ -8,10 +8,34 @@ namespace Dafa.Quality.Api.Controllers;
 public class CapasController : ApiControllerBase
 {
     private readonly CapaService _service;
+    private readonly EightDService _eightD;
+    private readonly CapaReportService _reports;
 
-    public CapasController(CapaService service)
+    public CapasController(CapaService service, EightDService eightD, CapaReportService reports)
     {
         _service = service;
+        _eightD = eightD;
+        _reports = reports;
+    }
+
+    // ----- Release 4 (P07): the 8D report and the CAPA PDF -----
+
+    [HttpPost("{id:guid}/8d")]
+    public Task<CapaDto> StartEightD(Guid id, [FromBody] CapaTransitionInput input, CancellationToken ct) => _eightD.StartAsync(id, input, ct);
+
+    [HttpPost("{id:guid}/8d/stop")]
+    public Task<CapaDto> StopEightD(Guid id, [FromBody] CapaTransitionInput input, CancellationToken ct) => _eightD.StopAsync(id, input, ct);
+
+    [HttpPut("{id:guid}/8d/{step:int}")]
+    public Task<CapaDto> UpdateDiscipline(Guid id, int step, [FromBody] CapaDisciplineInput input, CancellationToken ct) => _eightD.UpdateAsync(id, step, input, ct);
+
+    /// <summary>The CAPA (with its 8D) as PDF; <paramref name="lang"/> is en, da, pl or it.</summary>
+    [HttpGet("{id:guid}/report")]
+    public async Task<IActionResult> Report(Guid id, [FromQuery] string? lang, CancellationToken ct)
+    {
+        var (pdf, fileName) = await _reports.BuildAsync(id, lang, ct);
+        Response.Headers.CacheControl = "private, no-store";
+        return File(pdf, "application/pdf", fileName);
     }
 
     [HttpGet]

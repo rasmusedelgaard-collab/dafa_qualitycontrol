@@ -32,6 +32,7 @@ public sealed partial class DatabaseInitializer
         steps.Add(SeedDemoFlowAsync);
         steps.Add(SeedDemoDocumentsAsync);
         steps.Add(SeedDemoSupplierUsersAsync);
+        steps.Add(SeedDemoRecordsAsync);
     }
 
     /// <summary>

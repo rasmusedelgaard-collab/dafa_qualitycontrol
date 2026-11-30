@@ -448,6 +448,7 @@ public sealed class CapaService
         var actions = await _db.CapaActions.Where(a => a.CapaId == id).ToListAsync(ct);
         Guard.Require(CanDelete(capa, profile, actions), "Only an open CAPA without completed actions can be deleted.");
         _db.CapaActions.RemoveRange(actions);
+        _db.CapaDisciplines.RemoveRange(await _db.CapaDisciplines.Where(d => d.CapaId == id).ToListAsync(ct));
         _db.Capas.Remove(capa);
         _audit.Record("Capa", capa.Id, "Deleted", $"CAPA {capa.Number} deleted: {Short(capa.Title)}.");
         await _db.SaveChangesAsync(ct);
@@ -483,6 +484,12 @@ public sealed class CapaService
         var open = actions.Count(a => a.CompletedAt == null);
         v.Require(open == 0, "actions", open == 1 ? "One action is not done yet." : $"{open} actions are not done yet.");
         v.Require((input.Comment ?? "").Length <= 2000, "comment", "Comment can be at most 2000 characters.");
+        if (capa.EightD)
+        {
+            // Release 4 (P07): D1–D7 of the 8D report are done before verification.
+            var notDone = EightDService.NotDone(await _db.CapaDisciplines.AsNoTracking().Where(d => d.CapaId == id).ToListAsync(ct), 7);
+            v.Require(notDone.Count == 0, "eightD", $"Finish the 8D report first: {EightDService.StepList(notDone)} not done.");
+        }
         v.ThrowIfInvalid();
         var now = _clock.UtcNow;
         capa.Status = CapaStatus.Verification;
@@ -505,6 +512,12 @@ public sealed class CapaService
         CheckVersion(capa, input.Version);
         var v = new Validator();
         v.RequireText(input.Comment, "comment", "Verification of effectiveness", 2000);
+        if (capa.EightD)
+        {
+            // Release 4 (P07): D8 (recognise the team) closes the 8D report.
+            var notDone = EightDService.NotDone(await _db.CapaDisciplines.AsNoTracking().Where(d => d.CapaId == id).ToListAsync(ct), 8);
+            v.Require(notDone.Count == 0, "eightD", $"Finish the 8D report first: {EightDService.StepList(notDone)} not done.");
+        }
         v.ThrowIfInvalid();
         var now = _clock.UtcNow;
         capa.Status = CapaStatus.Closed;
@@ -824,9 +837,14 @@ public sealed class CapaService
     {
         var actions = (await _db.CapaActions.AsNoTracking().Where(a => a.CapaId == c.Id).ToListAsync(ct))
             .OrderBy(a => a.Kind).ThenBy(a => a.CreatedAt).ToList();
+        var disciplines = c.EightD
+            ? await _db.CapaDisciplines.AsNoTracking().Where(d => d.CapaId == c.Id).OrderBy(d => d.Step).ToListAsync(ct)
+            : new List<CapaDiscipline>();
         var site = await _db.Sites.AsNoTracking().FirstAsync(s => s.Id == c.SiteId, ct);
         var names = await UserNamesAsync(actions.Select(a => (Guid?)a.OwnerId).Concat(actions.Select(a => a.CompletedById))
-            .Append(c.OwnerId).Append(c.CreatedById).Append(c.ClosedById), ct);
+            .Append(c.OwnerId).Append(c.CreatedById).Append(c.ClosedById)
+            .Concat(disciplines.Select(d => d.OwnerId)).Concat(disciplines.Select(d => d.CompletedById))
+            .Concat(disciplines.SelectMany(d => EightDService.Ids(d.TeamUserIds)).Select(x => (Guid?)x)), ct);
         var supplierName = c.SupplierId is Guid sid ? await _db.Suppliers.AsNoTracking().Where(s => s.Id == sid).Select(s => s.Name).FirstOrDefaultAsync(ct) : null;
         var inspectionNumber = c.InspectionId is Guid iid ? await _db.Inspections.AsNoTracking().Where(i => i.Id == iid).Select(i => i.Number).FirstOrDefaultAsync(ct) : null;
         var defectDescription = c.DefectId is Guid did ? await _db.Defects.AsNoTracking().Where(d => d.Id == did).Select(d => d.Description).FirstOrDefaultAsync(ct) : null;
@@ -887,8 +905,28 @@ public sealed class CapaService
             Version = c.Version,
             Actions = actionRows,
             History = history.Select(h => new CapaHistoryDto { At = h.At, UserName = h.UserName, Action = h.Action, Text = h.Text }).ToList(),
+            EightD = c.EightD,
+            Disciplines = disciplines.Select(d => new CapaDisciplineDto
+            {
+                Id = d.Id,
+                Step = d.Step,
+                OwnerId = d.OwnerId,
+                OwnerName = d.OwnerId is Guid o ? names.GetValueOrDefault(o) : null,
+                DueDate = d.DueDate,
+                Status = d.Status.ToString(),
+                Text = d.Text,
+                TeamUserIds = EightDService.Ids(d.TeamUserIds),
+                TeamNames = EightDService.Ids(d.TeamUserIds).Select(x => names.GetValueOrDefault(x, "")).Where(n => n.Length > 0).ToList(),
+                Overdue = d.Status != DisciplineStatus.Done && c.Status != CapaStatus.Closed && d.DueDate is DateOnly due && due < today,
+                CompletedAt = d.CompletedAt,
+                CompletedByName = d.CompletedById is Guid cb2 ? names.GetValueOrDefault(cb2) : null,
+                CanEdit = EightDService.CanEditDiscipline(c, d, profile),
+                CanAssign = EightDService.CanAssignDiscipline(c, profile)
+            }).ToList(),
             Can = new CapaPermissionsDto
             {
+                CanStartEightD = EightDService.CanStart(c, profile),
+                CanStopEightD = EightDService.CanStop(c, profile, disciplines),
                 CanEdit = CanEdit(c, profile),
                 CanAssign = CanAssign(c, profile),
                 CanEditActions = CanEditActions(c, profile),

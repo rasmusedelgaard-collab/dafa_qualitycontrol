@@ -3554,3 +3554,234 @@ button.audit-card:focus-visible {
 .doc-actions .link-button {
   align-self: center;
 }
+
+/* ----- Release 4, batch H: 8D report (P07) ----- */
+.eightd-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+}
+.eightd-step {
+  padding: 10px 0 10px 14px;
+  border-left: 3px solid var(--border);
+  min-width: 0;
+}
+.eightd-step + .eightd-step {
+  border-top: 1px solid var(--hairline);
+}
+.eightd-step--done {
+  border-left-color: var(--dot-green);
+}
+.eightd-step--active {
+  border-left-color: var(--primary);
+}
+.eightd-step__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+}
+.eightd-step__pills {
+  display: inline-flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.eightd-step__text {
+  margin: 6px 0 0;
+  overflow-wrap: anywhere;
+}
+.eightd-team {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: 6px 12px;
+}
+.eightd-team legend {
+  margin-bottom: 6px;
+}
+
+/* ----- Customer complaints (P18) and supplier self-inspection (P15) ----- */
+.complaint-link {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.complaint-link > a {
+  font-weight: 600;
+}
+.self-answer {
+  margin: 4px 0 0;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.self-comment {
+  margin: 4px 0 0;
+  overflow-wrap: anywhere;
+}
+.self-order {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-control);
+  background: var(--tint);
+  min-width: 0;
+}
+.self-order p {
+  margin: 2px 0 0;
+}
+.self-order-search {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+}
+.self-order-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--border-soft);
+  border-radius: var(--r-control);
+}
+.self-order-list li + li {
+  border-top: 1px solid var(--hairline);
+}
+.self-order-list li.muted {
+  padding: 10px 12px;
+}
+.self-order-option {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  width: 100%;
+  padding: 10px 12px;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  min-width: 0;
+}
+.self-order-option:hover,
+.self-order-option:focus-visible {
+  background: var(--tint);
+}
+.self-order-option .caption {
+  overflow-wrap: anywhere;
+}
+.self-rules {
+  list-style: none;
+  margin: 0 0 10px;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.self-rule {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 10px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--hairline);
+}
+@media (max-width: 720px) {
+  .self-rule {
+    grid-template-columns: minmax(0, 1fr);
+    align-items: stretch;
+  }
+}
+.sup-self {
+  white-space: nowrap;
+}
+
+/* ----- Defect photo gallery (P12) ----- */
+.gallery-dates {
+  align-items: flex-end;
+}
+.gallery-date {
+  display: inline-flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.gallery-date .input {
+  min-width: 0;
+  width: 160px;
+}
+.gallery-grid {
+  list-style: none;
+  margin: 12px 0 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 12px;
+}
+.gallery-tile {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 1px solid var(--border-soft);
+  border-radius: var(--r-control);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  overflow: hidden;
+}
+.gallery-tile:hover,
+.gallery-tile:focus-visible {
+  border-color: var(--primary);
+}
+.gallery-tile img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+  background: var(--track);
+}
+.gallery-tile__text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 10px 10px;
+  min-width: 0;
+}
+.gallery-tile__top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.gallery-tile__defect {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.gallery-tile .caption {
+  overflow-wrap: anywhere;
+}
+@media (max-width: 720px) {
+  .gallery-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .gallery-date .input {
+    width: 140px;
+  }
+}

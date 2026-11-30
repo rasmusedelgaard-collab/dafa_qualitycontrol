@@ -33,6 +33,12 @@ export function SupplierHome() {
     queryKey: qk.supplier('inspections', 'latest'),
     queryFn: () => api.getSupplierInspections({ pageSize: SHOWN }),
   });
+  // Release 4 (P15): self-inspections DAFA asked for and not submitted yet (same query as the menu badge).
+  const selfToDo = useQuery({
+    queryKey: qk.supplier('self', 'Assigned,InProgress', 'count'),
+    queryFn: () => api.getSupplierSelfInspections({ status: 'Assigned,InProgress', pageSize: 1 }),
+    refetchInterval: 60_000,
+  }).data?.total;
   const s = summary.data;
   const supplier = me.supplierName ?? s?.supplierName ?? '';
 
@@ -56,6 +62,16 @@ export function SupplierHome() {
               <strong>{t('portal.toAnswer')}</strong>
               <span className="caption">{!s ? '…' : s.capasToAnswer > 0 ? t('portal.toAnswerN', { n: s.capasToAnswer }) : t('portal.toAnswerNone')}</span>
               {s && s.openActions > 0 ? <span className="caption">{t('portal.openActionsN', { n: s.openActions })}</span> : null}
+            </span>
+            <Icon name="chevronRight" size={18} />
+          </Link>
+          <Link to="/self-inspections" className="home-attn__item">
+            <span className={`tile${selfToDo ? ' tone-amber' : ''}`} aria-hidden="true">
+              <Icon name="check" />
+            </span>
+            <span className="home-attn__text">
+              <strong>{t('nav.selfInspections')}</strong>
+              <span className="caption">{selfToDo === undefined ? '…' : selfToDo > 0 ? t('self.toDoN', { n: selfToDo }) : t('self.supplierNone')}</span>
             </span>
             <Icon name="chevronRight" size={18} />
           </Link>

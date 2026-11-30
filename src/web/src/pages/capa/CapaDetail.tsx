@@ -13,6 +13,7 @@ import { NotFound } from '../NotFound';
 import { CapaPills } from './CapaCards';
 import { ActionDialog, DoneDialog, EditCapaDialog, EscalationDialog, TransitionDialog } from './CapaDialogs';
 import { canComplete, capaMissing, historyLabel } from './labels';
+import { CapaReportCard, EightDCard } from './EightD';
 
 type Dialog =
   | { kind: 'edit'; focus?: 'rootCause' }
@@ -133,6 +134,8 @@ export function CapaDetail() {
 
           <ActionsCard capa={c} onOpen={setDialog} onReopen={(a) => reopen.mutate(a)} reopening={reopen.isPending ? reopen.variables?.id : undefined} />
 
+          <EightDCard capa={c} onDone={put} onConflict={onConflict} />
+
           {can.canSubmit && missing.length > 0 ? (
             <Card pad className="run-missing">
               <CardTitle>{t('capa.notReady')}</CardTitle>
@@ -148,6 +151,7 @@ export function CapaDetail() {
         <div className="capa-side">
           <FactsCard capa={c} />
           <EscalationCard capa={c} onEscalate={() => setDialog({ kind: 'escalate' })} />
+          <CapaReportCard capa={c} />
           <HistoryCard capa={c} />
         </div>
       </div>

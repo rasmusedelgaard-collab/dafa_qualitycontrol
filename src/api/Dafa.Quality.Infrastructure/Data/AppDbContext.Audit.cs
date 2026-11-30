@@ -25,7 +25,9 @@ public sealed partial class AppDbContext
         ["InspectionType"] = typeof(InspectionType),
         ["DefectCategory"] = typeof(DefectCategory),
         ["DefectType"] = typeof(DefectType),
-        ["Document"] = typeof(InstructionDocument)
+        ["Document"] = typeof(InstructionDocument),
+        ["Complaint"] = typeof(Complaint),
+        ["SupplierInspection"] = typeof(SupplierInspection)
     };
 
     /// <summary>Technical or bulky fields that are not shown as before/after.</summary>

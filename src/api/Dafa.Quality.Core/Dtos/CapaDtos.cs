@@ -61,6 +61,10 @@ public sealed class CapaPermissionsDto
     /// <summary>Close (effective) or return to in progress (QC manager of the site or admin).</summary>
     public bool CanVerify { get; set; }
     public bool CanDelete { get; set; }
+    /// <summary>Release 4 (P07): switch the 8D report on (owner, QC manager of the site, admin).</summary>
+    public bool CanStartEightD { get; set; }
+    /// <summary>Switch the 8D report off again (QC manager of the site or admin, while no discipline is done).</summary>
+    public bool CanStopEightD { get; set; }
 }
 
 public sealed class CapaHistoryDto
@@ -112,7 +116,43 @@ public sealed class CapaDto
     public List<CapaActionDto> Actions { get; set; } = new();
     /// <summary>The audit trail of this CAPA, newest first.</summary>
     public List<CapaHistoryDto> History { get; set; } = new();
+    /// <summary>Release 4 (P07): the CAPA is worked as an 8D report.</summary>
+    public bool EightD { get; set; }
+    /// <summary>D1 … D8 when <see cref="EightD"/> is on.</summary>
+    public List<CapaDisciplineDto> Disciplines { get; set; } = new();
     public CapaPermissionsDto Can { get; set; } = new();
+}
+
+/// <summary>Release 4 (P07): one discipline of an 8D report.</summary>
+public sealed class CapaDisciplineDto
+{
+    public Guid Id { get; set; }
+    /// <summary>1 … 8.</summary>
+    public int Step { get; set; }
+    public Guid? OwnerId { get; set; }
+    public string? OwnerName { get; set; }
+    public DateOnly? DueDate { get; set; }
+    /// <summary>NotStarted, InProgress or Done.</summary>
+    public string Status { get; set; } = "NotStarted";
+    public string? Text { get; set; }
+    /// <summary>D1: the team.</summary>
+    public List<Guid> TeamUserIds { get; set; } = new();
+    public List<string> TeamNames { get; set; } = new();
+    public bool Overdue { get; set; }
+    public DateTime? CompletedAt { get; set; }
+    public string? CompletedByName { get; set; }
+    /// <summary>The signed-in user may change this discipline (text and status; owner and due date need <see cref="CanAssign"/>).</summary>
+    public bool CanEdit { get; set; }
+    public bool CanAssign { get; set; }
+}
+
+public sealed class CapaDisciplineInput
+{
+    public string? Text { get; set; }
+    public string? Status { get; set; }
+    public Guid? OwnerId { get; set; }
+    public DateOnly? DueDate { get; set; }
+    public List<Guid>? TeamUserIds { get; set; }
 }
 
 public sealed class CapaQuery

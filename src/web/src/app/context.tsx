@@ -39,6 +39,10 @@ export const qk = {
   /** Release 4 (D1): instruction documents. */
   documents: (...rest: unknown[]) => ['documents', ...rest] as const,
   sampling: (...rest: unknown[]) => ['sampling', ...rest] as const,
+  /** Release 4, batch H: customer complaints, supplier self-inspections and the defect photo gallery. */
+  complaints: (...rest: unknown[]) => ['complaints', ...rest] as const,
+  selfInspections: (...rest: unknown[]) => ['self-inspections', ...rest] as const,
+  gallery: (...rest: unknown[]) => ['gallery', ...rest] as const,
   admin: (resource: string, ...rest: unknown[]) => ['admin', resource, ...rest] as const,
 };
 
@@ -121,6 +125,14 @@ export function permissions(me: Me) {
     /** Release 4: NCRs and concessions are read by every internal user of the site; inspectors and production raise them. */
     canSeeNcr: !me.isExternal && !has('Supplier'),
     canRaiseNcr: has('Inspector') || has('ProductionUser') || has('QcManager') || isAdmin,
+    /** Release 4 (P18): every internal user reads the complaints of their sites; those who inspect log them. */
+    canSeeComplaints: !me.isExternal,
+    canLogComplaint: has('Inspector') || has('ProductionUser') || has('QcManager') || isAdmin,
+    /** Release 4 (P15): everyone internal reads self-inspections of their sites; QC managers and admins assign and review. */
+    canSeeSelfInspections: !me.isExternal,
+    canAssignSelfInspection: has('QcManager') || isAdmin,
+    /** Release 4 (P12): the defect photo gallery (internal users by site, supplier users their own lots). */
+    canSeeGallery: true,
     /** Supplier users (R3): the supplier portal only. */
     isSupplier: me.isExternal && me.roles.includes('Supplier'),
   };

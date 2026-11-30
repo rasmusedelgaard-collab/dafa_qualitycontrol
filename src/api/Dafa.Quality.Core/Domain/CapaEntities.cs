@@ -64,6 +64,8 @@ public sealed class Capa
     public DateTime? SubmittedAt { get; set; }
     public DateTime? ClosedAt { get; set; }
     public Guid? ClosedById { get; set; }
+    /// <summary>Release 4 (P07): the CAPA is worked as an 8D report (disciplines in CapaDisciplines).</summary>
+    public bool EightD { get; set; }
     public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
     /// <summary>Optimistic concurrency token, replaced on every save.</summary>
     public Guid Version { get; set; } = Guid.NewGuid();

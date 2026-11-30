@@ -34,6 +34,11 @@ const NcrList = lazyPage(() => import('./pages/flow/NcrList').then((m) => m.NcrL
 const NcrDetail = lazyPage(() => import('./pages/flow/NcrDetail').then((m) => m.NcrDetail));
 const ConcessionList = lazyPage(() => import('./pages/flow/Concessions').then((m) => m.ConcessionList));
 const ConcessionDetail = lazyPage(() => import('./pages/flow/Concessions').then((m) => m.ConcessionDetail));
+const ComplaintList = lazyPage(() => import('./pages/records/ComplaintList').then((m) => m.ComplaintList));
+const ComplaintDetail = lazyPage(() => import('./pages/records/ComplaintDetail').then((m) => m.ComplaintDetail));
+const SelfInspectionList = lazyPage(() => import('./pages/records/SelfInspections').then((m) => m.SelfInspectionList));
+const SelfInspectionDetail = lazyPage(() => import('./pages/records/SelfInspections').then((m) => m.SelfInspectionDetail));
+const Gallery = lazyPage(() => import('./pages/records/Gallery').then((m) => m.Gallery));
 const Settings = lazyPage(() => import('./pages/settings/Settings').then((m) => m.Settings));
 // Supplier users (R3): their own, reduced set of pages on the same addresses.
 const SupplierHome = lazyPage(() => import('./pages/supplier/SupplierHome').then((m) => m.SupplierHome));
@@ -45,6 +50,8 @@ const SupplierCapaDetail = lazyPage(() => import('./pages/supplier/SupplierCapas
 const SupplierNcrList = lazyPage(() => import('./pages/supplier/SupplierNcrs').then((m) => m.SupplierNcrList));
 const SupplierNcrDetail = lazyPage(() => import('./pages/supplier/SupplierNcrs').then((m) => m.SupplierNcrDetail));
 const SupplierDocumentList = lazyPage(() => import('./pages/supplier/SupplierDocuments').then((m) => m.SupplierDocumentList));
+const SupplierSelfInspectionList = lazyPage(() => import('./pages/supplier/SupplierSelfInspections').then((m) => m.SupplierSelfInspectionList));
+const SupplierSelfInspectionDetail = lazyPage(() => import('./pages/supplier/SupplierSelfInspections').then((m) => m.SupplierSelfInspectionDetail));
 
 /**
  * A supplier user gets the supplier pages on the same addresses as DAFA users (/inspections/:id,
@@ -65,6 +72,9 @@ function SupplierRoutes() {
         <Route path="/ncr" element={<SupplierNcrList />} />
         <Route path="/ncr/:id" element={<SupplierNcrDetail />} />
         <Route path="/documents" element={<SupplierDocumentList />} />
+        <Route path="/self-inspections" element={<SupplierSelfInspectionList />} />
+        <Route path="/self-inspections/:id" element={<SupplierSelfInspectionDetail />} />
+        <Route path="/gallery" element={<Gallery />} />
         <Route path="*" element={<NotFound />} />
       </Route>
     </Routes>
@@ -142,6 +152,11 @@ function SignedOutApp() {
                   <Route path="/ncr/:id" element={<NcrDetail />} />
                   <Route path="/concessions" element={<ConcessionList />} />
                   <Route path="/concessions/:id" element={<ConcessionDetail />} />
+                  <Route path="/complaints" element={<ComplaintList />} />
+                  <Route path="/complaints/:id" element={<ComplaintDetail />} />
+                  <Route path="/self-inspections" element={<SelfInspectionList />} />
+                  <Route path="/self-inspections/:id" element={<SelfInspectionDetail />} />
+                  <Route path="/gallery" element={<Gallery />} />
                   <Route path="/dashboards" element={<Dashboards />} />
                   <Route path="/dashboards/copq" element={<Copq />} />
                   <Route path="/suppliers" element={<Suppliers />} />

@@ -8,6 +8,7 @@ import { seedDefectCatalogue, seedInspectionTypes, seedProductTypes, seedSupplie
 import { seedSpecs } from './specifications';
 import { emptyFlow } from './flow';
 import { emptyDocs } from './documents';
+import { SELF_DEFAULTS } from './selfInspections';
 
 export const SITE_IDS = {
   DK: '5a000000-0000-4000-8000-000000000001',
@@ -117,6 +118,9 @@ export function seedDb(): MockDb {
     specs: {},
     flow: emptyFlow(),
     docs: emptyDocs(),
+    complaints: [],
+    selfInspections: [],
+    selfSettings: { ...SELF_DEFAULTS, rules: [] },
   };
   // The item master of the demo orders, as if typed in by hand (like QualitySeed.SeedDemoItemsAsync).
   db.items = [

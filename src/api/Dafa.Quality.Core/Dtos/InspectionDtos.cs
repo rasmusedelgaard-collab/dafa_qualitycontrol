@@ -25,6 +25,11 @@ public sealed class InspectionSummaryDto
     public int DefectCount { get; set; }
     /// <summary>Release 4 (P13): the score in percent, for checklists that score.</summary>
     public decimal? Score { get; set; }
+    /// <summary>Release 4 (P01): set on a re-inspection: the original inspection of the lot.</summary>
+    public Guid? OriginalInspectionId { get; set; }
+    public string? OriginalNumber { get; set; }
+    /// <summary>Release 4 (P06): Normal, Tightened or Reduced when switching rules applied.</summary>
+    public string? SamplingSeverity { get; set; }
     public DateTime CreatedAt { get; set; }
     public DateTime? SubmittedAt { get; set; }
     public DateTime? ApprovedAt { get; set; }
@@ -135,6 +140,10 @@ public sealed class InspectionPermissionsDto
     public bool CanDelete { get; set; }
     /// <summary>Share the approved result with the supplier, or take it back (R3).</summary>
     public bool CanShare { get; set; }
+    /// <summary>Release 4 (P22): give (or refuse, by returning) the second approval.</summary>
+    public bool CanSecondApprove { get; set; }
+    /// <summary>Release 4 (P01): start a re-inspection after rework or sorting.</summary>
+    public bool CanReinspect { get; set; }
 }
 
 public sealed class InspectionDto
@@ -196,6 +205,21 @@ public sealed class InspectionDto
     public InspectionSpecDto? Specification { get; set; }
     /// <summary>Why the inspection cannot be submitted yet (empty when it can).</summary>
     public List<string> Missing { get; set; } = new();
+    /// <summary>Release 4 (P01): the original inspection when this is a re-inspection.</summary>
+    public LinkedInspectionDto? Original { get; set; }
+    /// <summary>Release 4 (P01): re-inspections of this (original) inspection, oldest first.</summary>
+    public List<LinkedInspectionDto> Reinspections { get; set; } = new();
+    /// <summary>Release 4 (P06): Normal, Tightened or Reduced when the supplier's switching state chose the plan.</summary>
+    public string? SamplingSeverity { get; set; }
+    /// <summary>Release 4 (P06): the switching state says inspection should be discontinued (five lots rejected on tightened).</summary>
+    public bool SamplingDiscontinued { get; set; }
+    /// <summary>Release 4 (P22): why a second approval is needed (rule ids), while it waits for it.</summary>
+    public List<string> SecondApprovalReasons { get; set; } = new();
+    /// <summary>Release 4 (P22): the approval steps that count (first and second), oldest first.</summary>
+    public List<ApprovalDto> Approvals { get; set; } = new();
+    /// <summary>Release 4: NCRs and concessions linked to the inspection.</summary>
+    public List<LinkedRecordDto> Ncrs { get; set; } = new();
+    public List<LinkedRecordDto> Concessions { get; set; } = new();
     public InspectionPermissionsDto Can { get; set; } = new();
 }
 
@@ -220,6 +244,12 @@ public sealed class InspectionQuery
     /// approved, approved and closed inspections only (the dashboards' period, for their drill-down).
     /// </summary>
     public string? DateBasis { get; set; }
+    /// <summary>Release 4 (P01): "only" = re-inspections, "exclude" = original inspections only.</summary>
+    public string? Reinspection { get; set; }
+    /// <summary>Release 4 (P01): the re-inspections of one original inspection.</summary>
+    public Guid? OriginalInspectionId { get; set; }
+    /// <summary>Release 4 (P22): inspections waiting for a second approval the user may give.</summary>
+    public bool SecondApprovalForMe { get; set; }
     public int Page { get; set; } = 1;
     public int PageSize { get; set; } = 25;
 }

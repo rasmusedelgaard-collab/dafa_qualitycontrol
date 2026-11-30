@@ -24,7 +24,9 @@ public enum InspectionStatus
     Submitted,
     Returned,
     Approved,
-    Closed
+    Closed,
+    /// <summary>Release 4 (P22): approved once; a rule asks for a second approval before it is final.</summary>
+    SecondApproval
 }
 
 public enum InspectionResult
@@ -42,7 +44,11 @@ public enum Disposition
     Hold,
     Reject,
     Scrap,
-    ReturnToSupplier
+    ReturnToSupplier,
+    /// <summary>Release 4 (P22/P14): use the material although it is outside specification (needs a concession).</summary>
+    UseAsIs,
+    /// <summary>Release 4 (P14): sort the lot (100 % check) and keep the good parts.</summary>
+    Sort
 }
 
 public enum TemplateStatus
@@ -302,6 +308,19 @@ public sealed class Inspection
     /// <summary>Released to the supplier (R3): the supplier's users can read the result from then on.</summary>
     public DateTime? SharedWithSupplierAt { get; set; }
     public Guid? SharedWithSupplierById { get; set; }
+    /// <summary>
+    /// Release 4 (P01): set on a re-inspection after rework or sorting: the first (original)
+    /// inspection of the lot. KPIs count the original's result as the first-time result.
+    /// </summary>
+    public Guid? OriginalInspectionId { get; set; }
+    /// <summary>Release 4 (P06): the ISO 2859-1 severity the sample was drawn with when switching rules applied.</summary>
+    public AqlSeverity? SamplingSeverity { get; set; }
+    /// <summary>Release 4 (P06): the switching state the lot counts in (null: switching did not apply).</summary>
+    public Guid? SwitchStateId { get; set; }
+    /// <summary>Release 4 (P06): the lot's result has been counted in its switching state.</summary>
+    public bool SwitchCounted { get; set; }
+    /// <summary>Release 4 (P22): why a second approval is needed (comma-separated rule ids), null when not.</summary>
+    public string? SecondApprovalReasons { get; set; }
     public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
     /// <summary>Optimistic concurrency token, replaced on every save.</summary>
     public Guid Version { get; set; } = Guid.NewGuid();

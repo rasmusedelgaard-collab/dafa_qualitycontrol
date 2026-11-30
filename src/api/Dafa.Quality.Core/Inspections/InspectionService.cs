@@ -23,9 +23,16 @@ public sealed class InspectionService
     private readonly IClock _clock;
     private readonly IFileStore _files;
     private readonly SupplierNotifier _supplierNotifier;
+    private readonly Flow.SwitchingService _switching;
+    private readonly Flow.FlowSettingsService _flowSettings;
+    private readonly FlowNotifier _flowNotifier;
 
-    public InspectionService(IAppDbContext db, ICurrentUser currentUser, AuditService audit, InspectionNotifier notifier, IClock clock, IFileStore files, SupplierNotifier supplierNotifier)
+    public InspectionService(IAppDbContext db, ICurrentUser currentUser, AuditService audit, InspectionNotifier notifier, IClock clock, IFileStore files, SupplierNotifier supplierNotifier,
+        Flow.SwitchingService switching, Flow.FlowSettingsService flowSettings, FlowNotifier flowNotifier)
     {
+        _switching = switching;
+        _flowSettings = flowSettings;
+        _flowNotifier = flowNotifier;
         _files = files;
         _supplierNotifier = supplierNotifier;
         _db = db;
@@ -40,7 +47,7 @@ public sealed class InspectionService
     public async Task<Paged<InspectionSummaryDto>> ListAsync(InspectionQuery query, CancellationToken ct)
     {
         var profile = await InternalAsync(ct);
-        var q = Filter(query, profile);
+        var q = Filter(query, profile, await _flowSettings.ApprovalRulesAsync(ct));
         var page = Math.Max(1, query.Page);
         var size = Math.Clamp(query.PageSize, 1, Paging.MaxPageSize);
         var total = await q.CountAsync(ct);
@@ -52,6 +59,8 @@ public sealed class InspectionService
         var names = await UserNamesAsync(rows.Select(r => (Guid?)r.InspectorId), ct);
         var supplierIds = rows.Where(r => r.SupplierId.HasValue).Select(r => r.SupplierId!.Value).Distinct().ToList();
         var suppliers = await _db.Suppliers.AsNoTracking().Where(s => supplierIds.Contains(s.Id)).ToDictionaryAsync(s => s.Id, s => s.Name, ct);
+        var originalIds = rows.Where(r => r.OriginalInspectionId.HasValue).Select(r => r.OriginalInspectionId!.Value).Distinct().ToList();
+        var originals = await _db.Inspections.AsNoTracking().Where(i => originalIds.Contains(i.Id)).ToDictionaryAsync(i => i.Id, i => i.Number, ct);
         return new Paged<InspectionSummaryDto>
         {
             Page = page,
@@ -79,6 +88,9 @@ public sealed class InspectionService
                 Result = i.Result.ToString(),
                 DefectCount = defectCounts.GetValueOrDefault(i.Id),
                 Score = i.Score,
+                OriginalInspectionId = i.OriginalInspectionId,
+                OriginalNumber = i.OriginalInspectionId is Guid oid ? originals.GetValueOrDefault(oid) : null,
+                SamplingSeverity = i.SamplingSeverity?.ToString(),
                 CreatedAt = i.CreatedAt,
                 SubmittedAt = i.SubmittedAt,
                 ApprovedAt = i.ApprovedAt
@@ -87,9 +99,34 @@ public sealed class InspectionService
     }
 
     /// <summary>The inspections the user can see, filtered as the register and the CSV export ask.</summary>
-    private IQueryable<Inspection> Filter(InspectionQuery query, AccessProfile profile)
+    private IQueryable<Inspection> Filter(InspectionQuery query, AccessProfile profile, Flow.ApprovalRules rules)
     {
         var q = _db.Inspections.AsNoTracking();
+        // Release 4 (P01): only re-inspections, or only original (first) inspections.
+        if (string.Equals(query.Reinspection, "only", StringComparison.OrdinalIgnoreCase))
+        {
+            q = q.Where(i => i.OriginalInspectionId != null);
+        }
+        else if (string.Equals(query.Reinspection, "exclude", StringComparison.OrdinalIgnoreCase))
+        {
+            q = q.Where(i => i.OriginalInspectionId == null);
+        }
+        if (query.OriginalInspectionId is Guid originalId)
+        {
+            q = q.Where(i => i.OriginalInspectionId == originalId);
+        }
+        // Release 4 (P22): inspections waiting for a second approval this user may give.
+        if (query.SecondApprovalForMe)
+        {
+            var me = profile.UserId;
+            var eligible = profile.IsAdmin || (rules.ApproverMode == "Users"
+                ? rules.ApproverUserIds.Contains(me)
+                : Enum.TryParse<AppRole>(rules.ApproverRole, out var role) && profile.Has(role));
+            q = eligible
+                ? q.Where(i => i.Status == InspectionStatus.SecondApproval
+                    && !_db.Approvals.Any(a => a.EntityType == "Inspection" && a.EntityId == i.Id && a.Level == 1 && !a.Superseded && a.UserId == me))
+                : q.Where(i => false);
+        }
         if (!profile.SeesAllSites)
         {
             var ids = profile.SiteIds.ToList();
@@ -172,7 +209,7 @@ public sealed class InspectionService
     {
         const int max = 10_000;
         var profile = await InternalAsync(ct);
-        var rows = await Filter(query, profile).OrderByDescending(i => i.CreatedAt).Take(max).ToListAsync(ct);
+        var rows = await Filter(query, profile, await _flowSettings.ApprovalRulesAsync(ct)).OrderByDescending(i => i.CreatedAt).Take(max).ToListAsync(ct);
         var ids = rows.Select(r => r.Id).ToList();
         var defects = await _db.Defects.AsNoTracking().Where(d => ids.Contains(d.InspectionId)).Select(d => new { d.InspectionId, d.Quantity, d.CostDkk }).ToListAsync(ct);
         var byInspection = defects.GroupBy(d => d.InspectionId).ToDictionary(g => g.Key, g => (Count: g.Count(), Quantity: g.Sum(x => x.Quantity), Cost: g.Sum(x => x.CostDkk)));
@@ -181,6 +218,8 @@ public sealed class InspectionService
         var names = await UserNamesAsync(rows.Select(r => (Guid?)r.InspectorId).Concat(rows.Select(r => r.ApprovedById)), ct);
         var supplierIds = rows.Where(r => r.SupplierId.HasValue).Select(r => r.SupplierId!.Value).Distinct().ToList();
         var suppliers = await _db.Suppliers.AsNoTracking().Where(s => supplierIds.Contains(s.Id)).ToDictionaryAsync(s => s.Id, s => s.Name, ct);
+        var originalIds = rows.Where(r => r.OriginalInspectionId.HasValue).Select(r => r.OriginalInspectionId!.Value).Distinct().ToList();
+        var originals = await _db.Inspections.AsNoTracking().Where(i => originalIds.Contains(i.Id)).ToDictionaryAsync(i => i.Id, i => i.Number, ct);
 
         var sb = new System.Text.StringBuilder();
         static string Cell(string? v)
@@ -195,7 +234,7 @@ public sealed class InspectionService
         }
         static string Num(decimal v) => v.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
         static string Time(DateTime? t) => t?.ToString("yyyy-MM-dd HH:mm", System.Globalization.CultureInfo.InvariantCulture) ?? "";
-        sb.AppendLine(string.Join(';', new[] { "Number", "Site", "Inspection type", "Status", "Result", "Computed result", "Order kind", "Order", "Item no", "Item name", "Supplier", "Customer", "Checklist", "Checklist version", "Lot size", "Sample size", "Defects", "Defect quantity", "Cost of poor quality (DKK)", "Score (%)", "Inspector", "Created (UTC)", "Submitted (UTC)", "Approved (UTC)", "Approved by", "Override comment" }));
+        sb.AppendLine(string.Join(';', new[] { "Number", "Site", "Inspection type", "Status", "Result", "Computed result", "Order kind", "Order", "Item no", "Item name", "Supplier", "Customer", "Checklist", "Checklist version", "Lot size", "Sample size", "Defects", "Defect quantity", "Cost of poor quality (DKK)", "Score (%)", "Inspector", "Created (UTC)", "Submitted (UTC)", "Approved (UTC)", "Approved by", "Override comment", "Re-inspection of", "Sampling severity" }));
         foreach (var i in rows)
         {
             var d = byInspection.GetValueOrDefault(i.Id);
@@ -205,7 +244,8 @@ public sealed class InspectionService
                 i.OrderKind.ToString(), Cell(i.OrderNo), Cell(i.ItemNo), Cell(i.ItemName), Cell(i.SupplierId is Guid sid ? suppliers.GetValueOrDefault(sid) : null), Cell(i.CustomerName),
                 Cell(i.TemplateName), i.TemplateVersion.ToString(System.Globalization.CultureInfo.InvariantCulture), Num(i.LotSize), Num(i.SampleSize),
                 d.Count.ToString(System.Globalization.CultureInfo.InvariantCulture), Num(d.Quantity), Num(Math.Round(d.Cost, 2)), i.Score is decimal score ? score.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) : "",
-                Cell(names.GetValueOrDefault(i.InspectorId)), Time(i.CreatedAt), Time(i.SubmittedAt), Time(i.ApprovedAt), Cell(i.ApprovedById is Guid aid ? names.GetValueOrDefault(aid) : null), Cell(i.OverrideComment)
+                Cell(names.GetValueOrDefault(i.InspectorId)), Time(i.CreatedAt), Time(i.SubmittedAt), Time(i.ApprovedAt), Cell(i.ApprovedById is Guid aid ? names.GetValueOrDefault(aid) : null), Cell(i.OverrideComment),
+                Cell(i.OriginalInspectionId is Guid oid ? originals.GetValueOrDefault(oid) : null), i.SamplingSeverity?.ToString() ?? ""
             }));
         }
         var bom = System.Text.Encoding.UTF8.GetPreamble();
@@ -316,6 +356,16 @@ public sealed class InspectionService
         v.Require(lot >= 0 && lot <= 100_000_000, "lotSize", "Lot size must be between 0 and 100,000,000.");
         v.Require(settings.Method == "None" || lot >= 1, "lotSize", "Give the lot size: the checklist samples from it.");
         v.ThrowIfInvalid();
+        // Release 4 (P06): the supplier's switching state decides normal, tightened or reduced
+        // inspection; the severity is copied onto the inspection.
+        var state = await _switching.StateForAsync(type.Id, inspection.SupplierId, inspection.ProductTypeId, settings, ct);
+        if (state is not null)
+        {
+            inspection.SwitchStateId = state.Id;
+            inspection.SamplingSeverity = state.Severity;
+            // A new state is saved first, so a retry of the number below cannot lose it.
+            await _db.SaveChangesAsync(ct);
+        }
         ApplyLot(inspection, settings, lot);
         // Release 4 (P05): bound measurements take the limits of the product type's specification,
         // copied now so later changes to the specification do not alter this inspection.
@@ -362,7 +412,7 @@ public sealed class InspectionService
     private static void ApplyLot(Inspection inspection, SamplingSettingsDto settings, decimal lot)
     {
         inspection.LotSize = lot;
-        var plan = SamplingCalculator.Compute(settings, (int)Math.Min(int.MaxValue, Math.Ceiling(lot)));
+        var plan = SamplingCalculator.Compute(settings, (int)Math.Min(int.MaxValue, Math.Ceiling(lot)), inspection.SamplingSeverity);
         inspection.SampleSize = plan.SampleSize ?? 0;
         inspection.SamplingPlanJson = JsonSerializer.Serialize(plan, TemplateContent.Json);
     }
@@ -524,6 +574,7 @@ public sealed class InspectionService
         inspection.SubmittedAt = now;
         inspection.UpdatedAt = now;
         inspection.ReturnComment = null;
+        inspection.SecondApprovalReasons = null;
         inspection.Result = inspection.ComputedResult;
         if (type.RequiresApproval)
         {
@@ -538,6 +589,7 @@ public sealed class InspectionService
             {
                 await _notifier.FailedAsync(inspection, profile, ct);
             }
+            await _switching.CountLotAsync(inspection, ct);
         }
         _audit.Record("Inspection", inspection.Id, "Submitted", $"Inspection {inspection.Number} submitted, result {Label(inspection.Result)}.");
         await _db.SaveChangesAsync(ct);
@@ -587,10 +639,21 @@ public sealed class InspectionService
 
     // ----- Approve, return, delete -----
 
+    /// <summary>
+    /// Approves a submitted inspection (first approval), or gives the second approval (Release 4,
+    /// P22). The first approval becomes final unless a rule of Settings › Approvals asks for a
+    /// second one (result changed to a better one, a critical defect, a defect used as is); then the
+    /// inspection waits in "second approval" for another person the rule names.
+    /// </summary>
     public async Task<InspectionDto> ApproveAsync(Guid id, ApproveInput input, CancellationToken ct)
     {
         var profile = await InternalAsync(ct);
         var inspection = await FindVisibleAsync(id, profile, ct, track: true);
+        var rules = await _flowSettings.ApprovalRulesAsync(ct);
+        if (inspection.Status == InspectionStatus.SecondApproval)
+        {
+            return await SecondApproveAsync(inspection, input, profile, rules, ct);
+        }
         Guard.Require(CanApprove(inspection, profile), "Only a QC manager of the site can approve this inspection.");
         CheckVersion(inspection, input.Version);
         var v = new Validator();
@@ -603,35 +666,197 @@ public sealed class InspectionService
         v.Require((input.Comment ?? "").Length <= 2000, "comment", "Comment can be at most 2000 characters.");
         v.ThrowIfInvalid();
         var now = _clock.UtcNow;
-        inspection.Status = InspectionStatus.Approved;
+        var comment = string.IsNullOrWhiteSpace(input.Comment) ? null : input.Comment.Trim();
+        var defects = await _db.Defects.AsNoTracking().Where(d => d.InspectionId == inspection.Id).ToListAsync(ct);
+        var reasons = Flow.SecondApprovalReasons.For(rules, inspection.ComputedResult, result, defects);
+        _db.Approvals.Add(new ApprovalRecord { Id = Guid.NewGuid(), EntityType = "Inspection", EntityId = inspection.Id, Level = 1, Decision = "Approved", Result = result, UserId = profile.UserId, At = now, Comment = comment });
         inspection.Result = result;
-        inspection.OverrideComment = string.IsNullOrWhiteSpace(input.Comment) ? null : input.Comment.Trim();
-        inspection.ApprovedAt = now;
-        inspection.ApprovedById = profile.UserId;
+        inspection.OverrideComment = comment;
         inspection.UpdatedAt = now;
         var overridden = result != inspection.ComputedResult ? $" (computed {Label(inspection.ComputedResult)})" : "";
+        if (reasons.Count > 0)
+        {
+            inspection.Status = InspectionStatus.SecondApproval;
+            inspection.SecondApprovalReasons = string.Join(",", reasons);
+            _audit.Record("Inspection", inspection.Id, "First approval", $"Inspection {inspection.Number} approved as {Label(result)}{overridden}; waiting for a second approval ({string.Join(", ", reasons.Select(ReasonText))}).");
+            var approvers = await _flowSettings.SecondApproversAsync(rules, inspection.SiteId, profile.UserId, ct);
+            await _flowNotifier.SecondApprovalAsync(inspection, approvers, profile, reasons, ct);
+            await _db.SaveChangesAsync(ct);
+            return await ToDtoAsync(inspection, profile, ct);
+        }
+        inspection.Status = InspectionStatus.Approved;
+        inspection.ApprovedAt = now;
+        inspection.ApprovedById = profile.UserId;
         _audit.Record("Inspection", inspection.Id, "Approved", $"Inspection {inspection.Number} approved as {Label(result)}{overridden}.");
         await _notifier.ApprovedAsync(inspection, profile, ct);
+        await _switching.CountLotAsync(inspection, ct);
         await _db.SaveChangesAsync(ct);
         return await ToDtoAsync(inspection, profile, ct);
     }
+
+    private async Task<InspectionDto> SecondApproveAsync(Inspection inspection, ApproveInput input, AccessProfile profile, Flow.ApprovalRules rules, CancellationToken ct)
+    {
+        var first = await FirstApprovalAsync(inspection.Id, ct);
+        Guard.Require(Flow.FlowSettingsService.IsSecondApprover(rules, profile, inspection.SiteId, first?.UserId), "A second approval must be given by another person the approval rules name.");
+        CheckVersion(inspection, input.Version);
+        var v = new Validator();
+        v.Require(string.IsNullOrWhiteSpace(input.Result) || string.Equals(input.Result, inspection.Result.ToString(), StringComparison.OrdinalIgnoreCase), "result", "The second approval confirms the result; return the inspection to change it.");
+        v.Require((input.Comment ?? "").Length <= 2000, "comment", "Comment can be at most 2000 characters.");
+        v.ThrowIfInvalid();
+        var now = _clock.UtcNow;
+        _db.Approvals.Add(new ApprovalRecord { Id = Guid.NewGuid(), EntityType = "Inspection", EntityId = inspection.Id, Level = 2, Decision = "Approved", Result = inspection.Result, UserId = profile.UserId, At = now, Comment = string.IsNullOrWhiteSpace(input.Comment) ? null : input.Comment.Trim() });
+        inspection.Status = InspectionStatus.Approved;
+        inspection.ApprovedAt = now;
+        inspection.ApprovedById = profile.UserId;
+        inspection.UpdatedAt = now;
+        _audit.Record("Inspection", inspection.Id, "Second approval", $"Inspection {inspection.Number} approved as {Label(inspection.Result)} (second approval).");
+        await _notifier.ApprovedAsync(inspection, profile, ct);
+        await _switching.CountLotAsync(inspection, ct);
+        await _db.SaveChangesAsync(ct);
+        return await ToDtoAsync(inspection, profile, ct);
+    }
+
+    private async Task<ApprovalRecord?> FirstApprovalAsync(Guid inspectionId, CancellationToken ct) =>
+        await _db.Approvals.AsNoTracking().Where(a => a.EntityType == "Inspection" && a.EntityId == inspectionId && a.Level == 1 && !a.Superseded)
+            .OrderByDescending(a => a.At).FirstOrDefaultAsync(ct);
+
+    public static string ReasonText(string reason) => reason switch
+    {
+        Flow.SecondApprovalReasons.Override => "result changed to a better one",
+        Flow.SecondApprovalReasons.Critical => "critical defect",
+        Flow.SecondApprovalReasons.UseAsIs => "defect used as is",
+        _ => reason
+    };
 
     public async Task<InspectionDto> ReturnAsync(Guid id, ReturnInput input, CancellationToken ct)
     {
         var profile = await InternalAsync(ct);
         var inspection = await FindVisibleAsync(id, profile, ct, track: true);
-        Guard.Require(CanApprove(inspection, profile), "Only a QC manager of the site can return this inspection.");
+        if (inspection.Status == InspectionStatus.SecondApproval)
+        {
+            var rules = await _flowSettings.ApprovalRulesAsync(ct);
+            var first = await FirstApprovalAsync(inspection.Id, ct);
+            Guard.Require(Flow.FlowSettingsService.IsSecondApprover(rules, profile, inspection.SiteId, first?.UserId), "Only a second approver can return this inspection.");
+        }
+        else
+        {
+            Guard.Require(CanApprove(inspection, profile), "Only a QC manager of the site can return this inspection.");
+        }
         CheckVersion(inspection, input.Version);
         var v = new Validator();
         v.RequireText(input.Comment, "comment", "Comment", 2000);
         v.ThrowIfInvalid();
+        var level = inspection.Status == InspectionStatus.SecondApproval ? 2 : 1;
+        // Earlier approval steps no longer count: after the correction the inspection is approved again.
+        var steps = await _db.Approvals.Where(a => a.EntityType == "Inspection" && a.EntityId == inspection.Id && !a.Superseded).ToListAsync(ct);
+        foreach (var step in steps)
+        {
+            step.Superseded = true;
+        }
+        _db.Approvals.Add(new ApprovalRecord { Id = Guid.NewGuid(), EntityType = "Inspection", EntityId = inspection.Id, Level = level, Decision = "Returned", UserId = profile.UserId, At = _clock.UtcNow, Comment = input.Comment.Trim(), Superseded = true });
         inspection.Status = InspectionStatus.Returned;
         inspection.ReturnComment = input.Comment.Trim();
         inspection.ReturnCount++;
+        inspection.SecondApprovalReasons = null;
+        if (level == 2)
+        {
+            // The first approver's result no longer stands; the inspection is judged again after the correction.
+            inspection.Result = inspection.ComputedResult;
+            inspection.OverrideComment = null;
+        }
         inspection.UpdatedAt = _clock.UtcNow;
-        _audit.Record("Inspection", inspection.Id, "Returned", $"Inspection {inspection.Number} returned: {inspection.ReturnComment}");
+        _audit.Record("Inspection", inspection.Id, "Returned", $"Inspection {inspection.Number} returned{(level == 2 ? " at the second approval" : "")}: {inspection.ReturnComment}");
         await _notifier.ReturnedAsync(inspection, profile, ct);
         await _db.SaveChangesAsync(ct);
+        return await ToDtoAsync(inspection, profile, ct);
+    }
+
+    // ----- Re-inspection (Release 4, P01) -----
+
+    /// <summary>
+    /// A completed inspection that failed, or has defects on Hold, Rework or Sort, can be inspected
+    /// again after rework or sorting: same order and lot, same checklist version, a new sample.
+    /// </summary>
+    public static bool CanReinspect(Inspection i, IEnumerable<Defect> defects, AccessProfile p) =>
+        i.Status is InspectionStatus.Approved or InspectionStatus.Closed
+        && p.CanSeeSite(i.SiteId)
+        && (p.Has(AppRole.Inspector) || p.Has(AppRole.ProductionUser) || p.Has(AppRole.QcManager) || p.IsAdmin)
+        && (i.Result == InspectionResult.Fail || defects.Any(d => d.Disposition is Disposition.Hold or Disposition.Rework or Disposition.Sort));
+
+    public async Task<InspectionDto> ReinspectAsync(Guid id, ReinspectInput input, CancellationToken ct)
+    {
+        var profile = await InternalAsync(ct);
+        var original = await FindVisibleAsync(id, profile, ct);
+        var defects = await _db.Defects.AsNoTracking().Where(d => d.InspectionId == original.Id).ToListAsync(ct);
+        Guard.Require(CanReinspect(original, defects, profile), "Only a completed inspection that failed or has defects on hold, rework or sorting can be inspected again.");
+        var rootId = original.OriginalInspectionId ?? original.Id;
+        var root = rootId == original.Id ? original : await _db.Inspections.AsNoTracking().FirstAsync(i => i.Id == rootId, ct);
+        var open = await _db.Inspections.AsNoTracking()
+            .Where(i => i.OriginalInspectionId == rootId && i.Status != InspectionStatus.Approved && i.Status != InspectionStatus.Closed)
+            .Select(i => new { i.Id, i.Number }).FirstOrDefaultAsync(ct);
+        if (open is not null)
+        {
+            throw new ConflictException($"A re-inspection is already open ({open.Number}).", ProblemTypes.ReinspectionExists);
+        }
+        var lot = input.LotSize ?? original.LotSize;
+        var snapshot = Snapshot(original);
+        var v = new Validator();
+        v.Require(lot >= 0 && lot <= 100_000_000, "lotSize", "Lot size must be between 0 and 100,000,000.");
+        v.Require(snapshot.Sampling.Method == "None" || lot >= 1, "lotSize", "Give the lot size: the checklist samples from it.");
+        v.ThrowIfInvalid();
+        var now = _clock.UtcNow;
+        var inspection = new Inspection
+        {
+            Id = Guid.NewGuid(),
+            SiteId = original.SiteId,
+            InspectionTypeId = original.InspectionTypeId,
+            OrderId = original.OrderId,
+            OrderKind = original.OrderKind,
+            OrderNo = original.OrderNo,
+            ItemNo = original.ItemNo,
+            ItemName = original.ItemName,
+            ProductTypeId = original.ProductTypeId,
+            SupplierId = original.SupplierId,
+            CustomerName = original.CustomerName,
+            TemplateId = original.TemplateId,
+            TemplateFamilyId = original.TemplateFamilyId,
+            TemplateVersion = original.TemplateVersion,
+            TemplateName = original.TemplateName,
+            // The same checklist version and specification limits as the original.
+            TemplateSnapshotJson = original.TemplateSnapshotJson,
+            InspectorId = profile.UserId,
+            Status = InspectionStatus.InProgress,
+            ComputedResult = InspectionResult.Pass,
+            Result = InspectionResult.None,
+            OriginalInspectionId = rootId,
+            CreatedAt = now,
+            UpdatedAt = now
+        };
+        // A fresh sample under today's sampling rules: the supplier's current severity, but a
+        // re-inspection is never counted in the switching state (it is not an original lot).
+        var state = await _switching.StateForAsync(original.InspectionTypeId, original.SupplierId, original.ProductTypeId, snapshot.Sampling, ct);
+        if (state is not null)
+        {
+            inspection.SamplingSeverity = state.Severity;
+            await _db.SaveChangesAsync(ct);
+        }
+        ApplyLot(inspection, snapshot.Sampling, lot);
+        for (var attempt = 1; ; attempt++)
+        {
+            inspection.Number = await NextNumberAsync(ct);
+            _db.Inspections.Add(inspection);
+            _audit.Record("Inspection", inspection.Id, "Created", $"Re-inspection {inspection.Number} of {root.Number} started ({inspection.TemplateName} v{inspection.TemplateVersion}, lot {lot:0.##}).");
+            _audit.Record("Inspection", rootId, "Re-inspection started", $"Re-inspection {inspection.Number} started after rework or sorting.");
+            try
+            {
+                await _db.SaveChangesAsync(ct);
+                break;
+            }
+            catch (DbUpdateException) when (attempt < 3)
+            {
+                _db.DiscardChanges();
+            }
+        }
         return await ToDtoAsync(inspection, profile, ct);
     }
 
@@ -760,6 +985,21 @@ public sealed class InspectionService
         var counts = assessment.Counts;
         var itemsWithPhotos = photos.Where(p => p.ItemId != null).Select(p => p.ItemId!).ToHashSet();
         var editable = CanEdit(i, profile);
+        // Release 4, batch F: re-inspections, sampling severity, approval steps, NCRs and concessions.
+        var original = i.OriginalInspectionId is Guid oid ? await _db.Inspections.AsNoTracking().FirstOrDefaultAsync(x => x.Id == oid, ct) : null;
+        var reinspections = i.OriginalInspectionId is null
+            ? await _db.Inspections.AsNoTracking().Where(x => x.OriginalInspectionId == i.Id).OrderBy(x => x.CreatedAt).ToListAsync(ct)
+            : new List<Inspection>();
+        var approvals = await _db.Approvals.AsNoTracking().Where(a => a.EntityType == "Inspection" && a.EntityId == i.Id && !a.Superseded).OrderBy(a => a.At).ToListAsync(ct);
+        var approverNames = await UserNamesAsync(approvals.Select(a => (Guid?)a.UserId), ct);
+        var rules = await _flowSettings.ApprovalRulesAsync(ct);
+        var firstApprover = approvals.Where(a => a.Level == 1).Select(a => (Guid?)a.UserId).LastOrDefault();
+        var discontinued = i.SwitchStateId is Guid ssid && await _db.AqlSwitchStates.AsNoTracking().AnyAsync(x => x.Id == ssid && x.Discontinued, ct);
+        var ncrs = await _db.Ncrs.AsNoTracking().Where(n => n.InspectionId == i.Id).OrderBy(n => n.CreatedAt)
+            .Select(n => new LinkedRecordDto { Id = n.Id, Number = n.Number, Status = n.Status.ToString(), DefectId = n.DefectId }).ToListAsync(ct);
+        var concessions = await _db.Concessions.AsNoTracking().Where(c => c.InspectionId == i.Id).OrderBy(c => c.CreatedAt)
+            .Select(c => new LinkedRecordDto { Id = c.Id, Number = c.Number, Status = c.Status.ToString(), DefectId = c.DefectId }).ToListAsync(ct);
+        static LinkedInspectionDto Link(Inspection x) => new() { Id = x.Id, Number = x.Number, Status = x.Status.ToString(), Result = x.Result.ToString(), CreatedAt = x.CreatedAt, ApprovedAt = x.ApprovedAt };
         return new InspectionDto
         {
             Id = i.Id,
@@ -835,13 +1075,34 @@ public sealed class InspectionService
                 ? new InspectionSpecDto { ProductTypeCode = spec.ProductTypeCode, Revision = spec.Revision, RevisionDate = spec.RevisionDate, CopiedAt = spec.CopiedAt }
                 : null,
             Missing = InspectionRules.Missing(snapshot, assessment.State, facts, itemsWithPhotos),
+            Original = original is null ? null : Link(original),
+            Reinspections = reinspections.Select(Link).ToList(),
+            SamplingSeverity = i.SamplingSeverity?.ToString(),
+            SamplingDiscontinued = discontinued,
+            SecondApprovalReasons = i.Status == InspectionStatus.SecondApproval && !string.IsNullOrEmpty(i.SecondApprovalReasons)
+                ? i.SecondApprovalReasons.Split(',', StringSplitOptions.RemoveEmptyEntries).ToList()
+                : new List<string>(),
+            Approvals = approvals.Select(a => new ApprovalDto
+            {
+                Level = a.Level,
+                Decision = a.Decision,
+                Result = a.Result?.ToString(),
+                UserName = approverNames.GetValueOrDefault(a.UserId, ""),
+                At = a.At,
+                Comment = a.Comment
+            }).ToList(),
+            Ncrs = ncrs,
+            Concessions = concessions,
             Can = new InspectionPermissionsDto
             {
                 CanEdit = editable,
                 CanSubmit = editable,
                 CanApprove = CanApprove(i, profile),
                 CanDelete = editable && i.SubmittedAt is null,
-                CanShare = CanShare(i, profile)
+                CanShare = CanShare(i, profile),
+                CanSecondApprove = i.Status == InspectionStatus.SecondApproval && Flow.FlowSettingsService.IsSecondApprover(rules, profile, i.SiteId, firstApprover),
+                CanReinspect = CanReinspect(i, defects, profile) && !await _db.Inspections.AsNoTracking().AnyAsync(x => x.OriginalInspectionId == (i.OriginalInspectionId ?? i.Id)
+                    && x.Status != InspectionStatus.Approved && x.Status != InspectionStatus.Closed, ct)
             }
         };
     }

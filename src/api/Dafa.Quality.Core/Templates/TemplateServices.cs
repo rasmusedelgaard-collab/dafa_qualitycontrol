@@ -10,10 +10,17 @@ namespace Dafa.Quality.Core.Templates;
 /// <summary>Sample sizes from a template's sampling settings and a lot size.</summary>
 public static class SamplingCalculator
 {
-    public static SamplingResultDto Compute(SamplingSettingsDto s, int lotSize)
+    public static SamplingResultDto Compute(SamplingSettingsDto s, int lotSize) => Compute(s, lotSize, null);
+
+    /// <summary>
+    /// With a severity (Release 4, P06: the supplier's switching state) the AQL plans use it instead
+    /// of the template's fixed normal/tightened choice.
+    /// </summary>
+    public static SamplingResultDto Compute(SamplingSettingsDto s, int lotSize, Domain.AqlSeverity? severity)
     {
         var lot = Math.Max(0, lotSize);
         var result = new SamplingResultDto { Method = s.Method, LotSize = lot };
+        var effective = severity ?? (s.AqlTightened ? Domain.AqlSeverity.Tightened : Domain.AqlSeverity.Normal);
         switch (s.Method)
         {
             case "Fixed":
@@ -32,7 +39,7 @@ public static class SamplingCalculator
                     {
                         continue;
                     }
-                    var plan = Aql.Plan(Math.Max(lot, 1), s.AqlLevel, value, s.AqlTightened);
+                    var plan = Aql.Plan(Math.Max(lot, 1), s.AqlLevel, value, effective);
                     result.Plans.Add(new SamplingPlanDto { Severity = severity, Aql = value, CodeLetter = plan.CodeLetter, SampleSize = plan.SampleSize, Accept = plan.Accept, Reject = plan.Reject });
                 }
                 // One sample for the whole inspection: the largest the major/minor plans ask for.
@@ -50,6 +57,8 @@ public static class SamplingCalculator
                     }
                 }
                 result.SampleSize = result.Plans.Count == 0 ? null : result.Plans.Max(p => p.SampleSize);
+                result.Severity = effective.ToString();
+                result.Switching = severity is not null;
                 break;
             default:
                 result.Method = "None";

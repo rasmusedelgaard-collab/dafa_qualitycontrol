@@ -32,6 +32,13 @@ public interface IAppDbContext
     DbSet<NumberSequence> Sequences { get; }
     DbSet<Capa> Capas { get; }
     DbSet<CapaAction> CapaActions { get; }
+    DbSet<AqlSwitchState> AqlSwitchStates { get; }
+    DbSet<AqlSwitchEvent> AqlSwitchEvents { get; }
+    DbSet<ApprovalRecord> Approvals { get; }
+    DbSet<Concession> Concessions { get; }
+    DbSet<Ncr> Ncrs { get; }
+    DbSet<NcrReview> NcrReviews { get; }
+    DbSet<NcrBoardMember> NcrBoardMembers { get; }
 
     Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
 

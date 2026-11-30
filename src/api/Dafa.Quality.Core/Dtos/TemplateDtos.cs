@@ -81,6 +81,10 @@ public sealed class SamplingResultDto
     /// <summary>Null when the template does not sample (method None).</summary>
     public int? SampleSize { get; set; }
     public List<SamplingPlanDto> Plans { get; set; } = new();
+    /// <summary>AQL only: Normal, Tightened or Reduced (Release 4, P06).</summary>
+    public string? Severity { get; set; }
+    /// <summary>The severity came from the supplier's switching state (not the checklist's fixed choice).</summary>
+    public bool Switching { get; set; }
 }
 
 public sealed class SamplingPreviewQuery

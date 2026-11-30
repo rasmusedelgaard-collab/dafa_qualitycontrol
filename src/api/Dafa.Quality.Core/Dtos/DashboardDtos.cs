@@ -123,6 +123,16 @@ public sealed class QualityDashboardDto
     public List<SiteKpiDto> Sites { get; set; } = new();
     public List<InspectorWorkloadDto> Inspectors { get; set; } = new();
     public CapaStatsDto Capas { get; set; } = new();
+    /// <summary>Release 4 (P01): re-inspections completed in the period (not in the first-time KPIs).</summary>
+    public ReinspectionStatsDto Reinspections { get; set; } = new();
+}
+
+public sealed class ReinspectionStatsDto
+{
+    public int Completed { get; set; }
+    /// <summary>Pass or Conditional pass.</summary>
+    public int Passed { get; set; }
+    public double? PassRate { get; set; }
 }
 
 /// <summary>Mean score (percent, one decimal) of the scored inspections in the period and the one before.</summary>

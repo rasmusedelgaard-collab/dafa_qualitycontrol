@@ -5,8 +5,14 @@ namespace Dafa.Quality.Core.Templates;
 public sealed record SamplingPlan(string CodeLetter, int SampleSize, int Accept, int Reject);
 
 /// <summary>
-/// ISO 2859-1 single sampling, general inspection levels I, II and III, normal and tightened
-/// inspection (Table I for the code letter, Tables II-A and II-B for the plans).
+/// ISO 2859-1 single sampling, general inspection levels I, II and III, normal, tightened and
+/// reduced inspection (Table I for the code letter, Tables II-A, II-B and II-C for the plans).
+/// <para>
+/// Reduced inspection (Release 4, P06) follows ISO 2859-1:1999 Table II-C: the sample is the one
+/// of the code letter two rows earlier (2 for A to C), and the acceptance and rejection numbers are
+/// those of normal inspection for that sample size (in the 1999 edition Re = Ac + 1, the "gap" of
+/// earlier editions is gone). It is therefore read from the normal table two rows up.
+/// </para>
 /// <para>
 /// The master tables are diagonal: along each row the acceptance numbers follow a fixed sequence,
 /// shifted by one column per code letter. A cell is therefore found from (row + column), and the
@@ -64,18 +70,28 @@ public static class Aql
 
     /// <summary>The plan for a lot, level, AQL and severity of inspection. The sample size is capped at
     /// the lot size (then every unit is inspected, with the same acceptance numbers).</summary>
-    public static SamplingPlan Plan(int lotSize, string level, decimal aql, bool tightened = false)
+    public static SamplingPlan Plan(int lotSize, string level, decimal aql, bool tightened = false) =>
+        Plan(lotSize, level, aql, tightened ? Domain.AqlSeverity.Tightened : Domain.AqlSeverity.Normal);
+
+    /// <summary>The plan for a lot, level, AQL and severity (normal, tightened or reduced).</summary>
+    public static SamplingPlan Plan(int lotSize, string level, decimal aql, Domain.AqlSeverity severity)
     {
         var column = Array.IndexOf(AqlValues, aql);
         if (column < 0)
         {
             throw new ArgumentOutOfRangeException(nameof(aql), "AQL must be one of the ISO 2859-1 table values from 0.010 to 10.");
         }
-        var row = Letters.IndexOf(CodeLetter(lotSize, level));
+        var letter = Letters.IndexOf(CodeLetter(lotSize, level));
+        var tightened = severity == Domain.AqlSeverity.Tightened;
+        var reduced = severity == Domain.AqlSeverity.Reduced;
+        // Reduced: the normal table, two rows up (the reduced sample of letter X is the normal sample of X-2).
+        var shift = reduced ? 2 : 0;
+        var row = Math.Max(0, letter - shift);
+        var startRow = row;
         var run = tightened ? TightenedRun : NormalRun;
         // Column of the 0/1 cell in row A: 6.5 (index 14) for normal; one step right of 10 for tightened.
         var zeroColumn = tightened ? 16 : 14;
-        var lastRow = tightened ? 16 : 15;
+        var lastRow = tightened ? 16 : reduced ? 13 : 15;
 
         var direction = 0;
         for (var guard = 0; guard < 40; guard++)
@@ -85,7 +101,8 @@ public static class Aql
             if (cell is { Ac: >= 0 } plan)
             {
                 var n = Math.Min(SampleSizes[row], Math.Max(lotSize, 1));
-                return new SamplingPlan(Letters[row].ToString(), n, plan.Ac, plan.Re);
+                var code = reduced ? (row == startRow ? Letters[letter] : Letters[Math.Min(row + shift, Letters.Length - 1)]) : Letters[row];
+                return new SamplingPlan(code.ToString(), n, plan.Ac, plan.Re);
             }
             var step = cell is null ? -1 : 1;
             if (direction != 0 && step != direction)
@@ -100,5 +117,26 @@ public static class Aql
             row += step;
         }
         throw new InvalidOperationException("No sampling plan found.");
+    }
+
+    /// <summary>
+    /// Release 4 (P06): the acceptance number of normal inspection one AQL step tighter, for the
+    /// same code letter (the "would the lot have been accepted at a tighter AQL" test of the
+    /// switching score). Null when there is no tighter value or the cell is an arrow.
+    /// </summary>
+    public static int? AcceptOneStepTighter(string codeLetter, decimal aql)
+    {
+        var column = Array.IndexOf(AqlValues, aql);
+        var row = Letters.IndexOf(string.IsNullOrEmpty(codeLetter) ? '?' : codeLetter[0]);
+        if (column <= 0 || row < 0)
+        {
+            return null;
+        }
+        var k = column - 1 + row - 14;
+        if (k < 0 || k >= NormalRun.Length)
+        {
+            return null;
+        }
+        return NormalRun[k] is { Ac: >= 0 } cell ? cell.Ac : null;
     }
 }

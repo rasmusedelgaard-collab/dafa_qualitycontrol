@@ -213,6 +213,8 @@ export function InspectionRun() {
 
       <ReportCard inspection={i} />
 
+      <ShareCard inspection={i} onDone={acted} onError={onError} />
+
       {editable && i.missing.length > 0 ? (
         <Card pad className="run-missing">
           <CardTitle>{t('inspect.notReady')}</CardTitle>
@@ -271,6 +273,59 @@ export function InspectionRun() {
         </Modal>
       ) : null}
     </div>
+  );
+}
+
+/**
+ * Sharing with the supplier (R3): an approved or closed inspection with a supplier can be shared
+ * with that supplier's users by a QC manager of the site or an admin, and taken back. Shown to
+ * everyone once shared; the button only to those who may share.
+ */
+function ShareCard({ inspection: i, onDone, onError }: { inspection: Inspection; onDone: (next: Inspection) => void; onError: (e: unknown) => void }) {
+  const api = useApi();
+  const t = useT();
+  const toast = useToast();
+  const share = useMutation({
+    mutationFn: (shared: boolean) => api.shareInspection(i.id, { version: i.version, shared }),
+    onSuccess: (next, shared) => {
+      onDone(next);
+      toast.show(shared ? t('share.done', { supplier: next.supplierName ?? '' }) : t('share.withdrawn'));
+    },
+    onError,
+  });
+  const canShare = !!i.can.canShare;
+  if (!i.supplierId || (!canShare && !i.sharedWithSupplierAt)) return null;
+  const supplier = i.supplierName ?? '';
+  return (
+    <Card pad>
+      <CardTitle
+        action={
+          canShare ? (
+            i.sharedWithSupplierAt ? (
+              <Button size="sm" variant="ghost" loading={share.isPending} onClick={() => share.mutate(false)}>
+                {t('share.withdraw')}
+              </Button>
+            ) : (
+              <Button size="sm" variant="secondary" icon="send" loading={share.isPending} onClick={() => share.mutate(true)}>
+                {t('share.share')}
+              </Button>
+            )
+          ) : null
+        }
+      >
+        {t('share.title')}
+      </CardTitle>
+      {i.sharedWithSupplierAt ? (
+        <p className="secondary">
+          <Pill small tone="green">
+            {t('portal.shared')}
+          </Pill>{' '}
+          {t('share.shared', { supplier, time: formatDateTime(i.sharedWithSupplierAt), name: i.sharedWithSupplierByName ?? '' })}
+        </p>
+      ) : (
+        <p className="secondary">{t('share.notShared', { supplier })}</p>
+      )}
+    </Card>
   );
 }
 

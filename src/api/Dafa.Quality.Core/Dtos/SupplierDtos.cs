@@ -10,7 +10,7 @@ public sealed class SupplierSummaryDto
     public string SupplierName { get; set; } = "";
     /// <summary>Escalated CAPAs that are not closed.</summary>
     public int OpenCapas { get; set; }
-    /// <summary>Of those: open or in progress, where the supplier can still answer.</summary>
+    /// <summary>Of those: open or in progress and not answered by the supplier yet.</summary>
     public int CapasToAnswer { get; set; }
     /// <summary>Open actions owned by the supplier's users.</summary>
     public int OpenActions { get; set; }

@@ -16,6 +16,7 @@ import type {
 import { CAPA_ACTION_KINDS, SEVERITIES } from '../types';
 import { canSeeSite, newId, nowIso, type MockDb, type MockUser } from './db';
 import { fail, invalid, type MockContext } from './mockApi';
+import { notifyCapaEscalated } from './supplierNotify';
 
 export interface MockCapaAction {
   id: Id;
@@ -46,6 +47,8 @@ export interface MockCapa {
   supplierEscalated: boolean;
   supplierEscalatedAt: string | null;
   supplierReference: string | null;
+  supplierResponse?: string | null;
+  supplierRespondedAt?: string | null;
   verificationNote: string | null;
   returnComment: string | null;
   closureComment: string | null;
@@ -284,6 +287,8 @@ export function toCapaDto(db: MockDb, c: MockCapa, u: MockUser, today: string = 
     inspectionNumber: db.inspections.find((i) => i.id === c.inspectionId)?.number ?? null,
     defectDescription: db.inspections.flatMap((i) => i.defects).find((d) => d.id === c.defectId)?.description ?? null,
     supplierName: db.suppliers.find((s) => s.id === c.supplierId)?.name ?? null,
+    supplierResponse: c.supplierResponse ?? null,
+    supplierRespondedAt: c.supplierRespondedAt ?? null,
     ownerName: name(c.ownerId),
     overdue: isOverdue(c, today),
     createdByName: name(createdById),
@@ -560,7 +565,8 @@ export function capasApi(ctx: MockContext): CapasApi {
       checkDue('dueDate', dueDate, c.dueDate);
       if (input.supplierId && input.supplierId !== c.supplierId && !db.suppliers.some((s) => s.id === input.supplierId)) invalid('supplierId', 'The supplier was not found.');
       if (input.supplierEscalated && !input.supplierId) invalid('supplierEscalated', 'Choose the supplier before escalating to them.');
-      const escalatedNow = input.supplierEscalated && !c.supplierEscalated;
+      // Like CapaService: escalating, or escalating to another supplier, counts as a new escalation.
+      const escalatedNow = input.supplierEscalated && (!c.supplierEscalated || (input.supplierId ?? null) !== c.supplierId);
       const oldOwner = c.ownerId;
       const rootCause = input.rootCause?.trim() || null;
       const changed = [title !== c.title && 'title', problem !== c.problem && 'problem', rootCause !== c.rootCause && 'root cause', dueDate !== c.dueDate && `due date ${c.dueDate} → ${dueDate}`].filter(Boolean);
@@ -573,12 +579,15 @@ export function capasApi(ctx: MockContext): CapasApi {
         dueDate,
         supplierId: input.supplierId ?? null,
         supplierEscalated: input.supplierEscalated,
-        supplierEscalatedAt: input.supplierEscalated ? (c.supplierEscalatedAt ?? nowIso()) : null,
+        supplierEscalatedAt: input.supplierEscalated ? (escalatedNow ? nowIso() : (c.supplierEscalatedAt ?? nowIso())) : null,
         supplierReference: input.supplierReference?.trim() || null,
       });
       touch(c);
       if (changed.length) ctx.audit('Capa', c.id, 'Changed', `CAPA ${c.number}: ${changed.join(', ')} changed.`);
-      if (escalatedNow) ctx.audit('Capa', c.id, 'Escalated to supplier', `CAPA ${c.number} escalated to the supplier ${db.suppliers.find((s) => s.id === c.supplierId)?.name ?? ''}.`);
+      if (escalatedNow) {
+        ctx.audit('Capa', c.id, 'Escalated to supplier', `CAPA ${c.number} escalated to the supplier ${db.suppliers.find((s) => s.id === c.supplierId)?.name ?? ''}.`);
+        notifyCapaEscalated(db, c, u);
+      }
       if (ownerId !== oldOwner) {
         ctx.audit('Capa', c.id, 'Assigned', `CAPA ${c.number}: responsible changed from ${nameOf(oldOwner)} to ${nameOf(ownerId)}.`);
         notify(db, 'assigned', c, [ownerId], u);

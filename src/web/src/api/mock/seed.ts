@@ -36,6 +36,35 @@ function user(n: number, name: string, title: string, roles: MockUser['roles'], 
   };
 }
 
+/** Demo supplier users (demo data only, like SupplierSeed.cs): Vistula Foam and Baltic Rubber Compounds. */
+function supplierUsers(db: MockDb): MockUser[] {
+  const make = (n: number, number: string, name: string, email: string, title: string): MockUser | null => {
+    const supplier = db.suppliers.find((s) => s.number === number);
+    if (!supplier) return null;
+    const accepted = new Date(Date.now() - 29 * 86_400_000).toISOString();
+    return {
+      id: `0a000000-0000-4000-8000-${n.toString().padStart(12, '0')}`,
+      name,
+      email,
+      initials: initials(name),
+      title,
+      roles: ['Supplier'],
+      siteIds: [],
+      language: 'en',
+      isExternal: true,
+      supplierId: supplier.id,
+      active: true,
+      invitedAt: new Date(Date.now() - 30 * 86_400_000).toISOString(),
+      invitationAcceptedAt: accepted,
+      lastSignInAt: accepted,
+    };
+  };
+  return [
+    make(20, 'S-1004', 'Katarzyna Zielińska', 'katarzyna.zielinska@vistula-foam.example.com', 'Quality engineer, Vistula Foam'),
+    make(21, 'S-1002', 'Tomas Petrauskas', 'tomas.petrauskas@baltic-rubber.example.com', 'Quality manager, Baltic Rubber'),
+  ].filter((u): u is MockUser => u !== null);
+}
+
 export function seedDb(): MockDb {
   const db: MockDb = {
     sites: sites.map((s) => ({ ...s })),
@@ -67,12 +96,14 @@ export function seedDb(): MockDb {
     templates: [],
     inspections: [],
     capas: [],
+    invitations: [],
     capaEscalationText: null,
   };
   db.orders = demoOrders(db.sites);
   const mette = db.users[0]!;
   db.suppliers = seedSuppliers(mette.id, mette.name);
   db.templates = seedTemplates(db.users[7]!.name);
+  db.users.push(...supplierUsers(db));
   db.capas = seedCapas(db);
   // Like CapaSeed.cs: each demo CAPA starts its history with "Created" (the audit is newest first).
   for (const c of [...db.capas].sort((a, b) => b.createdAt.localeCompare(a.createdAt))) {

@@ -71,6 +71,8 @@ const HISTORY_KEYS: Record<string, MessageKey> = {
   'Action reopened': 'capa.h.actionReopened',
   'Action removed': 'capa.h.actionRemoved',
   'Overdue escalated': 'capa.h.overdue',
+  'Supplier reference': 'capa.h.supplierReference',
+  'Supplier response': 'capa.h.supplierResponse',
 };
 
 /** The audit action of a history entry in the user's language (the details stay as the API wrote them). */

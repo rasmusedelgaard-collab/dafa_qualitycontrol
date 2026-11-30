@@ -4,7 +4,7 @@ import { ApiError } from '../api/api';
 import type { DevConfig } from '../api/types';
 import { qk, useApi, useSessionActions } from './context';
 import { SignInHelp } from './SignInHelp';
-import { browser, currentPath, entraLoginUrl, isInsecurePage, isSignedOut, markSignedOut, readAccessCode, redirectedRecently, secureUrl, SessionNotKeptError, signInAsDemoUser, storeAccessCode, takeSignInNotice } from './signin';
+import { browser, currentPath, entraLoginUrl, isInsecurePage, isSignedOut, markSignedOut, readAccessCode, redirectedRecently, secureUrl, SessionNotKeptError, signInAsDemoUser, signInFailure, supplierLoginUrl, storeAccessCode, takeSignInNotice } from './signin';
 import { errorMessage, isThrottled, NO_ACCESS_MESSAGE, SESSION_ENDED_MESSAGE, THROTTLED_MESSAGE } from '../lib/errors';
 import { Avatar, Button, Card, ErrorState, Field, Icon, Skeleton, SkeletonRows, TextInput, useToast } from '../components';
 import { BrandMark } from '../shell/Brand';
@@ -38,14 +38,45 @@ function SignInCard({ title, children }: { title: string; children: ReactNode })
   );
 }
 
-/** Entra mode: a 401 sends the browser to the API's sign-in endpoint and back to this page. */
-export function EntraSignIn() {
-  const url = entraLoginUrl(currentPath());
+/**
+ * Entra mode: a 401 sends the browser to the API's sign-in endpoint and back to this page. When
+ * suppliers can sign in too (External ID configured), the person chooses first; after a refused
+ * sign-in (`?signin=failed`) the screen says so instead of redirecting again.
+ */
+export function EntraSignIn({ supplierSignIn = false }: { supplierSignIn?: boolean }) {
+  const t = useT();
+  const path = currentPath().replace(/[?&]signin=[a-z-]+/, '') || '/';
+  const url = entraLoginUrl(path);
   const [looping] = useState(() => redirectedRecently());
   const [signedOut] = useState(() => isSignedOut());
+  const [failure] = useState(() => signInFailure());
+  const choose = supplierSignIn || failure !== null;
   useEffect(() => {
-    if (!looping && !signedOut) browser.redirect(url);
-  }, [looping, signedOut, url]);
+    if (!looping && !signedOut && !choose) browser.redirect(url);
+  }, [looping, signedOut, choose, url]);
+  const supplier = supplierSignIn ? (
+    <div className="stack" style={{ gap: 6 }}>
+      <a className="btn btn--secondary btn--block" href={supplierLoginUrl('/')}>
+        {t('signin.supplier')}
+      </a>
+      <p className="caption">{t('signin.supplierHelp')}</p>
+    </div>
+  ) : null;
+  if (choose) {
+    return (
+      <SignInCard title={signedOut ? 'You are signed out' : t('signin.title')}>
+        {failure ? (
+          <p className="signin-error" role="alert">
+            {failure === 'supplier' ? t('signin.supplierFailed') : t('signin.failed')}
+          </p>
+        ) : null}
+        <a className="btn btn--block" href={url}>
+          {t('signin.entra')}
+        </a>
+        {supplier}
+      </SignInCard>
+    );
+  }
   return (
     <SignInCard title={signedOut ? 'You are signed out' : looping ? 'Sign-in did not complete' : 'Signing you in'}>
       {signedOut ? (

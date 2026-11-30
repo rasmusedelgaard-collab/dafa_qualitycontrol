@@ -13,6 +13,8 @@ import { defectsApi } from './defects';
 import { dashboardsApi } from './dashboards';
 import { capasApi, linkDemoCapa, runCapaReminders } from './capas';
 import { seedHistory } from './seedHistory';
+import { seedSupplierDemo, sharedInspections, supplierApi, visiblePhotos } from './supplierPortal';
+import { findValidInvitation, invitationInfo, usersApi } from './users';
 
 export interface MockOptions {
   latencyMs?: number;
@@ -44,6 +46,8 @@ export interface MockContext {
   audit(entityType: string, entityId: Id | null, action: string, text: string): void;
 }
 
+let supplierNameOf: (user: MockUser) => string | null = () => null;
+
 function toMe(user: MockUser): Me {
   return {
     id: user.id,
@@ -54,6 +58,8 @@ function toMe(user: MockUser): Me {
     siteIds: [...user.siteIds],
     seesAllSites: seesAllSites(user),
     isExternal: user.isExternal,
+    supplierId: user.isExternal ? user.supplierId : null,
+    supplierName: supplierNameOf(user),
     language: user.language,
     authMode: 'Dev',
   };
@@ -70,7 +76,9 @@ export function createMockApi(options: MockOptions = {}): Api & { ctx: MockConte
   if (!options.db && options.demoHistory) {
     seedHistory(db);
     linkDemoCapa(db);
+    seedSupplierDemo(db);
   }
+  supplierNameOf = (user) => (user.isExternal ? (db.suppliers.find((s) => s.id === user.supplierId)?.name ?? null) : null);
   const latency = options.latencyMs ?? 0;
   let currentId: Id | null = null;
   if (options.rememberUser) {
@@ -122,11 +130,21 @@ export function createMockApi(options: MockOptions = {}): Api & { ctx: MockConte
       else queueMicrotask(run);
     });
 
-  /** Feature modules return plain (async) functions; each call gets the latency and the copy. */
-  function wrap<T extends object>(feature: T): T {
+  /**
+   * Feature modules return plain (async) functions; each call gets the latency and the copy.
+   * `internal` is the supplier boundary (SupplierBoundaryMiddleware): a supplier user gets 403
+   * from every internal endpoint except the ones listed in `allow`.
+   */
+  function wrap<T extends object>(feature: T, internal?: { allow?: string[] }): T {
     const out = {} as Record<string, unknown>;
     for (const [key, fn] of Object.entries(feature)) {
-      out[key] = (...args: unknown[]) => delay(() => (fn as (...a: unknown[]) => unknown)(...args));
+      out[key] = (...args: unknown[]) =>
+        delay(() => {
+          if (internal && !internal.allow?.includes(key) && db.users.find((x) => x.id === currentId)?.isExternal) {
+            fail(403, 'Forbidden', 'This part of DAFA Quality is for DAFA users only.');
+          }
+          return (fn as (...a: unknown[]) => unknown)(...args);
+        });
     }
     return out as T;
   }
@@ -139,18 +157,28 @@ export function createMockApi(options: MockOptions = {}): Api & { ctx: MockConte
 
   return {
     ctx,
-    ...wrap(referenceApi(ctx)),
-    ...wrap(ordersApi(ctx)),
-    ...wrap(templatesApi(ctx)),
-    ...wrap(inspectionsApi(ctx)),
-    ...wrap(mediaApi(ctx)),
-    ...wrap(defectsApi(ctx)),
-    ...wrap(dashboardsApi(ctx)),
-    ...wrap(capasApi(ctx)),
+    ...wrap(referenceApi(ctx), { allow: ['getLookups'] }),
+    ...wrap(ordersApi(ctx), {}),
+    ...wrap(templatesApi(ctx), {}),
+    ...wrap(inspectionsApi(ctx), {}),
+    ...wrap(mediaApi(ctx), {}),
+    ...wrap(defectsApi(ctx), {}),
+    ...wrap(dashboardsApi(ctx), {}),
+    ...wrap(capasApi(ctx), {}),
+    ...wrap(usersApi(ctx), {}),
+    ...wrap(supplierApi(ctx), { allow: ['getSupplierSummary', 'getSupplierInspections', 'getSupplierInspection', 'getSupplierDefects', 'getSupplierCapas', 'getSupplierCapa', 'respondSupplierCapa', 'addSupplierCapaAction', 'updateSupplierCapaAction', 'completeSupplierCapaAction', 'deleteSupplierCapaAction'] }),
     // Synchronous: the data URL itself is the address (empty when the photo is unknown or hidden).
     photoUrl: (id, photoId, annotated) => {
+      if (db.users.find((x) => x.id === currentId)?.isExternal) return '';
       const i = db.inspections.find((x) => x.id === id);
       const p = i?.photos.find((x) => x.id === photoId);
+      return (annotated && p?.annotatedDataUrl) || p?.dataUrl || '';
+    },
+    supplierPhotoUrl: (id, photoId, annotated) => {
+      const u = db.users.find((x) => x.id === currentId && x.active);
+      if (!u?.isExternal || !u.supplierId) return '';
+      const i = sharedInspections(db, u.supplierId).find((x) => x.id === id);
+      const p = i ? visiblePhotos(i, u.supplierId).find((x) => x.id === photoId) : undefined;
       return (annotated && p?.annotatedDataUrl) || p?.dataUrl || '';
     },
     signatureUrl: (id, signatureId) => db.inspections.find((x) => x.id === id)?.signatures.find((x) => x.id === signatureId)?.dataUrl ?? '',
@@ -168,7 +196,11 @@ export function createMockApi(options: MockOptions = {}): Api & { ctx: MockConte
             initials: u.initials,
             title: u.title,
             roles: [...u.roles],
-            access: seesAllSites(u) ? 'All sites' : db.sites.filter((s) => u.siteIds.includes(s.id)).map((s) => s.code).join(', ') || 'No site',
+            access: u.isExternal
+              ? (db.suppliers.find((s) => s.id === u.supplierId)?.name ?? 'No supplier')
+              : seesAllSites(u)
+                ? 'All sites'
+                : db.sites.filter((s) => u.siteIds.includes(s.id)).map((s) => s.code).join(', ') || 'No site',
           }));
       }),
     devLogin: (userId, accessCode) =>
@@ -177,7 +209,24 @@ export function createMockApi(options: MockOptions = {}): Api & { ctx: MockConte
         const u = db.users.find((x) => x.id === userId && x.active);
         if (!u) return fail(404, 'Not found', 'Unknown user.');
         setUser(u.id);
+        u.lastSignInAt = new Date().toISOString();
+        db.audit.unshift({ at: u.lastSignInAt, userName: u.name, entityType: 'User', entityId: u.id, action: 'Signed in', text: `${u.name} signed in (demo user picker).` });
         return toMe(u);
+      }),
+    checkInvitation: (token) => delay(() => invitationInfo(db, token)),
+    acceptInvitation: (token, accessCode) =>
+      delay(() => {
+        checkCode(accessCode);
+        const found = findValidInvitation(db, token);
+        if (!found) return fail(400, 'Invitation not valid', 'This invitation link cannot be used any more. Ask your contact at DAFA for a new invitation.');
+        const { invitation, user } = found;
+        const at = new Date().toISOString();
+        invitation.usedAt = at;
+        user.invitationAcceptedAt = at;
+        user.lastSignInAt = at;
+        db.audit.unshift({ at, userName: user.name, entityType: 'User', entityId: user.id, action: 'Invitation accepted', text: `${user.name} accepted the invitation.` });
+        setUser(user.id);
+        return toMe(user);
       }),
     logout: () =>
       delay(() => {

@@ -1,4 +1,20 @@
 import type {
+  AdminUser,
+  CreateInternalUserInput,
+  InvitationInfo,
+  InviteSupplierUserInput,
+  UpdateUserInput,
+  SupplierCapa,
+  SupplierCapaActionInput,
+  SupplierCapaQuery,
+  SupplierCapaSummary,
+  SupplierCapaUpdateInput,
+  SupplierDefect,
+  SupplierDefectQuery,
+  SupplierInspection,
+  SupplierInspectionQuery,
+  SupplierInspectionSummary,
+  SupplierSummary,
   AuditEvent,
   Capa,
   CapaActionInput,
@@ -95,6 +111,10 @@ export interface Api {
   logout(): Promise<void>;
   getMe(): Promise<Me>;
   setLanguage(language: LanguageCode): Promise<void>;
+  /** Whether an invitation link can still be used, and whose it is (before sign-in). */
+  checkInvitation(token: string): Promise<InvitationInfo>;
+  /** Dev mode: use the invitation and sign in as the invited supplier user. */
+  acceptInvitation(token: string, accessCode?: string): Promise<Me>;
 
   // Reference data
   getSites(): Promise<Site[]>;
@@ -141,6 +161,8 @@ export interface Api {
   approveInspection(id: Id, input: { version: Id; result?: InspectionResult | null; comment?: string | null }): Promise<Inspection>;
   returnInspection(id: Id, input: { version: Id; comment: string }): Promise<Inspection>;
   deleteInspection(id: Id): Promise<void>;
+  /** Share an approved or closed inspection with its supplier, or take it back (QC manager of the site or admin). */
+  shareInspection(id: Id, input: { version: Id; shared: boolean }): Promise<Inspection>;
   /** The register as CSV (same filters as getInspections). */
   exportInspections(query?: InspectionQuery): Promise<FileDownload>;
   /** The inspection report as PDF in the given language (any status; drafts are marked as not approved). */
@@ -199,6 +221,30 @@ export interface Api {
   getSupplierEscalationText(): Promise<SupplierEscalationText>;
   /** Admin. */
   saveSupplierEscalationText(text: Text): Promise<SupplierEscalationText>;
+
+  // Supplier portal (supplier users only; everything is limited to their own supplier)
+  getSupplierSummary(): Promise<SupplierSummary>;
+  getSupplierInspections(query?: SupplierInspectionQuery): Promise<Paged<SupplierInspectionSummary>>;
+  getSupplierInspection(id: Id): Promise<SupplierInspection>;
+  supplierPhotoUrl(id: Id, photoId: Id, annotated?: boolean): string;
+  getSupplierDefects(query?: SupplierDefectQuery): Promise<Paged<SupplierDefect>>;
+  getSupplierCapas(query?: SupplierCapaQuery): Promise<Paged<SupplierCapaSummary>>;
+  getSupplierCapa(id: Id): Promise<SupplierCapa>;
+  /** The supplier's reference and response (while the CAPA is open or in progress). */
+  respondSupplierCapa(id: Id, input: SupplierCapaUpdateInput): Promise<SupplierCapa>;
+  addSupplierCapaAction(id: Id, input: SupplierCapaActionInput): Promise<SupplierCapa>;
+  updateSupplierCapaAction(id: Id, actionId: Id, input: SupplierCapaActionInput): Promise<SupplierCapa>;
+  completeSupplierCapaAction(id: Id, actionId: Id, input: { done: boolean; note?: string | null }): Promise<SupplierCapa>;
+  deleteSupplierCapaAction(id: Id, actionId: Id): Promise<SupplierCapa>;
+
+  // User administration (admins)
+  getUsers(): Promise<AdminUser[]>;
+  createInternalUser(input: CreateInternalUserInput): Promise<AdminUser>;
+  inviteSupplierUser(input: InviteSupplierUserInput): Promise<AdminUser>;
+  updateUser(id: Id, input: UpdateUserInput): Promise<AdminUser>;
+  /** Supplier users: a new invitation (the old link stops working). */
+  resendInvitation(id: Id): Promise<AdminUser>;
+  setUserActive(id: Id, active: boolean): Promise<AdminUser>;
 
   // Notifications
   getNotifications(): Promise<NotificationList>;

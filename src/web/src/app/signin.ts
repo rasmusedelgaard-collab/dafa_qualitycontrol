@@ -84,6 +84,22 @@ export function entraLoginUrl(path: string): string {
   return `/api/auth/login?returnUrl=${encodeURIComponent(path || '/')}`;
 }
 
+/** Supplier sign-in with Microsoft Entra External ID (Entra mode, when configured). */
+export function supplierLoginUrl(path: string): string {
+  return `/api/auth/supplier/login?returnUrl=${encodeURIComponent(path || '/')}`;
+}
+
+/** The invitation link continues here in Entra mode: the API checks the token and goes on to External ID. */
+export function supplierInviteUrl(token: string): string {
+  return `/api/auth/supplier/invite?token=${encodeURIComponent(token)}`;
+}
+
+/** `?signin=failed` or `?signin=supplier-failed`: the API sent the browser back after a refused sign-in. */
+export function signInFailure(): 'internal' | 'supplier' | null {
+  const value = new URLSearchParams(window.location.search).get('signin');
+  return value === 'failed' ? 'internal' : value === 'supplier-failed' ? 'supplier' : null;
+}
+
 export function currentPath(): string {
   const { pathname, search, hash } = window.location;
   return `${pathname}${search}${hash}`;

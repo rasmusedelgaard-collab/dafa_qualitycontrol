@@ -15,6 +15,23 @@ export interface MockUser {
   isExternal: boolean;
   supplierId: Id | null;
   active: boolean;
+  createdAt?: string;
+  lastSignInAt?: string | null;
+  /** Roles and sites set from Entra groups (never in the mock's own users). */
+  rolesFromDirectory?: boolean;
+  invitedAt?: string | null;
+  invitationAcceptedAt?: string | null;
+}
+
+/** Supplier invitation. The mock keeps the token itself; the server stores only its SHA-256 hash. */
+export interface MockInvitation {
+  id: Id;
+  userId: Id;
+  token: string;
+  createdAt: string;
+  expiresAt: string;
+  usedAt: string | null;
+  revokedAt: string | null;
 }
 
 export interface MockNotification extends AppNotification {
@@ -39,6 +56,7 @@ export interface MockDb {
   templates: Template[];
   inspections: MockInspection[];
   capas: MockCapa[];
+  invitations: MockInvitation[];
   /** Admin-maintained supplier escalation text; null uses the built-in one. */
   capaEscalationText: Text | null;
 }

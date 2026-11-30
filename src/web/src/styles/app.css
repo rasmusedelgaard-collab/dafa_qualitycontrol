@@ -1388,3 +1388,46 @@ td.cell-wide {
   align-items: center;
   gap: 4px 6px;
 }
+
+/* ----- Supplier access and users (T19) ----- */
+.capa-supplier-answer {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+.capa-supplier-answer .capa-subhead {
+  margin-top: 0;
+}
+.pill-row {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.user-checks {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.user-checks legend {
+  padding: 0;
+  margin-bottom: 6px;
+}
+.user-checks__row {
+  align-items: flex-start;
+  color: var(--text);
+}
+.user-checks__row input {
+  margin-top: 2px;
+}
+.user-checks__sites {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+}
+.user-checks:disabled {
+  opacity: 0.6;
+}

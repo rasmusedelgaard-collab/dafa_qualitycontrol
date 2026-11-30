@@ -128,8 +128,8 @@ if set, override them; use `__` for `:`, e.g. `Seed__DemoHistory`):
 | `Database:Provider` | `SqlServer` | Local development uses `Sqlite`. |
 | `ConnectionStrings:Default` | from the secret | |
 | `Database:RecreateOnModelChange` | `true` | **Test site only.** Drops and recreates all tables when the data model changes. Never set in production (T21 brings real migrations). |
-| `Seed:DemoData` | `true` | Demo users, suppliers and checklists (and, with `Orders:Provider=Demo`, demo orders; sites, types and the defect catalogue are always seeded). Only works with `Auth:Mode=Dev`. Each part is seeded only into an empty table; nothing is overwritten. |
-| `Seed:DemoHistory` | `true` | About 110 finished inspections over six months across the four sites (results, defects, overrides, returns, some open work) for the dashboards. Needs `Seed:DemoData`; only seeded while there are no inspections at all. |
+| `Seed:DemoData` | `true` | Demo users (also the two supplier users Katarzyna Zielińska and Tomas Petrauskas), suppliers and checklists (and, with `Orders:Provider=Demo`, demo orders; sites, types and the defect catalogue are always seeded). Only works with `Auth:Mode=Dev`. Each part is seeded only into an empty table; nothing is overwritten. |
+| `Seed:DemoHistory` | `true` | About 110 finished inspections over six months across the four sites (results, defects, overrides, returns, some open work) for the dashboards. Needs `Seed:DemoData`; only seeded while there are no inspections at all. Also shares the latest approved inspections with the two demo suppliers and escalates a CAPA to Vistula Foam. |
 | `App:BaseUrl` | from `MONSTERASP_SITE_URL` | Makes links in e-mails absolute. |
 
 Defaults from `appsettings.json` that the test site keeps:
@@ -142,6 +142,61 @@ Defaults from `appsettings.json` that the test site keeps:
 | `Files:Provider` | `Local` | Photos and signatures under `App_Data/files` on the host. |
 | `Jobs:Enabled`, `Jobs:TickMinutes` | `true`, `5` | Background jobs (order sync, e-mail). On shared hosting the app may sleep when nobody uses it; jobs then run when it wakes. Settings › System › Run jobs now runs them at once. |
 | `DataProtection:KeysPath` | `App_Data/keys` | |
+| `Auth:SignInRateLimit` | `20` | Sign-in, invitation and access-code requests per minute per address; more get 429. |
+
+### Sign-in at go-live: Microsoft Entra ID and External ID
+
+With `Auth:Mode=Entra` DAFA staff sign in with Microsoft Entra ID and suppliers with Microsoft
+Entra External ID. The values below are placeholders; put the real ones in Key Vault or App
+Service settings (T21), never in the repository.
+
+```json
+"AzureAd": {
+  "Instance": "https://login.microsoftonline.com/",
+  "TenantId": "<DAFA tenant id>",
+  "ClientId": "<app registration client id>",
+  "ClientSecret": "<from Key Vault>"
+},
+"ExternalId": {
+  "Authority": "https://<external tenant>.ciamlogin.com/<external tenant id>/v2.0",
+  "ClientId": "<External ID app client id>",
+  "ClientSecret": "<from Key Vault>",
+  "CallbackPath": "/signin-supplier"
+},
+"Auth": {
+  "Mode": "Entra",
+  "BootstrapAdmins": [ "<first admin's e-mail or UPN>" ],
+  "SignInRateLimit": 20,
+  "Entra": {
+    "RoleMappings": [
+      { "Group": "<object id of the DK quality group>", "Roles": [ "Inspector", "QcManager" ], "Sites": [ "DK" ] },
+      { "Group": "<object id of the PL inspector group>", "Roles": "Inspector", "Sites": "PL" },
+      { "AppRole": "Quality.Admin", "Roles": [ "Admin" ], "Sites": [ "*" ] }
+    ]
+  }
+}
+```
+
+- **Internal users.** Each entry of `Auth:Entra:RoleMappings` names an Entra group (its object id, as
+  sent in the `groups` claim) or an app role value (the `roles` claim), the roles it gives
+  (`Inspector`, `QcManager`, `Production`, `Management`, `Admin`; an array or one string separated
+  by commas) and the sites (site codes, or `*` for all). The mapping is applied at every sign-in and
+  all matching entries add up. Users matched by a mapping show their roles read-only in Settings ›
+  Users; someone who leaves all mapped groups loses the roles at the next sign-in. Users in no mapped
+  group keep the roles an admin gave them in Settings › Users. `Supplier` is never given by a
+  mapping. Without any mapping, roles come only from Settings › Users and `Auth:BootstrapAdmins`
+  (always Admin).
+- **Groups in the token.** In the app registration, emit group ids in the ID token (security groups
+  or "groups assigned to the application"). A user in too many groups gets no group list (groups
+  overage); the app then leaves the roles as they are and logs a warning. Use app roles for such
+  users, or assign only the relevant groups to the application.
+- **Suppliers.** Create an External ID (external) tenant with an e-mail + password user flow
+  (sign-up allowed only from the invitation, self-service password reset on) and an app registration
+  with the redirect URI `https://<site>/signin-supplier` and the `openid profile email` scopes. The
+  `ExternalId` section turns on "Supplier sign-in" on the sign-in page. An admin invites a supplier
+  user in Settings › Users; the e-mail link (`/invite?token=…`, valid 7 days, once) leads to External
+  ID, and the first sign-in binds the External ID account to the user when its verified e-mail is the
+  invited one. Passwords, resets and lockout are External ID's; the app keeps none.
 
 ### Files: test site versus go-live
 

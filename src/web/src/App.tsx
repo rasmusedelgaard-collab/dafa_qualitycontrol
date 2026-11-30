@@ -1,11 +1,12 @@
 import { Suspense, useEffect } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Route, Routes } from 'react-router-dom';
+import { Route, Routes, useLocation } from 'react-router-dom';
 import { ApiError } from './api/api';
 import type { DevConfig } from './api/types';
 import { qk, SessionProvider, useApi, useLookupsQuery, useMeQuery } from './app/context';
 import { browser, isInsecurePage, secureUrl } from './app/signin';
 import { DevSignIn, EntraSignIn, NoAccess, Splash, StartError } from './app/SignIn';
+import { InvitePage } from './app/Invite';
 import { RouteErrorBoundary } from './components';
 import { browserLanguage, I18nProvider } from './i18n';
 import { lazyPage } from './lib/lazyPage';
@@ -29,12 +30,48 @@ const Copq = lazyPage(() => import('./pages/dashboards/Copq').then((m) => m.Copq
 const Suppliers = lazyPage(() => import('./pages/dashboards/Suppliers').then((m) => m.Suppliers));
 const SupplierDetail = lazyPage(() => import('./pages/dashboards/SupplierDetail').then((m) => m.SupplierDetail));
 const Settings = lazyPage(() => import('./pages/settings/Settings').then((m) => m.Settings));
+// Supplier users (R3): their own, reduced set of pages on the same addresses.
+const SupplierHome = lazyPage(() => import('./pages/supplier/SupplierHome').then((m) => m.SupplierHome));
+const SupplierInspectionList = lazyPage(() => import('./pages/supplier/SupplierInspections').then((m) => m.SupplierInspectionList));
+const SupplierInspectionDetail = lazyPage(() => import('./pages/supplier/SupplierInspections').then((m) => m.SupplierInspectionDetail));
+const SupplierDefectList = lazyPage(() => import('./pages/supplier/SupplierDefects').then((m) => m.SupplierDefectList));
+const SupplierCapaList = lazyPage(() => import('./pages/supplier/SupplierCapas').then((m) => m.SupplierCapaList));
+const SupplierCapaDetail = lazyPage(() => import('./pages/supplier/SupplierCapas').then((m) => m.SupplierCapaDetail));
+
+/**
+ * A supplier user gets the supplier pages on the same addresses as DAFA users (/inspections/:id,
+ * /capa/:id), so links in notifications work for everyone. Every other address is "not found";
+ * the API refuses the internal endpoints anyway.
+ */
+function SupplierRoutes() {
+  return (
+    <Routes>
+      <Route element={<AppShell />}>
+        <Route index element={<SupplierHome />} />
+        <Route path="/profile" element={<Profile />} />
+        <Route path="/inspections" element={<SupplierInspectionList />} />
+        <Route path="/inspections/:id" element={<SupplierInspectionDetail />} />
+        <Route path="/defects" element={<SupplierDefectList />} />
+        <Route path="/capa" element={<SupplierCapaList />} />
+        <Route path="/capa/:id" element={<SupplierCapaDetail />} />
+        <Route path="*" element={<NotFound />} />
+      </Route>
+    </Routes>
+  );
+}
 
 function SignedOutApp() {
   const api = useApi();
-  const config = useQuery({ queryKey: qk.devConfig, queryFn: () => api.getDevConfig(), retry: false, staleTime: Infinity, networkMode: 'always' });
+  const config = useQuery({
+    queryKey: qk.devConfig,
+    queryFn: () => api.getDevConfig(),
+    retry: false,
+    staleTime: Infinity,
+    networkMode: 'always',
+  });
   const me = useMeQuery();
   const lookups = useLookupsQuery(!!me.data);
+  const { pathname } = useLocation();
 
   // The session cookie is `Secure`: on plain http nobody can sign in, so move to https first.
   const toHttps = config.data?.httpsRequired === true && isInsecurePage();
@@ -42,12 +79,18 @@ function SignedOutApp() {
     if (toHttps) browser.replace(secureUrl());
   }, [toHttps]);
 
-  if (toHttps || me.isLoading) return <Splash />;
+  if (toHttps) return <Splash />;
+  // The invitation link works whether or not someone is signed in in this browser.
+  if (pathname === '/invite') return config.isLoading ? <Splash /> : <InvitePage config={config.data ?? { authMode: 'Dev', accessCodeRequired: false }} />;
+  if (me.isLoading) return <Splash />;
   if (me.isError || !me.data) {
     if (me.error instanceof ApiError && (me.error.status === 401 || me.error.status === 403)) {
       if (config.isLoading) return <Splash />;
-      const mode: DevConfig = config.data ?? { authMode: 'Dev', accessCodeRequired: false };
-      if (mode.authMode === 'Entra') return me.error.status === 403 ? <NoAccess onRetry={() => void me.refetch()} /> : <EntraSignIn />;
+      const mode: DevConfig = config.data ?? {
+        authMode: 'Dev',
+        accessCodeRequired: false,
+      };
+      if (mode.authMode === 'Entra') return me.error.status === 403 ? <NoAccess onRetry={() => void me.refetch()} /> : <EntraSignIn supplierSignIn={!!mode.supplierSignIn} />;
       return <DevSignIn config={mode} />;
     }
     return <StartError text="The server did not answer. Check your connection and try again." onRetry={() => void me.refetch()} />;
@@ -61,28 +104,32 @@ function SignedOutApp() {
       <SessionProvider key={me.data.id} me={me.data} lookups={lookups.data}>
         <Suspense fallback={<Splash />}>
           <RouteErrorBoundary>
-            <Routes>
-              <Route element={<AppShell />}>
-                <Route index element={<Home />} />
-                <Route path="/profile" element={<Profile />} />
-                <Route path="/settings" element={<Settings />} />
-                <Route path="/settings/:section" element={<Settings />} />
-                <Route path="/inspect/new" element={<NewInspection />} />
-                <Route path="/inspections" element={<InspectionList />} />
-                <Route path="/inspections/:id" element={<InspectionRun />} />
-                <Route path="/approvals" element={<Approvals />} />
-                <Route path="/defects" element={<DefectList />} />
-                <Route path="/capa" element={<CapaList />} />
-                <Route path="/capa/:id" element={<CapaDetail />} />
-                <Route path="/dashboards" element={<Dashboards />} />
-                <Route path="/dashboards/copq" element={<Copq />} />
-                <Route path="/dashboards/suppliers" element={<Suppliers />} />
-                <Route path="/dashboards/suppliers/:id" element={<SupplierDetail />} />
-                <Route path="/templates" element={<TemplateList />} />
-                <Route path="/templates/:id" element={<TemplateEditor />} />
-                <Route path="*" element={<NotFound />} />
-              </Route>
-            </Routes>
+            {me.data.isExternal ? (
+              <SupplierRoutes />
+            ) : (
+              <Routes>
+                <Route element={<AppShell />}>
+                  <Route index element={<Home />} />
+                  <Route path="/profile" element={<Profile />} />
+                  <Route path="/settings" element={<Settings />} />
+                  <Route path="/settings/:section" element={<Settings />} />
+                  <Route path="/inspect/new" element={<NewInspection />} />
+                  <Route path="/inspections" element={<InspectionList />} />
+                  <Route path="/inspections/:id" element={<InspectionRun />} />
+                  <Route path="/approvals" element={<Approvals />} />
+                  <Route path="/defects" element={<DefectList />} />
+                  <Route path="/capa" element={<CapaList />} />
+                  <Route path="/capa/:id" element={<CapaDetail />} />
+                  <Route path="/dashboards" element={<Dashboards />} />
+                  <Route path="/dashboards/copq" element={<Copq />} />
+                  <Route path="/dashboards/suppliers" element={<Suppliers />} />
+                  <Route path="/dashboards/suppliers/:id" element={<SupplierDetail />} />
+                  <Route path="/templates" element={<TemplateList />} />
+                  <Route path="/templates/:id" element={<TemplateEditor />} />
+                  <Route path="*" element={<NotFound />} />
+                </Route>
+              </Routes>
+            )}
           </RouteErrorBoundary>
         </Suspense>
       </SessionProvider>

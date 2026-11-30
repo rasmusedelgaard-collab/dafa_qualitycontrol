@@ -441,6 +441,19 @@ function EscalationCard({ capa: c, onEscalate }: { capa: Capa; onEscalate: () =>
       ) : (
         <p className="muted">{t('capa.notEscalated', { supplier: c.supplierName ?? '' })}</p>
       )}
+      {c.supplierEscalated ? (
+        <div className="capa-supplier-answer">
+          <h3 className="capa-subhead">{t('capa.supplierAnswer')}</h3>
+          {c.supplierResponse ? (
+            <>
+              <p className="capa-text">{c.supplierResponse}</p>
+              <p className="caption">{t('capa.supplierAnsweredAt', { time: formatDateTime(c.supplierRespondedAt) })}</p>
+            </>
+          ) : (
+            <p className="muted">{t('capa.supplierNoAnswer')}</p>
+          )}
+        </div>
+      ) : null}
       <details className="capa-process" open={!c.supplierEscalated && c.status !== 'Closed'}>
         <summary>{t('capa.process')}</summary>
         {process.isLoading ? (

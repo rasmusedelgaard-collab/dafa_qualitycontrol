@@ -48,6 +48,23 @@ export function useNavigation(): { inspect: NavItem[]; manage: NavItem[]; tabs: 
     enabled: perms.canSeeCapa,
     refetchInterval: 60_000,
   }).data?.total;
+  // Supplier users: CAPAs waiting for their answer (same query as their My work).
+  const supplierBadge = useQuery({
+    queryKey: qk.supplier('summary'),
+    queryFn: () => api.getSupplierSummary(),
+    enabled: perms.isSupplier,
+    refetchInterval: 60_000,
+  }).data?.capasToAnswer;
+  if (perms.isSupplier) {
+    // Reduced navigation (R3): My work, their shared inspections, defects and escalated CAPAs.
+    const items: NavItem[] = [
+      { to: '/', label: 'nav.home', icon: 'home', end: true },
+      { to: '/inspections', label: 'nav.inspections', icon: 'clipboard' },
+      { to: '/defects', label: 'nav.defects', icon: 'flag' },
+      { to: '/capa', label: 'nav.capa', icon: 'wrench', badge: supplierBadge || undefined },
+    ];
+    return { inspect: items, manage: [], tabs: items };
+  }
   const capa: NavItem = { to: '/capa', label: 'nav.capa', icon: 'wrench', badge: capaBadge || undefined };
   const approvals: NavItem = { to: '/approvals', label: 'nav.approvals', icon: 'check', badge: waiting || undefined };
   const inspect: NavItem[] = [
@@ -94,7 +111,7 @@ function Sidebar({ inspect, manage, onUser }: { inspect: NavItem[]; manage: NavI
       <Link to="/" className="brand" aria-label={`${t('app.name')}, ${t('nav.home')}`}>
         <BrandMark />
       </Link>
-      <span className="nav-group">{t('nav.inspect')}</span>
+      <span className="nav-group">{me.isExternal ? (me.supplierName ?? t('role.Supplier')) : t('nav.inspect')}</span>
       {inspect.map((item) => (
         <NavLinkItem key={item.to} item={item} />
       ))}

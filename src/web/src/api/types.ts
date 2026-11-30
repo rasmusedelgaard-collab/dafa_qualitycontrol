@@ -25,6 +25,9 @@ export interface Me {
   siteIds: Id[];
   seesAllSites: boolean;
   isExternal: boolean;
+  /** Supplier users: the supplier whose data they see. */
+  supplierId?: Id | null;
+  supplierName?: string | null;
   language: LanguageCode;
   authMode: AuthMode;
 }
@@ -33,6 +36,8 @@ export interface DevConfig {
   authMode: AuthMode;
   accessCodeRequired: boolean;
   httpsRequired?: boolean;
+  /** Entra mode: suppliers sign in with Microsoft Entra External ID. */
+  supplierSignIn?: boolean;
 }
 
 export interface DevUser {
@@ -533,6 +538,9 @@ export interface Inspection {
   submittedAt: string | null;
   approvedAt: string | null;
   approvedByName: string | null;
+  /** When the approved result was shared with the supplier (null = not shared). */
+  sharedWithSupplierAt?: string | null;
+  sharedWithSupplierByName?: string | null;
   version: Id;
   answers: Answer[];
   defects: Defect[];
@@ -541,7 +549,7 @@ export interface Inspection {
   counts: SeverityCount[];
   /** Why it cannot be submitted yet; empty when it can. */
   missing: string[];
-  can: { canEdit: boolean; canSubmit: boolean; canApprove: boolean; canDelete: boolean };
+  can: { canEdit: boolean; canSubmit: boolean; canApprove: boolean; canDelete: boolean; canShare?: boolean };
 }
 
 export interface InspectionQuery {
@@ -942,6 +950,9 @@ export interface Capa {
   supplierEscalated: boolean;
   supplierEscalatedAt: string | null;
   supplierReference: string | null;
+  /** The supplier's answer (written in the supplier view). */
+  supplierResponse?: string | null;
+  supplierRespondedAt?: string | null;
   /** The owner's note when sending to verification. */
   verificationNote: string | null;
   /** Why verification sent it back (last time). */
@@ -1034,4 +1045,246 @@ export interface CapaTransitionInput {
 
 export interface SupplierEscalationText {
   text: Text;
+}
+
+// ----- User administration and supplier access (T19) -----
+
+export type InvitationState = 'None' | 'Pending' | 'Expired' | 'Accepted';
+
+export interface AdminUser {
+  id: Id;
+  name: string;
+  email: string;
+  initials: string;
+  jobTitle: string | null;
+  roles: Role[];
+  siteIds: Id[];
+  isActive: boolean;
+  isExternal: boolean;
+  supplierId: Id | null;
+  supplierName: string | null;
+  language: LanguageCode;
+  lastSignInAt: string | null;
+  createdAt: string;
+  /** Roles and sites come from Entra groups at each sign-in and cannot be changed here. */
+  rolesFromDirectory: boolean;
+  /** Supplier users only. */
+  invitation: InvitationState;
+  invitedAt: string | null;
+  invitationExpiresAt: string | null;
+}
+
+export interface CreateInternalUserInput {
+  name: string;
+  email: string;
+  jobTitle?: string | null;
+  roles: Role[];
+  siteIds: Id[];
+  language?: LanguageCode | null;
+}
+
+export interface InviteSupplierUserInput {
+  name: string;
+  email: string;
+  supplierId: Id | null;
+  language?: LanguageCode | null;
+}
+
+/** Fields left out are not changed. Roles and sites apply to internal users only. */
+export interface UpdateUserInput {
+  name?: string | null;
+  jobTitle?: string | null;
+  roles?: Role[] | null;
+  siteIds?: Id[] | null;
+  language?: LanguageCode | null;
+  supplierId?: Id | null;
+}
+
+/** What the invitation screen may show. Unknown, used and expired links all give `valid: false`. */
+export interface InvitationInfo {
+  valid: boolean;
+  name: string | null;
+  email: string | null;
+  supplierName: string | null;
+  language: LanguageCode | null;
+}
+
+export interface SupplierSummary {
+  supplierName: string;
+  openCapas: number;
+  /** Open or in progress and not answered yet. */
+  capasToAnswer: number;
+  openActions: number;
+  /** Shared in the last 90 days. */
+  inspectionsShared: number;
+  inspectionsFailed: number;
+}
+
+export interface SupplierInspectionSummary {
+  id: Id;
+  number: string;
+  siteName: string;
+  inspectionTypeName: string;
+  orderNo: string;
+  itemNo: string;
+  itemName: string;
+  lotSize: number;
+  sampleSize: number;
+  status: InspectionStatus;
+  result: InspectionResult;
+  defectCount: number;
+  submittedAt: string | null;
+  approvedAt: string | null;
+  sharedAt: string;
+}
+
+export interface SupplierAnswer {
+  itemId: string;
+  outcome: AnswerOutcome;
+  numberValue: number | null;
+  textValue: string | null;
+  choices: string[];
+  comment: string | null;
+}
+
+export interface SupplierDefect {
+  id: Id;
+  inspectionId: Id;
+  inspectionNumber: string;
+  orderNo: string;
+  itemNo: string;
+  itemName: string;
+  itemId: string | null;
+  defectTypeName: string;
+  description: string;
+  severity: Severity;
+  quantity: number;
+  disposition: Disposition;
+  createdAt: string;
+}
+
+export interface SupplierPhoto {
+  id: Id;
+  itemId: string | null;
+  defectId: Id | null;
+  caption: string | null;
+  annotated: boolean;
+  uploadedAt: string;
+}
+
+export interface SupplierCapaSummary {
+  id: Id;
+  number: string;
+  title: string;
+  siteName: string;
+  status: CapaStatus;
+  severity: Severity;
+  dueDate: string;
+  overdue: boolean;
+  escalatedAt: string | null;
+  supplierReference: string | null;
+  answered: boolean;
+  inspectionNumber: string | null;
+  actionsTotal: number;
+  actionsOpen: number;
+}
+
+export interface SupplierInspection {
+  id: Id;
+  number: string;
+  siteName: string;
+  inspectionTypeName: string;
+  orderKind: string;
+  orderNo: string;
+  itemNo: string;
+  itemName: string;
+  templateName: string;
+  content: TemplateContent;
+  lotSize: number;
+  sampleSize: number;
+  status: InspectionStatus;
+  result: InspectionResult;
+  submittedAt: string | null;
+  approvedAt: string | null;
+  sharedAt: string;
+  answers: SupplierAnswer[];
+  defects: SupplierDefect[];
+  photos: SupplierPhoto[];
+  counts: SeverityCount[];
+  capas: SupplierCapaSummary[];
+}
+
+export interface SupplierCapaAction {
+  id: Id;
+  kind: CapaActionKind;
+  description: string;
+  /** Empty for DAFA's actions (names of DAFA staff stay internal). */
+  ownerName: string;
+  dueDate: string;
+  done: boolean;
+  overdue: boolean;
+  completedAt: string | null;
+  completionNote: string | null;
+  /** Owned by a user of the reader's supplier: they may change and complete it. */
+  mine: boolean;
+}
+
+export interface SupplierCapa {
+  id: Id;
+  number: string;
+  title: string;
+  problem: string;
+  rootCause: string | null;
+  siteName: string;
+  status: CapaStatus;
+  severity: Severity;
+  dueDate: string;
+  overdue: boolean;
+  contactName: string;
+  contactEmail: string;
+  /** Set only when that inspection is shared with the supplier. */
+  inspectionId: Id | null;
+  inspectionNumber: string | null;
+  defectDescription: string | null;
+  escalatedAt: string | null;
+  supplierReference: string | null;
+  supplierResponse: string | null;
+  supplierRespondedAt: string | null;
+  closedAt: string | null;
+  version: Id;
+  actions: SupplierCapaAction[];
+  can: { canRespond: boolean; canEditActions: boolean };
+}
+
+export interface SupplierInspectionQuery {
+  q?: string;
+  result?: InspectionResult;
+  page?: number;
+  pageSize?: number;
+}
+
+export interface SupplierDefectQuery {
+  q?: string;
+  severity?: Severity;
+  page?: number;
+  pageSize?: number;
+}
+
+export interface SupplierCapaQuery {
+  /** Comma-separated statuses. */
+  status?: string;
+  page?: number;
+  pageSize?: number;
+}
+
+export interface SupplierCapaUpdateInput {
+  version: Id;
+  supplierReference: string | null;
+  supplierResponse: string | null;
+}
+
+export interface SupplierCapaActionInput {
+  kind?: CapaActionKind | null;
+  description: string;
+  dueDate?: string | null;
 }

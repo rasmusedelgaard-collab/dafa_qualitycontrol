@@ -67,7 +67,7 @@ six months of dashboard history as well, start it with `Seed__DemoHistory=true` 
 Checks before a push: `npm run lint`, `npm test`, `npm run build` in `src/web`; `dotnet test` at the
 repository root (CI runs both).
 
-## Demo walkthrough (test site, about 20 minutes)
+## Demo walkthrough (test site, about 25 minutes)
 
 Open <https://dafaquality.runasp.net> (phone or PC). Test data only: do not enter real data.
 
@@ -82,6 +82,7 @@ Open <https://dafaquality.runasp.net> (phone or PC). Test data only: do not ente
 | Freja Lund | Production operator | Denmark | Danish |
 | Sara Dahl | Group quality manager (administrator) | All | English |
 | Henrik Vang | Group management (dashboards, read only) | All | English |
+| Katarzyna Zielińska / Tomas Petrauskas | Supplier users | Vistula Foam / Baltic Rubber | English |
 
 Jonas and Mette work in Danish. The button names below are the English ones; to follow along in
 English, open the avatar › **My settings** › Language. Switch back later to see Danish screens.
@@ -148,6 +149,18 @@ his open inspections (in progress or returned) and the tiles to start one.
    (the supplier escalation text in four languages), and
    **System**: the audit log, **Run jobs now** and the **E-mail outbox**. Click an e-mail to read
    what Mette and Jonas were sent.
+
+**6. The supplier's side (4 min).**
+1. As **Sara Dahl**, open an approved inspection of an incoming order (for example from the register,
+   type *Incoming goods*). The **Supplier** card says whether the supplier can see it; **Share with
+   supplier** releases it (and **Stop sharing** withdraws it). **Settings › Users** lists DAFA and
+   supplier users; **Invite supplier user** sends an invitation (read it in the e-mail outbox).
+2. Switch to **Katarzyna Zielińska** (Vistula Foam). She sees only **My work**, **Inspections**,
+   **Defects** and **CAPA** of her company: no costs, no DAFA names, no other suppliers.
+3. Open the CAPA marked **Not answered**: **Write your answer** (her reference, e.g. an 8D number,
+   and the response), then **Add action** and **Mark done** on it. DAFA's actions are read-only for
+   her, and she cannot verify or close the CAPA. The answer shows on the CAPA for DAFA, and the CAPA's
+   responsible (her contact on the page) gets a notification.
 
 Henrik Vang (management) sees the dashboards and the register for all sites but cannot inspect or
 approve. Freja Lund (production) can run in-line checks.

@@ -42,6 +42,9 @@ export interface MockInspection {
   submittedAt: string | null;
   approvedAt: string | null;
   approvedById: Id | null;
+  /** Shared with the supplier (T19). */
+  sharedWithSupplierAt?: string | null;
+  sharedWithSupplierById?: Id | null;
   version: Id;
   answers: (Answer & { answeredById: Id })[];
   defects: Defect[];
@@ -110,11 +113,15 @@ export const isEditable = (i: MockInspection, u: MockUser) =>
   (i.status === 'InProgress' || i.status === 'Returned' || i.status === 'Draft') && canSeeSite(u, i.siteId) && (i.inspectorId === u.id || u.roles.includes('QcManager') || u.roles.includes('Admin'));
 const isApprover = (i: MockInspection, u: MockUser) => i.status === 'Submitted' && canSeeSite(u, i.siteId) && (u.roles.includes('QcManager') || u.roles.includes('Admin'));
 
+/** Like InspectionService.CanShare: approved or closed, with a supplier, QC manager of the site or admin. */
+export const canShare = (i: MockInspection, u: MockUser) =>
+  !u.isExternal && (i.status === 'Approved' || i.status === 'Closed') && !!i.supplierId && canSeeSite(u, i.siteId) && (u.roles.includes('QcManager') || u.roles.includes('Admin'));
+
 export function toDto(db: MockDb, i: MockInspection, u: MockUser): Inspection {
   const site = db.sites.find((s) => s.id === i.siteId)!;
   const name = (id: Id | null) => db.users.find((x) => x.id === id)?.name ?? '';
   const editable = isEditable(i, u);
-  const { samplingSettings: _s, returnCount: _r, approvedById, answers, photos, signatures, ...rest } = i;
+  const { samplingSettings: _s, returnCount: _r, approvedById, sharedWithSupplierById, answers, photos, signatures, ...rest } = i;
   void _s;
   void _r;
   return {
@@ -125,12 +132,14 @@ export function toDto(db: MockDb, i: MockInspection, u: MockUser): Inspection {
     supplierName: db.suppliers.find((s) => s.id === i.supplierId)?.name ?? null,
     inspectorName: name(i.inspectorId),
     approvedByName: approvedById ? name(approvedById) : null,
+    sharedWithSupplierAt: i.sharedWithSupplierAt ?? null,
+    sharedWithSupplierByName: sharedWithSupplierById ? name(sharedWithSupplierById) : null,
     answers: answers.map(({ answeredById: _a, ...a }) => (void _a, a)),
     photos: photos.map(({ dataUrl: _d, annotatedDataUrl: _a, ...p }) => (void _d, void _a, p)),
     signatures: signatures.map(({ dataUrl: _d, ...s }) => (void _d, s)),
     counts: counts(i),
     missing: missing(i),
-    can: { canEdit: editable, canSubmit: editable, canApprove: isApprover(i, u), canDelete: editable && !i.submittedAt },
+    can: { canEdit: editable, canSubmit: editable, canApprove: isApprover(i, u), canDelete: editable && !i.submittedAt, canShare: canShare(i, u) },
   };
 }
 

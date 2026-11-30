@@ -109,6 +109,8 @@ export function createHttpApi(): Api {
     logout: () => post('auth/logout'),
     getMe: () => get('me'),
     setLanguage: (language) => put('me/language', { language }),
+    checkInvitation: (token) => post('auth/invitations/check', { token }),
+    acceptInvitation: (token, accessCode) => post('dev/invitations/accept', { token, accessCode }, codeHeader(accessCode)),
 
     getSites: () => get('sites'),
     getLookups: () => get('lookups'),
@@ -147,6 +149,7 @@ export function createHttpApi(): Api {
     approveInspection: (id, input) => post(`inspections/${id}/approve`, input),
     returnInspection: (id, input) => post(`inspections/${id}/return`, input),
     deleteInspection: (id) => del(`inspections/${id}`),
+    shareInspection: (id, input) => post(`inspections/${id}/share`, input),
     exportInspections: (query) => download(`inspections/export${qs(query)}`, 'inspections.csv'),
     downloadReport: (id, language) => download(`inspections/${id}/report${qs({ lang: language })}`, `inspection-${language}.pdf`),
 
@@ -187,6 +190,26 @@ export function createHttpApi(): Api {
     deleteCapaAction: (id, actionId) => json(`capas/${id}/actions/${actionId}`, { method: 'DELETE' }),
     getSupplierEscalationText: () => get('capas/supplier-escalation'),
     saveSupplierEscalationText: (text) => put('admin/capa/supplier-escalation', text),
+
+    getSupplierSummary: () => get('supplier/summary'),
+    getSupplierInspections: (query) => get(`supplier/inspections${qs(query)}`),
+    getSupplierInspection: (id) => get(`supplier/inspections/${id}`),
+    supplierPhotoUrl: (id, photoId, annotated) => `${BASE}/supplier/inspections/${id}/photos/${photoId}${annotated ? '?annotated=true' : ''}`,
+    getSupplierDefects: (query) => get(`supplier/defects${qs(query)}`),
+    getSupplierCapas: (query) => get(`supplier/capas${qs(query)}`),
+    getSupplierCapa: (id) => get(`supplier/capas/${id}`),
+    respondSupplierCapa: (id, input) => put(`supplier/capas/${id}`, input),
+    addSupplierCapaAction: (id, input) => post(`supplier/capas/${id}/actions`, input),
+    updateSupplierCapaAction: (id, actionId, input) => put(`supplier/capas/${id}/actions/${actionId}`, input),
+    completeSupplierCapaAction: (id, actionId, input) => post(`supplier/capas/${id}/actions/${actionId}/complete`, input),
+    deleteSupplierCapaAction: (id, actionId) => json(`supplier/capas/${id}/actions/${actionId}`, { method: 'DELETE' }),
+
+    getUsers: () => get('admin/users'),
+    createInternalUser: (input) => post('admin/users', input),
+    inviteSupplierUser: (input) => post('admin/users/suppliers', input),
+    updateUser: (id, input) => put(`admin/users/${id}`, input),
+    resendInvitation: (id) => post(`admin/users/${id}/invite`),
+    setUserActive: (id, active) => post(`admin/users/${id}/${active ? 'reactivate' : 'deactivate'}`),
 
     getNotifications: () => get('notifications'),
     markNotificationRead: (id) => post(`notifications/${id}/read`),

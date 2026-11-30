@@ -19,12 +19,12 @@ export function referenceApi(ctx: MockContext): ReferenceApi {
     getLookups: async () => {
       const u = ctx.user();
       return {
-        sites: db.sites.filter((s) => canSeeSite(u, s.id)),
+        sites: u.isExternal ? [] : db.sites.filter((s) => canSeeSite(u, s.id)),
         inspectionTypes: [...db.inspectionTypes].sort((a, b) => a.sortOrder - b.sortOrder),
         productTypes: [...db.productTypes].sort((a, b) => a.sortOrder - b.sortOrder),
         suppliers: u.isExternal ? db.suppliers.filter((s) => s.id === u.supplierId) : [...db.suppliers].sort((a, b) => a.name.localeCompare(b.name)),
         defectCategories: db.defectCategories,
-        fxRates: db.fxRates,
+        fxRates: u.isExternal ? [] : db.fxRates,
         users: u.isExternal ? [] : db.users.filter((x) => x.active && !x.isExternal).map((x) => ({ id: x.id, name: x.name, initials: x.initials, roles: x.roles, siteIds: x.siteIds })),
       };
     },

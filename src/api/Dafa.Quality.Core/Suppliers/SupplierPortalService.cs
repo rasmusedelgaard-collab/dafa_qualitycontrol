@@ -68,7 +68,7 @@ public sealed class SupplierPortalService
         var (profile, sid) = await SupplierAsync(ct);
         var since = _clock.UtcNow.AddDays(-90);
         var shared = await SharedInspections(sid).Where(i => i.SharedWithSupplierAt >= since).Select(i => i.Result).ToListAsync(ct);
-        var capas = await EscalatedCapas(sid).Where(c => c.Status != CapaStatus.Closed).Select(c => new { c.Id, c.Status }).ToListAsync(ct);
+        var capas = await EscalatedCapas(sid).Where(c => c.Status != CapaStatus.Closed).Select(c => new { c.Id, c.Status, c.SupplierResponse }).ToListAsync(ct);
         var capaIds = capas.Select(c => c.Id).ToList();
         var mine = await SupplierUserIdsAsync(sid, ct);
         var openActions = await _db.CapaActions.AsNoTracking().CountAsync(a => capaIds.Contains(a.CapaId) && a.CompletedAt == null && mine.Contains(a.OwnerId), ct);
@@ -76,7 +76,7 @@ public sealed class SupplierPortalService
         {
             SupplierName = profile.SupplierName ?? "",
             OpenCapas = capas.Count,
-            CapasToAnswer = capas.Count(c => c.Status is CapaStatus.Open or CapaStatus.InProgress),
+            CapasToAnswer = capas.Count(c => (c.Status is CapaStatus.Open or CapaStatus.InProgress) && string.IsNullOrWhiteSpace(c.SupplierResponse)),
             OpenActions = openActions,
             InspectionsShared = shared.Count,
             InspectionsFailed = shared.Count(r => r == InspectionResult.Fail)
@@ -559,7 +559,8 @@ public sealed class SupplierPortalService
                 Id = a.Id,
                 Kind = a.Kind.ToString(),
                 Description = a.Description,
-                OwnerName = users.TryGetValue(a.OwnerId, out var u) ? u.Name : "",
+                // Names of DAFA staff stay internal; DAFA's actions show as "DAFA" (the contact is the owner above).
+                OwnerName = mine.Contains(a.OwnerId) && users.TryGetValue(a.OwnerId, out var u) ? u.Name : "",
                 DueDate = a.DueDate,
                 Done = a.CompletedAt != null,
                 Overdue = a.CompletedAt == null && c.Status != CapaStatus.Closed && a.DueDate < today,

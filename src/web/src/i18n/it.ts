@@ -259,7 +259,7 @@ export const it: Messages = {
   'dash.noAccess': 'Le dashboard sono per i responsabili QC e la direzione.',
   // T15
   'home.open': 'Le mie ispezioni aperte',
-  'home.openNone': 'Non hai ispezioni in corso o restituite.',
+  'home.openNone': 'Non hai ispezioni in corso o rimandate indietro.',
   'home.showAll': 'Mostra tutte ({n})',
   'home.waiting': 'In attesa della tua approvazione: {n}',
   'inspect.missingAnswer': 'Rispondi a “{text}”.',
@@ -647,7 +647,7 @@ export const it: Messages = {
   'notify.capaOverdue.desc': 'Una CAPA o azione di cui sei responsabile, o che segui, ha superato la scadenza.',
   'notify.capaVerification': 'CAPA pronta per la verifica',
   'notify.capaVerification.desc': 'Le azioni sono completate e la CAPA attende la tua verifica.',
-  'notify.capaReturned': 'CAPA restituita',
+  'notify.capaReturned': 'CAPA rimandata indietro',
   'notify.capaReturned.desc': 'La verifica non è stata accettata e il lavoro continua.',
   'notify.capaClosed': 'CAPA chiusa',
   'notify.capaClosed.desc': 'Una CAPA di cui sei responsabile o che hai aperto è stata chiusa.',

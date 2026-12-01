@@ -194,7 +194,7 @@ describe('mock API notifications', () => {
 
     await api.devLogin(USERS.inspectorDk);
     const [returned] = await about(api, i.id);
-    expect(returned).toMatchObject({ kind: 'InspectionReturned', title: `${i.number} er sendt retur til dig` });
+    expect(returned).toMatchObject({ kind: 'InspectionReturned', title: `${i.number} er sendt tilbage til dig` });
     expect(returned?.text).toContain('Tilføj batch.');
     i = await api.submitInspection(i.id, i.version);
 

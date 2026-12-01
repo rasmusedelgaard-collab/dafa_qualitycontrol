@@ -78,8 +78,8 @@ public sealed class NotificationTests : IClassFixture<ApiFactory>
         i = await PostAsync(mette, $"/api/inspections/{i.Id}/return", new ReturnInput { Version = i.Version, Comment = "Tilføj batchnummeret." });
         var returned = Assert.Single(await NotificationsAsync(jonas, i.Id));
         Assert.Equal("InspectionReturned", returned.Kind);
-        Assert.Equal($"{i.Number} er sendt retur til dig", returned.Title);
-        Assert.Contains("Mette Holm har sendt inspektionen retur.", returned.Text);
+        Assert.Equal($"{i.Number} er sendt tilbage til dig", returned.Title);
+        Assert.Contains("Mette Holm har sendt inspektionen tilbage.", returned.Text);
         Assert.Contains("Tilføj batchnummeret.", returned.Text);
         Assert.Single(await NotificationsAsync(mette, i.Id));
 

@@ -259,7 +259,7 @@ export const da: Messages = {
   'dash.noAccess': 'Dashboards er for QC-ledere og ledelsen.',
   // T15
   'home.open': 'Mine åbne inspektioner',
-  'home.openNone': 'Du har ingen inspektioner i gang eller sendt retur.',
+  'home.openNone': 'Du har ingen inspektioner i gang eller sendt tilbage.',
   'home.showAll': 'Vis alle {n}',
   'home.waiting': 'Venter på din godkendelse: {n}',
   'inspect.missingAnswer': 'Besvar “{text}”.',
@@ -647,7 +647,7 @@ export const da: Messages = {
   'notify.capaOverdue.desc': 'En CAPA eller handling, du ejer eller følger op på, har overskredet fristen.',
   'notify.capaVerification': 'CAPA klar til verifikation',
   'notify.capaVerification.desc': 'Handlingerne er udført, og CAPA’en venter på, at du verificerer den.',
-  'notify.capaReturned': 'CAPA sendt retur',
+  'notify.capaReturned': 'CAPA sendt tilbage',
   'notify.capaReturned.desc': 'Verifikationen blev ikke godkendt, og arbejdet fortsætter.',
   'notify.capaClosed': 'CAPA lukket',
   'notify.capaClosed.desc': 'En CAPA, du ejer eller har oprettet, er lukket.',

@@ -259,7 +259,7 @@ export const pl: Messages = {
   'dash.noAccess': 'Pulpity są dla kierowników QC i zarządu.',
   // T15
   'home.open': 'Moje otwarte kontrole',
-  'home.openNone': 'Nie masz kontroli w toku ani zwróconych.',
+  'home.openNone': 'Nie masz kontroli w toku ani odesłanych.',
   'home.showAll': 'Pokaż wszystkie ({n})',
   'home.waiting': 'Czeka na Twoje zatwierdzenie: {n}',
   'inspect.missingAnswer': 'Odpowiedz na „{text}”.',
@@ -647,7 +647,7 @@ export const pl: Messages = {
   'notify.capaOverdue.desc': 'CAPA lub działanie, za które odpowiadasz lub które nadzorujesz, jest po terminie.',
   'notify.capaVerification': 'CAPA gotowa do weryfikacji',
   'notify.capaVerification.desc': 'Działania są zakończone i CAPA czeka na Twoją weryfikację.',
-  'notify.capaReturned': 'CAPA zwrócona',
+  'notify.capaReturned': 'CAPA odesłana',
   'notify.capaReturned.desc': 'Weryfikacja nie została przyjęta i prace trwają dalej.',
   'notify.capaClosed': 'CAPA zamknięta',
   'notify.capaClosed.desc': 'Zamknięto CAPA, za którą odpowiadasz lub którą zgłosiłeś(-aś).',

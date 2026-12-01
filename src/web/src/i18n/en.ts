@@ -260,7 +260,7 @@ export const en = {
   'dash.noAccess': 'Dashboards are for QC managers and management.',
   // T15
   'home.open': 'My open inspections',
-  'home.openNone': 'You have no inspections in progress or returned.',
+  'home.openNone': 'You have no inspections in progress or sent back.',
   'home.showAll': 'Show all {n}',
   'home.waiting': 'Waiting for your approval: {n}',
   'inspect.missingAnswer': 'Answer “{text}”.',
@@ -648,7 +648,7 @@ export const en = {
   'notify.capaOverdue.desc': 'A CAPA or action you own or follow up on is past its due date.',
   'notify.capaVerification': 'CAPA ready for verification',
   'notify.capaVerification.desc': 'The actions are done and the CAPA waits for you to verify it.',
-  'notify.capaReturned': 'CAPA returned',
+  'notify.capaReturned': 'CAPA sent back',
   'notify.capaReturned.desc': 'The verification was not accepted and the work continues.',
   'notify.capaClosed': 'CAPA closed',
   'notify.capaClosed.desc': 'A CAPA you own or raised is closed.',

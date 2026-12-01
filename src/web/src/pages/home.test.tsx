@@ -45,7 +45,7 @@ describe('My work', () => {
     const user = userEvent.setup();
     await user.click(await screen.findByRole('button', { name: /Mette Holm/ }));
     expect(await screen.findByText('Venter på din godkendelse: 1')).toBeInTheDocument();
-    expect(await screen.findByText('Du har ingen inspektioner i gang eller sendt retur.')).toBeInTheDocument();
+    expect(await screen.findByText('Du har ingen inspektioner i gang eller sendt tilbage.')).toBeInTheDocument();
   });
 
   it('shows management the tiles without an open list', async () => {

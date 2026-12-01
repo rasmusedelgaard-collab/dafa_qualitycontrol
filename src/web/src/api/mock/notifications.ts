@@ -21,8 +21,8 @@ const TEXTS: Record<LanguageCode, Record<string, string>> = {
   en: {
     'submitted.title': '{0} is waiting for your approval',
     'submitted.intro': '{0} has submitted an inspection for approval.',
-    'returned.title': '{0} was returned to you',
-    'returned.intro': '{0} returned the inspection. Please correct it and submit it again.',
+    'returned.title': '{0} was sent back to you',
+    'returned.intro': '{0} sent the inspection back. Please correct it and submit it again.',
     'approved.title': '{0} was approved',
     'approved.intro': '{0} approved the inspection with the result {1}.',
     'failed.title': '{0} failed',
@@ -35,8 +35,8 @@ const TEXTS: Record<LanguageCode, Record<string, string>> = {
   da: {
     'submitted.title': '{0} afventer din godkendelse',
     'submitted.intro': '{0} har indsendt en inspektion til godkendelse.',
-    'returned.title': '{0} er sendt retur til dig',
-    'returned.intro': '{0} har sendt inspektionen retur. Ret den, og indsend den igen.',
+    'returned.title': '{0} er sendt tilbage til dig',
+    'returned.intro': '{0} har sendt inspektionen tilbage. Ret den, og indsend den igen.',
     'approved.title': '{0} er godkendt',
     'approved.intro': '{0} har godkendt inspektionen med resultatet {1}.',
     'failed.title': '{0} er afvist',
@@ -49,8 +49,8 @@ const TEXTS: Record<LanguageCode, Record<string, string>> = {
   pl: {
     'submitted.title': '{0} czeka na Twoje zatwierdzenie',
     'submitted.intro': 'Kontrola została wysłana do zatwierdzenia przez: {0}.',
-    'returned.title': '{0} została zwrócona do poprawy',
-    'returned.intro': 'Kontrola została zwrócona przez: {0}. Popraw ją i wyślij ponownie.',
+    'returned.title': '{0} została odesłana do poprawy',
+    'returned.intro': 'Kontrola została odesłana przez: {0}. Popraw ją i wyślij ponownie.',
     'approved.title': '{0} została zatwierdzona',
     'approved.intro': 'Kontrola została zatwierdzona przez: {0}. Wynik: {1}.',
     'failed.title': '{0} – wynik negatywny',
@@ -63,8 +63,8 @@ const TEXTS: Record<LanguageCode, Record<string, string>> = {
   it: {
     'submitted.title': '{0} è in attesa della tua approvazione',
     'submitted.intro': "{0} ha inviato un'ispezione per l'approvazione.",
-    'returned.title': '{0} ti è stata restituita',
-    'returned.intro': "{0} ha restituito l'ispezione. Correggila e inviala di nuovo.",
+    'returned.title': '{0} ti è stata rimandata indietro',
+    'returned.intro': "{0} ha rimandato indietro l'ispezione. Correggila e inviala di nuovo.",
     'approved.title': '{0} è stata approvata',
     'approved.intro': "{0} ha approvato l'ispezione con esito {1}.",
     'failed.title': '{0}: esito non conforme',

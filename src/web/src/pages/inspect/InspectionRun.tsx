@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useParams } from 'react-router-dom';
 import { LANGUAGES, type Answer, type Defect, type AnswerInput, type Inspection, type InspectionResult, type LanguageCode, type TemplateItem } from '../../api/types';
 import { permissions, qk, useApi, useMe } from '../../app/context';
-import { BackButton, Button, Card, CardTitle, ErrorState, Field, Icon, Modal, NumberValueInput, Pill, Segmented, Select, SkeletonRows, Textarea, useToast } from '../../components';
+import { Button, Card, CardTitle, ErrorState, Field, Icon, Modal, NumberValueInput, PageTopBar, Pill, Segmented, Select, SkeletonRows, Textarea, useToast } from '../../components';
 import { range, stepOf } from '../../lib/checklist';
 import { ChoiceChips, ColourSlider, CounterInput, DateAnswer, ScaleButtons, StarRating, TimeAnswer } from './AnswerInputs';
 import { useI18n, useT, useText, type MessageKey } from '../../i18n';
@@ -137,12 +137,19 @@ export function InspectionRun() {
     answer.mutate({ itemId: item.id, input });
   };
 
-  const hasActions = i.can.canSubmit || i.can.canApprove || i.can.canSecondApprove || i.can.canDelete;
+  // Round 5: Delete sits at the top next to Back, so the bottom bar only has the submit and approval buttons.
+  const hasActions = i.can.canSubmit || i.can.canApprove || i.can.canSecondApprove;
 
   return (
     <div className={`page page--narrow${hasActions ? ' page--action-bar' : ''}`}>
       <header className="page-head page-head--stack">
-        <BackButton fallback="/inspections" label={t('common.back')} />
+        <PageTopBar fallback="/inspections">
+          {i.can.canDelete ? (
+            <Button variant="danger" size="md" icon="trash" onClick={() => setDialog('delete')}>
+              {t('inspect.delete')}
+            </Button>
+          ) : null}
+        </PageTopBar>
         <div className="run-head">
           <h1 className="h1">{i.number}</h1>
           <Pill tone={STATUS_TONE[i.status]}>{t(`status.${i.status}` as MessageKey)}</Pill>
@@ -306,11 +313,6 @@ export function InspectionRun() {
               {t('approval2.give')}
             </Button>
           </div>
-        ) : null}
-        {i.can.canDelete ? (
-          <Button variant="ghost" size="sm" icon="trash" onClick={() => setDialog('delete')}>
-            {t('inspect.delete')}
-          </Button>
         ) : null}
       </div>
 
@@ -723,7 +725,8 @@ function ReturnDialog({ inspection, onDone, onError, onClose }: { inspection: In
         </>
       }
     >
-      <Field label={t('inspect.returnReason')}>{(p) => <Textarea {...p} rows={3} value={comment} onChange={(e) => setComment(e.target.value)} />}</Field>
+      {/* Round 5: the reason has the focus; on a phone the sheet keeps it and the buttons above the keyboard. */}
+      <Field label={t('inspect.returnReason')}>{(p) => <Textarea {...p} rows={3} data-autofocus value={comment} onChange={(e) => setComment(e.target.value)} />}</Field>
     </Modal>
   );
 }

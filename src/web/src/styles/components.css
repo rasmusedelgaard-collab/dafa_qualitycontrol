@@ -575,6 +575,68 @@
   background: var(--tint-2);
 }
 
+/* Round 5: "Show all filters" (FilterBar). The main control stays in view; the other filters fold
+   away behind this pill, which counts the folded filters that are set. */
+.filter-bar {
+  margin-bottom: 12px;
+}
+.filter-bar__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.filter-bar .filter-bar__more {
+  margin: 10px 0 0;
+}
+.filter-bar__more[hidden] {
+  display: none;
+}
+.filter-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 36px;
+  padding: 0 12px 0 11px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-pill);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.filter-toggle:hover {
+  border-color: var(--primary);
+}
+.filter-toggle[aria-expanded='true'],
+.filter-toggle--on {
+  background: var(--tint);
+  border-color: var(--suggest-border);
+  color: var(--primary);
+}
+.filter-toggle__count {
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: var(--r-pill);
+  background: var(--primary-fill);
+  color: var(--on-primary);
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 20px;
+  text-align: center;
+}
+@media (max-width: 720px) {
+  .filter-toggle,
+  .clear-filters {
+    height: 40px;
+  }
+}
+
 /* ---------- Searchable select (filters, table headings) ---------- */
 .ssel {
   position: relative;
@@ -1023,11 +1085,44 @@
   color: var(--text);
   font-size: 14px;
 }
-/* "Back" at the top of a page (BackButton): a ghost button whose text lines up with the heading. */
+/* "Back" at the top of a page (BackButton). Round 5: an outlined button with a chevron, so it reads
+   as a button; 44px high on a phone. */
 .back-btn {
   align-self: flex-start;
-  margin-inline-start: -10px;
-  gap: 6px;
+  gap: 4px;
+  padding: 0 16px 0 10px;
+}
+/* Round 5: Back on the left, the page's destructive action (Delete, Withdraw, Cancel) on the right. */
+.page-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  align-self: stretch;
+}
+.page-topbar .back-btn {
+  align-self: center;
+}
+/* Clear space between Back (and its row) and the heading under it. A stacked page head has a 4px
+   gap, so 10px more gives 14px; a page that lays out the row with a larger flex gap (the document
+   page) gets nothing extra. */
+.page-head > .page-topbar,
+.page-head > .back-btn {
+  margin-bottom: 10px;
+}
+.page-topbar__end {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-inline-start: auto;
+  min-width: 0;
+}
+@media (max-width: 720px) {
+  .back-btn,
+  .page-topbar .btn {
+    height: 44px;
+  }
 }
 
 /* ---------- Modal / sheet ---------- */
@@ -1112,16 +1207,37 @@
     animation: pop-in 0.2s ease backwards;
   }
 }
+/* Phone: a bottom sheet, full width with rounded top corners, at most 85% of the screen. Round 5:
+   it fits the visual viewport (--vv-h and --vv-top, set by Modal), so with the keyboard open the
+   sheet sits right above it; the body scrolls inside and the buttons stay pinned at the bottom. */
 @media (max-width: 720px) {
   .modal-backdrop {
     align-items: flex-end;
     padding: 0;
+    top: var(--vv-top, 0px);
+    bottom: auto;
+    height: var(--vv-h, 100%);
   }
   .modal,
   .modal--wide {
     max-width: none;
-    max-height: 92vh;
+    max-height: 85vh;
+    max-height: min(85dvh, calc(var(--vv-h, 100dvh) - 12px));
     border-radius: 20px 20px 0 0;
+  }
+  .modal__head {
+    flex: 0 0 auto;
+    padding: 16px 16px 0;
+  }
+  .modal__body {
+    flex: 1 1 auto;
+    min-height: 0;
+    padding: 14px 16px;
+    overscroll-behavior: contain;
+  }
+  .modal__foot {
+    flex: 0 0 auto;
+    padding: 12px 16px calc(12px + env(safe-area-inset-bottom));
   }
   .modal__foot .btn {
     flex: 1 1 auto;

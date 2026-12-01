@@ -4,7 +4,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { ApiError } from '../../api/api';
 import type { CapaHistoryEntry, Ncr } from '../../api/types';
 import { qk, useApi, useMe } from '../../app/context';
-import { Button, Card, CardTitle, ErrorState, Icon, Pill, SkeletonRows, useToast } from '../../components';
+import { Button, Card, CardTitle, ErrorState, PageTopBar, Pill, SkeletonRows, useToast } from '../../components';
 import { useT, type MessageKey } from '../../i18n';
 import { formatDate, formatDateTime } from '../../lib/dates';
 import { formatNumber } from '../../lib/displayFormat';
@@ -77,9 +77,7 @@ export function NcrDetail() {
   return (
     <div className="page capa-page">
       <header className="page-head page-head--stack">
-        <Link to="/ncr" className="link-btn capa-back">
-          <Icon name="chevronLeft" size={14} stroke={2.4} /> {t('nav.ncr')}
-        </Link>
+        <PageTopBar fallback="/ncr" />
         <div className="run-head">
           <h1 className="h1">{n.number}</h1>
           <NcrPills ncr={n} />

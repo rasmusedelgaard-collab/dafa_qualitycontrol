@@ -1,10 +1,10 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { ApiError } from '../../api/api';
 import type { AnswerOutcome, InspectionResult, SupplierAnswer, SupplierInspectionSummary, SupplierPhoto, TemplateItem } from '../../api/types';
 import { qk, useApi } from '../../app/context';
-import { Card, CardTitle, ChipSelect, EmptyState, ErrorState, Icon, Modal, Pager, Pill, SkeletonRows, Table, TextInput, usePaging, type Column } from '../../components';
+import { Card, CardTitle, ChipSelect, EmptyState, ErrorState, PageTopBar, Modal, Pager, Pill, SkeletonRows, Table, TextInput, usePaging, type Column } from '../../components';
 import { useI18n, useT, useText, type MessageKey } from '../../i18n';
 import { answerValue } from '../../lib/answerText';
 import { formatDate, formatDateTime } from '../../lib/dates';
@@ -107,9 +107,7 @@ export function SupplierInspectionDetail() {
   return (
     <div className="page page--narrow">
       <header className="page-head page-head--stack">
-        <Link to="/inspections" className="link-btn capa-back">
-          <Icon name="chevronLeft" size={14} stroke={2.4} /> {t('nav.inspections')}
-        </Link>
+        <PageTopBar fallback="/inspections" />
         <div className="run-head">
           <h1 className="h1">{i.number}</h1>
           {i.result !== 'None' ? <Pill tone={RESULT_TONE[i.result]}>{t(`result.${i.result}` as MessageKey)}</Pill> : null}

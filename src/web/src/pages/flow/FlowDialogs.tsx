@@ -443,6 +443,10 @@ export function ConcessionDecisionDialog({ concession: c, onDone, onConflict, on
         </>
       }
     >
+      {/* Round 5: the comment first (with the focus), so on a phone it sits above the keyboard with the buttons. */}
+      <Field label={t('inspect.comment')} optional={decision === 'Approve'} error={errors.comment}>
+        {(p) => <Textarea {...p} rows={3} data-autofocus value={comment} onChange={(e) => setComment(e.target.value)} maxLength={2000} />}
+      </Field>
       <Segmented<'Approve' | 'Reject'>
         mode="radio"
         block
@@ -455,9 +459,6 @@ export function ConcessionDecisionDialog({ concession: c, onDone, onConflict, on
         onChange={setDecision}
       />
       {!second && c.secondApprovalNeeded && decision === 'Approve' ? <p className="caption">{t('concession.secondNote')}</p> : null}
-      <Field label={t('inspect.comment')} optional={decision === 'Approve'} error={errors.comment}>
-        {(p) => <Textarea {...p} rows={3} value={comment} onChange={(e) => setComment(e.target.value)} maxLength={2000} />}
-      </Field>
     </Modal>
   );
 }

@@ -198,9 +198,6 @@
   margin: 0;
   background: var(--page);
 }
-.template-editor__crumbs {
-  margin-left: -8px;
-}
 .template-editor__meta {
   display: flex;
   align-items: center;
@@ -601,7 +598,7 @@
     padding-bottom: 8px;
   }
 }
-/* The inspection's buttons (submit, approve, delete): on a phone a solid bar fixed to the bottom
+/* The inspection's buttons (submit, approve; Delete sits next to Back since round 5): on a phone a solid bar fixed to the bottom
    of the screen, right above the tab bar (whose height already includes the iPhone safe area; without a
    measured tab bar the bar keeps clear of the home indicator). The page leaves room for the bar
    (--action-bar-h, measured in InspectionRun) so it never covers the last question. */
@@ -629,10 +626,6 @@
   }
   .run-actions > .sticky-actions__pair {
     flex: 1 1 100%;
-  }
-  .run-actions > .btn--ghost {
-    flex: 0 0 auto;
-    margin-inline-start: auto;
   }
   .page--action-bar {
     padding-bottom: calc(var(--action-bar-h, 120px) + 24px);
@@ -1430,12 +1423,6 @@ td.cell-wide {
   font-size: 13px;
   color: var(--text-2);
 }
-.back-link {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  align-self: flex-start;
-}
 
 /* ----- Settings › System: outbox e-mail preview (T15) ----- */
 .outbox-frame {
@@ -1458,11 +1445,6 @@ td.cell-wide {
 .capa-page {
   max-width: 1240px;
   margin-inline: auto;
-}
-.capa-back {
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
 }
 .capa-title {
   margin: 0;
@@ -3120,8 +3102,13 @@ button.audit-card:focus-visible {
 .doc-waiting {
   margin: 0 0 12px;
 }
-.doc-filters__clear {
-  margin: -2px 0 12px;
+.doc-filters--search {
+  grid-template-columns: minmax(0, 1fr);
+  max-width: 560px;
+}
+.filter-bar .doc-filters {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  margin: 10px 0 0;
 }
 .doc-foot {
   display: flex;
@@ -3718,7 +3705,8 @@ button.audit-card:focus-visible {
 }
 
 @media (max-width: 1180px) {
-  .doc-filters {
+  .doc-filters,
+  .filter-bar .doc-filters {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .doc-filters__search {
@@ -3729,7 +3717,8 @@ button.audit-card:focus-visible {
   .doc-kpis {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  .doc-filters {
+  .doc-filters,
+  .filter-bar .doc-filters {
     grid-template-columns: minmax(0, 1fr);
   }
   .doc-steps {

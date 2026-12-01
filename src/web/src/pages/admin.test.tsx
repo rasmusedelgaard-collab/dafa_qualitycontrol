@@ -23,7 +23,8 @@ describe('audit log, data retention and personal data (T20)', () => {
     const table = await screen.findByRole('table', { name: 'Audit log' });
     expect(within(table).getAllByRole('row').length).toBeGreaterThan(1);
 
-    // The entity types come from the audit options.
+    // The entity types come from the audit options (behind "Show all filters" since round 5).
+    await user.click(screen.getByRole('button', { name: 'Show all filters' }));
     await user.click(screen.getByRole('button', { name: /^Entity type: / }));
     const types = await screen.findByRole('listbox', { name: 'Entity type' });
     await waitFor(() => expect(within(types).getByRole('option', { name: 'Site' })).toBeInTheDocument());

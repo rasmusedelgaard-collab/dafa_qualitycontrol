@@ -3,7 +3,7 @@ import { useMutation, useQuery } from '@tanstack/react-query';
 import { Link, useNavigate } from 'react-router-dom';
 import { COMPLAINT_STATUSES, SEVERITIES, type ComplaintListItem, type ComplaintQuery, type Severity } from '../../api/types';
 import { permissions, qk, useApi, useLookups, useMe, useSites } from '../../app/context';
-import { Button, Card, ChipSelect, ClearFilters, EmptyState, ErrorState, Pager, Pill, SearchSelect, SkeletonRows, Table, TextInput, usePaging, useToast, type Column } from '../../components';
+import { Button, Card, ChipSelect, ClearFilters, FilterBar, EmptyState, ErrorState, Pager, Pill, SearchSelect, SkeletonRows, Table, TextInput, usePaging, useToast, type Column } from '../../components';
 import { useT, useText, type MessageKey } from '../../i18n';
 import { formatDate } from '../../lib/dates';
 import { saveBlob } from '../../lib/format';
@@ -172,7 +172,18 @@ export function ComplaintList() {
             {t('inspect.export')}
           </Button>
         </div>
-        <div className="toolbar">
+        <FilterBar
+          active={FILTER_PARAMS.filter((k) => url.get(k)).length}
+          aside={
+            <ClearFilters
+              active={filtered || q.trim() !== ''}
+              onClear={() => {
+                setQ('');
+                url.set({ ...Object.fromEntries(FILTER_PARAMS.map((k) => [k, undefined])), q: undefined });
+              }}
+            />
+          }
+        >
           {sites.length > 1 ? <ChipSelect allLabel={all} label={t('common.site')} options={siteOpts} value={filters.siteId} onChange={(v) => url.set({ site: v || undefined, customer: undefined })} /> : null}
           <ChipSelect allLabel={all} label={t('inspect.status')} options={statusOpts} value={filters.status} onChange={setStatus} />
           <ChipSelect allLabel={all} label={t('defect.severity')} options={severityOpts} value={filters.severity} onChange={(v) => url.set({ severity: v || undefined })} />
@@ -199,14 +210,7 @@ export function ComplaintList() {
             <span>{t('inspect.to')}</span>
             <input type="date" className="input input--sm" value={filters.to ?? ''} onChange={(e) => url.set({ to: e.target.value || undefined })} />
           </label>
-          <ClearFilters
-            active={filtered || q.trim() !== ''}
-            onClear={() => {
-              setQ('');
-              url.set({ ...Object.fromEntries(FILTER_PARAMS.map((k) => [k, undefined])), q: undefined });
-            }}
-          />
-        </div>
+        </FilterBar>
         {list.isLoading ? (
           <SkeletonRows rows={5} label={t('common.loading')} />
         ) : list.isError ? (

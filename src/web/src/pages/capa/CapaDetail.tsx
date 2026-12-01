@@ -5,7 +5,7 @@ import { ApiError } from '../../api/api';
 import type { Capa, CapaAction, CapaActionKind } from '../../api/types';
 import { CAPA_ACTION_KINDS } from '../../api/types';
 import { qk, useApi, useMe } from '../../app/context';
-import { Button, Card, CardTitle, ErrorState, Icon, Modal, Pill, SkeletonRows, useToast } from '../../components';
+import { Button, Card, CardTitle, ErrorState, Icon, PageTopBar, Modal, Pill, SkeletonRows, useToast } from '../../components';
 import { pickText, useI18n, useT, type MessageKey } from '../../i18n';
 import { formatDate, formatDateTime } from '../../lib/dates';
 import { isConflict } from '../../lib/errors';
@@ -88,9 +88,13 @@ export function CapaDetail() {
   return (
     <div className="page capa-page">
       <header className="page-head page-head--stack">
-        <Link to="/capa" className="link-btn capa-back">
-          <Icon name="chevronLeft" size={14} stroke={2.4} /> {t('nav.capa')}
-        </Link>
+        <PageTopBar fallback="/capa">
+          {can.canDelete ? (
+            <Button variant="danger" size="md" icon="trash" onClick={() => setDialog({ kind: 'delete' })}>
+              {t('capa.delete')}
+            </Button>
+          ) : null}
+        </PageTopBar>
         <div className="run-head">
           <h1 className="h1">{c.number}</h1>
           <CapaPills capa={c} />
@@ -164,7 +168,7 @@ export function CapaDetail() {
         </div>
       </div>
 
-      {can.canStart || can.canSubmit || can.canVerify || can.canDelete ? (
+      {can.canStart || can.canSubmit || can.canVerify ? (
         <div className="sticky-actions capa-actions-bar">
           {can.canStart ? (
             <Button block icon="chevronRight" loading={start.isPending} onClick={() => start.mutate(c)}>
@@ -186,11 +190,6 @@ export function CapaDetail() {
                 {t('capa.close')}
               </Button>
             </div>
-          ) : null}
-          {can.canDelete ? (
-            <Button variant="ghost" size="sm" icon="trash" onClick={() => setDialog({ kind: 'delete' })}>
-              {t('capa.delete')}
-            </Button>
           ) : null}
         </div>
       ) : null}

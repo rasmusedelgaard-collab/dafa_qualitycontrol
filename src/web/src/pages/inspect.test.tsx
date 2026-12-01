@@ -115,6 +115,15 @@ describe('inspect', () => {
     expect(screen.getByRole('link', { name: 'Back' })).toHaveAttribute('href', '/inspections');
     expect(document.querySelector('.run-actions')).toContainElement(screen.getByRole('button', { name: /^Submit/ }));
     expect(document.querySelector('.page--action-bar')).not.toBeNull();
+    // Round 5: Delete sits at the top on the row of Back, not in the bar beside Submit; it still asks first.
+    const remove = screen.getByRole('button', { name: 'Delete inspection' });
+    expect(document.querySelector('.page-topbar')).toContainElement(remove);
+    expect(document.querySelector('.page-topbar')).toContainElement(screen.getByRole('link', { name: 'Back' }));
+    expect(document.querySelector('.run-actions')).not.toContainElement(remove);
+    await user.click(remove);
+    const confirm = await screen.findByRole('dialog', { name: 'Delete inspection' });
+    await user.click(within(confirm).getByRole('button', { name: 'Cancel' }));
+    expect(screen.getByRole('button', { name: 'Delete inspection' })).toBeInTheDocument();
     direct.unmount();
   });
 

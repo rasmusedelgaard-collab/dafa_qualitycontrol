@@ -3,7 +3,7 @@ import { useMutation, useQuery } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import type { DateBasis, InspectionQuery, InspectionResult, InspectionSummary } from '../../api/types';
 import { permissions, qk, useApi, useLookups, useMe, useSites } from '../../app/context';
-import { Button, ButtonLink, Card, ChipSelect, ClearFilters, EmptyState, ErrorState, Pager, Pill, SearchSelect, Segmented, SkeletonRows, Table, TextInput, usePaging, useToast, type Column } from '../../components';
+import { Button, ButtonLink, Card, ChipSelect, ClearFilters, EmptyState, FilterBar, ErrorState, Pager, Pill, SearchSelect, Segmented, SkeletonRows, Table, TextInput, usePaging, useToast, type Column } from '../../components';
 import { useT, useText, type MessageKey } from '../../i18n';
 import { formatDate } from '../../lib/dates';
 import { formatNumber } from '../../lib/displayFormat';
@@ -169,7 +169,19 @@ export function InspectionList() {
           ) : null}
         </div>
         {view === 'all' ? (
-          <div className="toolbar">
+          <FilterBar
+            active={FILTER_PARAMS.filter((k) => url.get(k)).length}
+            aside={
+              <ClearFilters
+                active={filtered || q.trim() !== ''}
+                onClear={() => {
+                  setQ('');
+                  // Stay on "All" (without filters an inspector would otherwise land on "My open").
+                  url.set({ ...Object.fromEntries(FILTER_PARAMS.map((k) => [k, undefined])), q: undefined, view: perms.canInspect ? 'all' : undefined });
+                }}
+              />
+            }
+          >
             {sites.length > 1 ? <ChipSelect allLabel={all} label={t('common.site')} options={siteOpts} value={filters.siteId} onChange={(v) => url.set({ site: v || undefined })} /> : null}
             <ChipSelect allLabel={all} label={t('inspect.type')} options={typeOpts} value={filters.inspectionTypeId} onChange={(v) => url.set({ type: v || undefined })} />
             <ChipSelect allLabel={all} label={t('inspect.status')} options={statusOpts} value={statuses} onChange={(v) => url.set({ status: v || undefined })} />
@@ -202,15 +214,7 @@ export function InspectionList() {
               <span>{t('inspect.to')}</span>
               <input type="date" className="input input--sm" value={filters.to ?? ''} onChange={(e) => url.set({ to: e.target.value || undefined })} />
             </label>
-            <ClearFilters
-              active={filtered || q.trim() !== ''}
-              onClear={() => {
-                setQ('');
-                // Stay on "All" (without filters an inspector would otherwise land on "My open").
-                url.set({ ...Object.fromEntries(FILTER_PARAMS.map((k) => [k, undefined])), q: undefined, view: perms.canInspect ? 'all' : undefined });
-              }}
-            />
-          </div>
+          </FilterBar>
         ) : null}
         {list.isLoading ? (
           <SkeletonRows rows={5} label={t('common.loading')} />

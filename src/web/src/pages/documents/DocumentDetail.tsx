@@ -4,7 +4,7 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { ApiError } from '../../api/api';
 import type { DocumentRevision, InstructionDocument } from '../../api/types';
 import { permissions, qk, useApi, useLookups, useMe } from '../../app/context';
-import { Avatar, Button, Card, CardTitle, ErrorState, Icon, Pill, Select, SkeletonRows, useToast } from '../../components';
+import { Avatar, Button, Card, CardTitle, ErrorState, Icon, PageTopBar, Pill, Select, SkeletonRows, useToast } from '../../components';
 import { useI18n, useT, useText, type MessageKey } from '../../i18n';
 import { formatDate, formatDateTime } from '../../lib/dates';
 import { isConflict } from '../../lib/errors';
@@ -71,6 +71,13 @@ export function DocumentDetail() {
 
   return (
     <div className="doc-page">
+      <PageTopBar fallback="/settings/documents">
+        {pending && can.canDeleteDraft ? (
+          <Button variant="danger" size="md" icon="trash" disabled={submit.isPending} loading={remove.isPending} onClick={() => remove.mutate(pending)}>
+            {t('doc.deleteDraft')}
+          </Button>
+        ) : null}
+      </PageTopBar>
       <nav className="doc-crumbs caption" aria-label={t('doc.breadcrumb')}>
         <Link to="/settings">{t('nav.settings')}</Link> <span aria-hidden="true">›</span> <Link to="/settings/documents">{t('doc.title')}</Link> <span aria-hidden="true">›</span> <span>{d.number}</span>
       </nav>
@@ -129,7 +136,6 @@ export function DocumentDetail() {
           onReturn={() => setDialog('return')}
           onSubmit={() => submit.mutate(pending)}
           onEdit={() => setDialog('upload')}
-          onDelete={() => remove.mutate(pending)}
           busy={submit.isPending || remove.isPending}
         />
       ) : null}
@@ -166,7 +172,6 @@ function WorkflowCard({
   onReturn,
   onSubmit,
   onEdit,
-  onDelete,
   busy,
 }: {
   doc: InstructionDocument;
@@ -176,7 +181,6 @@ function WorkflowCard({
   onReturn: () => void;
   onSubmit: () => void;
   onEdit: () => void;
-  onDelete: () => void;
   busy: boolean;
 }) {
   const t = useT();
@@ -238,11 +242,6 @@ function WorkflowCard({
         {can.canEditDraft ? (
           <Button variant="secondary" icon="edit" onClick={onEdit}>
             {t('doc.editDraft', { rev: r.revision })}
-          </Button>
-        ) : null}
-        {can.canDeleteDraft ? (
-          <Button variant="ghost" icon="trash" disabled={busy} onClick={onDelete}>
-            {t('doc.deleteDraft')}
           </Button>
         ) : null}
         {can.canApprove ? <span className="caption">{t('doc.wf.approveHint')}</span> : null}

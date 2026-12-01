@@ -42,8 +42,13 @@ export function useUrlSearchText(urlQ: string | undefined): [string, (v: string)
  * null and false count as "not set", so `{ status: undefined }` equals `{}`.
  */
 export function filtersDiffer(values: object, defaults: object = {}): boolean {
+  return filtersSet(values, defaults) > 0;
+}
+
+/** Round 5: how many filters differ from their default, for the count on "Show all filters". */
+export function filtersSet(values: object, defaults: object = {}): number {
   const norm = (v: unknown) => (v === '' || v === null || v === false ? undefined : v);
   const a = values as Record<string, unknown>;
   const b = defaults as Record<string, unknown>;
-  return [...new Set([...Object.keys(a), ...Object.keys(b)])].some((k) => norm(a[k]) !== norm(b[k]));
+  return [...new Set([...Object.keys(a), ...Object.keys(b)])].filter((k) => norm(a[k]) !== norm(b[k])).length;
 }

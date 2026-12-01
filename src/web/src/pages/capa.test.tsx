@@ -27,9 +27,23 @@ describe('CAPA', () => {
     expect(within(table).queryByText('Adhesive residue on release liner')).not.toBeInTheDocument();
     expect(within(table).getByText(/Overdue/)).toBeInTheDocument();
 
+    // Round 5: the search is in view, the other filters fold away behind "Show all filters".
+    const toggle = screen.getByRole('button', { name: 'Show all filters' });
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByRole('button', { name: /^Due date: / })).not.toBeInTheDocument();
+    expect(screen.getByRole('searchbox', { name: 'Search' })).toBeVisible();
+    await user.click(toggle);
+    expect(screen.getByRole('button', { name: 'Hide filters' })).toHaveAttribute('aria-expanded', 'true');
+
     await chooseFilter(user, 'Due date', 'Overdue');
     await waitFor(() => expect(within(screen.getByRole('table', { name: 'CAPA' })).getAllByRole('row')).toHaveLength(2));
     expect(within(screen.getByRole('table', { name: 'CAPA' })).getByText('Dimensional deviation on die-cut foam parts')).toBeInTheDocument();
+
+    // Folded again, the button counts the filters that are set, and "Clear filters" stays in view.
+    await user.click(screen.getByRole('button', { name: 'Hide filters' }));
+    expect(screen.getByRole('button', { name: 'Show all filters (1)' })).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.getByRole('button', { name: 'Clear filters' })).toBeVisible();
+    await user.click(screen.getByRole('button', { name: 'Show all filters (1)' }));
 
     await chooseFilter(user, 'Due date', 'All');
     await chooseFilter(user, 'Status', 'Closed');

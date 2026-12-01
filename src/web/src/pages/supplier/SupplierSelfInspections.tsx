@@ -4,7 +4,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { ApiError } from '../../api/api';
 import { SELF_INSPECTION_STATUSES, type AnswerInput, type SelfInspection, type SelfInspectionListItem } from '../../api/types';
 import { qk, useApi, useMe } from '../../app/context';
-import { Button, Card, CardTitle, ChipSelect, EmptyState, ErrorState, Field, Icon, Modal, Pager, SkeletonRows, Table, Textarea, TextInput, usePaging, useToast, type Column } from '../../components';
+import { Button, Card, CardTitle, ChipSelect, EmptyState, ErrorState, Field, PageTopBar, Modal, Pager, SkeletonRows, Table, Textarea, TextInput, usePaging, useToast, type Column } from '../../components';
 import { useI18n, useT, type MessageKey } from '../../i18n';
 import { formatDate, formatDateTime } from '../../lib/dates';
 import { formatNumber } from '../../lib/displayFormat';
@@ -111,9 +111,7 @@ export function SupplierSelfInspectionDetail() {
   return (
     <div className="page capa-page">
       <header className="page-head page-head--stack">
-        <Link to="/self-inspections" className="link-btn capa-back">
-          <Icon name="chevronLeft" size={14} stroke={2.4} /> {t('nav.selfInspections')}
-        </Link>
+        <PageTopBar fallback="/self-inspections" />
         <div className="run-head">
           <h1 className="h1">{s.number}</h1>
           <SelfPills s={s} showRelief={false} />

@@ -6,6 +6,13 @@
 
 html {
   -webkit-text-size-adjust: 100%;
+  /* Round 5: the app does not zoom. Panning and scrolling stay; pinch and double-tap zoom do not
+     (iOS ignores user-scalable=no in the viewport meta, see lib/noZoom.ts for the pinch guard).
+     Drawing surfaces (signature, photo annotation, sliders) set touch-action: none themselves. */
+  touch-action: pan-x pan-y;
+}
+body {
+  touch-action: pan-x pan-y;
 }
 
 body {
@@ -232,6 +239,18 @@ a:hover {
   color: var(--on-primary);
   outline: 2px solid var(--on-primary);
   outline-offset: -4px;
+}
+
+/* Round 5: iOS Safari zooms into a focused field whose text is smaller than 16px, so on phones and
+   touch screens every field has 16px text. The !important wins over the smaller sizes the
+   components give their fields (search boxes, chips, table filters, number and date inputs). */
+@media (max-width: 720px), (pointer: coarse) {
+  input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='file']):not([type='color']):not([type='button']):not([type='submit']),
+  select,
+  textarea,
+  [contenteditable]:not([contenteditable='false']) {
+    font-size: 16px !important;
+  }
 }
 
 @media (max-width: 720px) {

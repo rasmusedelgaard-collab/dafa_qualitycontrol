@@ -78,7 +78,7 @@ describe('cost of poor quality and suppliers', () => {
     expect(names).toEqual([...names].sort((a, b) => a.localeCompare(b)));
 
     await user.click(within(screen.getByRole('table', { name: 'Suppliers' })).getAllByRole('link')[0]!);
-    expect(await screen.findByRole('link', { name: /All suppliers/ })).toHaveAttribute('href', expect.stringContaining('/suppliers?p=12m'));
+    expect(await screen.findByRole('link', { name: 'Back' })).toHaveAttribute('href', expect.stringContaining('/suppliers?p=12m'));
     expect(await screen.findByRole('heading', { name: names[0], level: 1 })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Rating' })).toBeInTheDocument();
   });

@@ -4,13 +4,13 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { ApiError } from '../../api/api';
 import type { Approval, Concession, ConcessionListItem, ConcessionQuery } from '../../api/types';
 import { permissions, qk, useApi, useLookups, useMe, useSites } from '../../app/context';
-import { Button, Card, CardTitle, ChipSelect, ClearFilters, EmptyState, ErrorState, Icon, Pager, Pill, SearchSelect, SkeletonRows, Table, TextInput, usePaging, useToast, type Column } from '../../components';
+import { Button, Card, CardTitle, ChipSelect, ClearFilters, FilterBar, EmptyState, ErrorState, PageTopBar, Pager, Pill, SearchSelect, SkeletonRows, Table, TextInput, usePaging, useToast, type Column } from '../../components';
 import { useT, type MessageKey } from '../../i18n';
 import { formatDate, formatDateTime } from '../../lib/dates';
 import { formatNumber } from '../../lib/displayFormat';
 import { isConflict } from '../../lib/errors';
 import { saveBlob } from '../../lib/format';
-import { filtersDiffer } from '../../lib/urlFilters';
+import { filtersDiffer, filtersSet } from '../../lib/urlFilters';
 import { NotFound } from '../NotFound';
 import { ConcessionDecisionDialog, NewConcessionDialog } from './FlowDialogs';
 import { CONCESSION_STATUS_TONE, CONCESSION_STATUSES, CONCESSION_WAITING } from './labels';
@@ -140,13 +140,17 @@ export function ConcessionList() {
             {t('inspect.export')}
           </Button>
         </div>
-        <div className="toolbar">
+        <FilterBar
+          active={filtersSet(filters, defaults)}
+          aside={
+            <ClearFilters active={q.trim() !== '' || filtersDiffer(filters, defaults)} onClear={clear} />
+          }
+        >
           {sites.length > 1 ? <ChipSelect allLabel={all} label={t('common.site')} options={siteOpts} value={filters.siteId} onChange={(v) => set({ siteId: v || undefined })} /> : null}
           <ChipSelect allLabel={all} label={t('inspect.status')} options={statusOpts} value={filters.status} onChange={(v) => set({ status: v || undefined })} />
           <ChipSelect allLabel={all} label={t('approvals.mine')} options={[{ value: MINE, label: t('concession.waitingForMe') }]} value={filters.waitingForMe ? MINE : undefined} onChange={(v) => set({ waitingForMe: v === MINE || undefined })} />
           <ChipSelect allLabel={all} label={t('defect.supplier')} options={supplierOpts} value={filters.supplierId} onChange={(v) => set({ supplierId: v || undefined })} />
-          <ClearFilters active={q.trim() !== '' || filtersDiffer(filters, defaults)} onClear={clear} />
-        </div>
+        </FilterBar>
         {list.isLoading ? (
           <SkeletonRows rows={5} label={t('common.loading')} />
         ) : list.isError ? (
@@ -237,9 +241,13 @@ export function ConcessionDetail() {
   return (
     <div className="page capa-page">
       <header className="page-head page-head--stack">
-        <Link to="/concessions" className="link-btn capa-back">
-          <Icon name="chevronLeft" size={14} stroke={2.4} /> {t('nav.concessions')}
-        </Link>
+        <PageTopBar fallback="/concessions">
+          {c.can.canWithdraw ? (
+            <Button variant="danger" size="md" icon="x" loading={withdraw.isPending} onClick={() => withdraw.mutate(c)}>
+              {t('concession.withdraw')}
+            </Button>
+          ) : null}
+        </PageTopBar>
         <div className="run-head">
           <h1 className="h1">{c.number}</h1>
           <ConcessionPills concession={c} />
@@ -319,16 +327,11 @@ export function ConcessionDetail() {
           <FlowHistory rows={c.history} />
         </div>
       </div>
-      {c.can.canApprove || c.can.canSecondApprove || c.can.canWithdraw ? (
+      {c.can.canApprove || c.can.canSecondApprove ? (
         <div className="sticky-actions capa-actions-bar">
           {c.can.canApprove || c.can.canSecondApprove ? (
             <Button block icon="check" onClick={() => setDeciding(true)}>
               {c.can.canSecondApprove ? t('approval2.give') : t('concession.decide')}
-            </Button>
-          ) : null}
-          {c.can.canWithdraw ? (
-            <Button variant="ghost" size="sm" loading={withdraw.isPending} onClick={() => withdraw.mutate(c)}>
-              {t('concession.withdraw')}
             </Button>
           ) : null}
         </div>

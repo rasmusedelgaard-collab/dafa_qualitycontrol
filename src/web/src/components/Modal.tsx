@@ -35,12 +35,15 @@ export function initialFocus(dialog: HTMLElement | null): HTMLElement | null {
 
 /**
  * Dialog on desktop, bottom sheet under 720px. Traps focus, closes on Escape and on a click
- * on the backdrop, and returns focus to the element that opened it.
+ * on the backdrop, and returns focus to the element that opened it. Round 5: on a phone the sheet
+ * fits the visible part of the screen (the visual viewport), so with the keyboard open the field
+ * at the top of the sheet and the buttons pinned at its bottom both stay in view.
  */
 export function Modal({ title, subtitle, onClose, children, footer, wide, onSubmit }: ModalProps) {
   const titleId = useId();
   const t = useT();
   const ref = useRef<HTMLDivElement>(null);
+  const backdropRef = useRef<HTMLDivElement>(null);
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
   // On a phone a long subtitle scrolls with the body instead of taking a fixed share of the sheet.
@@ -73,7 +76,21 @@ export function Modal({ title, subtitle, onClose, children, footer, wide, onSubm
       }
     };
     document.addEventListener('keydown', onKey, true);
+
+    // iOS does not shrink the layout viewport for the keyboard: follow the visual viewport instead.
+    const vv = typeof window !== 'undefined' ? window.visualViewport : null;
+    const backdrop = backdropRef.current;
+    const fit = () => {
+      if (!vv || !backdrop) return;
+      backdrop.style.setProperty('--vv-h', `${Math.round(vv.height)}px`);
+      backdrop.style.setProperty('--vv-top', `${Math.round(vv.offsetTop)}px`);
+    };
+    fit();
+    vv?.addEventListener('resize', fit);
+    vv?.addEventListener('scroll', fit);
     return () => {
+      vv?.removeEventListener('resize', fit);
+      vv?.removeEventListener('scroll', fit);
       document.removeEventListener('keydown', onKey, true);
       document.body.style.overflow = overflow;
       opener?.focus?.();
@@ -91,7 +108,7 @@ export function Modal({ title, subtitle, onClose, children, footer, wide, onSubm
   );
 
   return createPortal(
-    <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+    <div ref={backdropRef} className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div ref={ref} className={`modal${wide ? ' modal--wide' : ''}`} role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1}>
         <div className="modal__head">
           <div>

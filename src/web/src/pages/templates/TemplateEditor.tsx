@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useParams } from 'react-router-dom';
 import { permissions, qk, useApi, useLookups, useMe } from '../../app/context';
-import { Button, Card, CardTitle, EmptyState, ErrorState, Field, Modal, Pill, Segmented, Select, SkeletonRows, TextInput, Textarea, useToast } from '../../components';
+import { Button, Card, CardTitle, EmptyState, ErrorState, Field, Modal, PageTopBar, Pill, Segmented, Select, SkeletonRows, TextInput, Textarea, useToast } from '../../components';
 import { ITEM_TYPES, SEVERITIES, type ItemType, type ResultRule, type SamplingSettings, type Template, type TemplateInput, type HowToCheckRef, type TemplateItem, type TemplateScoring, type TemplateSection, type Text } from '../../api/types';
 import { isScored, normalizeContent, usesScore } from '../../lib/checklist';
 import { RulesEditor } from './RulesEditor';
@@ -141,11 +141,24 @@ function EditorBody({ template }: { template: Template }) {
   return (
     <div className="page template-editor">
       <header className="page-head page-head--stack">
-        <div className="template-editor__crumbs">
-          <Button variant="ghost" size="sm" icon="chevronLeft" onClick={() => navigate('/templates')}>
-            Checklists
-          </Button>
-        </div>
+        <PageTopBar fallback="/templates">
+          {canEdit && editable ? (
+            <>
+              {unused && family.length > 1 ? (
+                <Button size="md" variant="danger" icon="trash" onClick={() => setConfirm('deleteAll')}>
+                  Delete checklist
+                </Button>
+              ) : null}
+              <Button size="md" variant="danger" icon="trash" onClick={() => setConfirm('delete')}>
+                Delete draft
+              </Button>
+            </>
+          ) : canEdit && unused ? (
+            <Button size="md" variant="danger" icon="trash" onClick={() => setConfirm('deleteAll')}>
+              Delete checklist
+            </Button>
+          ) : null}
+        </PageTopBar>
         <h1 className="h1">{draft.name || 'Untitled checklist'}</h1>
         <div className="template-editor__meta">
           <Pill tone={STATUS_TONE[template.status]}>{template.status}</Pill>
@@ -166,14 +179,6 @@ function EditorBody({ template }: { template: Template }) {
               <Button size="md" icon="send" loading={publish.isPending} onClick={() => publish.mutate()}>
                 Publish
               </Button>
-              <Button size="md" variant="ghost" icon="trash" onClick={() => setConfirm('delete')}>
-                Delete draft
-              </Button>
-              {unused && family.length > 1 ? (
-                <Button size="md" variant="ghost" icon="trash" onClick={() => setConfirm('deleteAll')}>
-                  Delete checklist
-                </Button>
-              ) : null}
             </>
           ) : (
             <>
@@ -186,11 +191,6 @@ function EditorBody({ template }: { template: Template }) {
               {template.status === 'Published' ? (
                 <Button size="md" variant="ghost" icon="archive" onClick={() => action.mutate('retire')}>
                   Retire
-                </Button>
-              ) : null}
-              {unused ? (
-                <Button size="md" variant="ghost" icon="trash" onClick={() => setConfirm('deleteAll')}>
-                  Delete checklist
                 </Button>
               ) : null}
             </>

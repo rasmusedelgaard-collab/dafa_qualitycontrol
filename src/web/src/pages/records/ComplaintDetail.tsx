@@ -4,7 +4,7 @@ import { Link, useParams } from 'react-router-dom';
 import { ApiError } from '../../api/api';
 import type { CapaHistoryEntry, Complaint, ComplaintLinkKind } from '../../api/types';
 import { qk, useApi, useLookups } from '../../app/context';
-import { Button, Card, CardTitle, ErrorState, Icon, Pill, SkeletonRows, useToast } from '../../components';
+import { Button, Card, CardTitle, ErrorState, PageTopBar, Pill, SkeletonRows, useToast } from '../../components';
 import { useT, useText, type MessageKey } from '../../i18n';
 import { formatDate, formatDateTime } from '../../lib/dates';
 import { formatNumber } from '../../lib/displayFormat';
@@ -76,9 +76,7 @@ export function ComplaintDetail() {
   return (
     <div className="page capa-page complaint-page">
       <header className="page-head page-head--stack">
-        <Link to="/complaints" className="link-btn capa-back">
-          <Icon name="chevronLeft" size={14} stroke={2.4} /> {t('nav.complaints')}
-        </Link>
+        <PageTopBar fallback="/complaints" />
         <div className="run-head">
           <h1 className="h1">{c.number}</h1>
           <ComplaintPills c={c} />

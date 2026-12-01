@@ -7,10 +7,11 @@ import { useMutation, useQuery } from '@tanstack/react-query';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import type { FileDownload } from '../../api/types';
 import { qk, useApi, useLookups, useSites } from '../../app/context';
-import { Button, Card, CardTitle, ChipSelect, ClearFilters, EmptyState, Icon, Segmented, Table, useToast, type Column } from '../../components';
+import { Button, Card, CardTitle, ChipSelect, ClearFilters, EmptyState, FilterBar, Icon, Segmented, Table, useToast, type Column } from '../../components';
 import { useI18n, useText } from '../../i18n';
 import { formatNumber } from '../../lib/displayFormat';
 import { formatMoney, saveBlob } from '../../lib/format';
+import { filtersSet } from '../../lib/urlFilters';
 import { duration, format, MAX_DAYS, money, pct, PRESETS, rangeProblem, useDashboardFilters, useMonthLabel, type Kind, type Preset } from './dashboardUtils';
 
 export type DashboardSection = 'quality' | 'copq';
@@ -123,7 +124,24 @@ export function DashboardHead({
           />
           {custom ? <CustomRange key={`${range.from}-${range.to}`} /> : null}
         </div>
-        <div className="toolbar dash-toolbar">
+        {/* Round 5: the period stays in view; the other filters fold away behind "Show all filters". */}
+        <FilterBar
+          className="dash-toolbar"
+          active={filtersSet(hideSupplier ? { ...filters, supplierId: undefined } : filters)}
+          aside={
+            <>
+              {/* Round 3, batch A: one "Clear filters" everywhere; it also puts the period back (e.g. a month on the supplier page). */}
+              <ClearFilters
+                active={filtered || periodChanged || customOpen}
+                onClear={() => {
+                  setCustomOpen(false);
+                  clearAll();
+                }}
+              />
+              {exportFile ? <ExportButton className="dash-export" file={exportFile} label={exportLabel ?? t('dash.export')} variant="secondary" /> : null}
+            </>
+          }
+        >
           {sites.length > 1 ? (
             <ChipSelect
               allLabel={all}
@@ -144,16 +162,7 @@ export function DashboardHead({
           )}
           <ChipSelect allLabel={all} label={t('complaint.customer')} searchFrom={0} options={customerOpts} value={filters.customerId} onChange={(v) => setFilter('customerId', v || undefined)} />
           <ChipSelect allLabel={all} label={t('inspect.item')} searchFrom={0} options={itemOpts} value={filters.itemNo} onChange={(v) => setFilter('itemNo', v || undefined)} />
-          {/* Round 3, batch A: one "Clear filters" everywhere; it also puts the period back (e.g. a month on the supplier page). */}
-          <ClearFilters
-            active={filtered || periodChanged || customOpen}
-            onClear={() => {
-              setCustomOpen(false);
-              clearAll();
-            }}
-          />
-          {exportFile ? <ExportButton className="dash-export" file={exportFile} label={exportLabel ?? t('dash.export')} variant="secondary" /> : null}
-        </div>
+        </FilterBar>
       </div>
     </>
   );

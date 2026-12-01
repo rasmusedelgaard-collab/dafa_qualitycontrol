@@ -1023,6 +1023,12 @@
   color: var(--text);
   font-size: 14px;
 }
+/* "Back" at the top of a page (BackButton): a ghost button whose text lines up with the heading. */
+.back-btn {
+  align-self: flex-start;
+  margin-inline-start: -10px;
+  gap: 6px;
+}
 
 /* ---------- Modal / sheet ---------- */
 .modal-backdrop {

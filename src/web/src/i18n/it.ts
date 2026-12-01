@@ -269,6 +269,7 @@ export const it: Messages = {
   'inspect.noRole': 'Il tuo ruolo non può avviare ispezioni.',
   'inspect.colour': 'Colore',
   'common.dismiss': 'Chiudi messaggio',
+  'common.back': 'Indietro',
   'error.generic': 'Qualcosa è andato storto. Riprova.',
   'error.offline': 'Impossibile raggiungere il server. Controlla la connessione e riprova.',
   'error.stale': 'Qualcun altro lo ha appena modificato.',

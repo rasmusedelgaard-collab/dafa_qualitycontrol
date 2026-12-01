@@ -601,6 +601,46 @@
     padding-bottom: 8px;
   }
 }
+/* The inspection's buttons (submit, approve, delete): on a phone a solid bar fixed to the bottom
+   of the screen, right above the tab bar (whose height already includes the iPhone safe area; without a
+   measured tab bar the bar keeps clear of the home indicator). The page leaves room for the bar
+   (--action-bar-h, measured in InspectionRun) so it never covers the last question. */
+.run-actions:empty {
+  display: none;
+}
+@media (max-width: 720px) {
+  .run-actions {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: var(--tabbar-h, env(safe-area-inset-bottom));
+    z-index: 15;
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    padding: 10px 16px;
+    background: var(--surface);
+    border-top: 1px solid var(--nav-border);
+    box-shadow: 0 -6px 16px rgba(0, 0, 0, 0.06);
+  }
+  .run-actions > .btn--block {
+    flex: 1 1 auto;
+    width: auto;
+  }
+  .run-actions > .sticky-actions__pair {
+    flex: 1 1 100%;
+  }
+  .run-actions > .btn--ghost {
+    flex: 0 0 auto;
+    margin-inline-start: auto;
+  }
+  .page--action-bar {
+    padding-bottom: calc(var(--action-bar-h, 120px) + 24px);
+  }
+  html:has(.run-actions) {
+    scroll-padding-bottom: calc(var(--tabbar-h, 72px) + var(--action-bar-h, 120px) + 16px);
+  }
+}
 
 /* ----- Photos and signatures (T09) ----- */
 .photo-strip {

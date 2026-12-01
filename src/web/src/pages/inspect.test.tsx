@@ -94,6 +94,30 @@ describe('inspect', () => {
     expect(screen.getAllByRole('link', { name: 'New inspection' }).length).toBeGreaterThan(1);
   });
 
+  it('offers Back on New inspection and on an inspection: history back in the app, else the parent page', async () => {
+    const first = renderApp('/');
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: /Li Wei/ }));
+    await user.click(await screen.findByRole('link', { name: /Scan or find the order/ }));
+    await user.click(await screen.findByRole('link', { name: 'Back' }));
+    expect(await screen.findByRole('heading', { name: 'Hello, Li' })).toBeInTheDocument();
+    first.unmount();
+
+    // Opened directly (no page before it in the app): the links lead to the parent page.
+    const direct = renderApp('/inspect/new');
+    await user.click(await screen.findByRole('button', { name: /Li Wei/ }));
+    expect(await screen.findByRole('link', { name: 'Back' })).toHaveAttribute('href', '/');
+    const orders = await screen.findByRole('list', { name: 'Order' });
+    await user.click(orders.querySelector('button')!);
+    await user.click(await screen.findByRole('button', { name: 'Start inspection' }));
+    await screen.findByText(/Inspect \d+ of/);
+    // Starting replaces New inspection in the history, so Back is not a way into the start form again.
+    expect(screen.getByRole('link', { name: 'Back' })).toHaveAttribute('href', '/inspections');
+    expect(document.querySelector('.run-actions')).toContainElement(screen.getByRole('button', { name: /^Submit/ }));
+    expect(document.querySelector('.page--action-bar')).not.toBeNull();
+    direct.unmount();
+  });
+
   it('adds a photo to a photo item and opens the signature pad', async () => {
     renderApp('/inspect/new');
     const user = userEvent.setup();
@@ -106,6 +130,9 @@ describe('inspect', () => {
 
     const before = screen.getByText(/of \d+ answered/).textContent;
     const file = new File([new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0, 0])], 'goods.jpg', { type: 'image/jpeg' });
+    // No `capture`: a phone then offers its photo library as well as the camera.
+    expect(screen.getByTestId('photo-input-photo')).toHaveAttribute('accept', 'image/*');
+    expect(screen.getByTestId('photo-input-photo')).not.toHaveAttribute('capture');
     await user.upload(screen.getByTestId('photo-input-photo'), file);
     expect(await screen.findByRole('button', { name: /^Photo / })).toBeInTheDocument();
     await waitFor(() => expect(screen.getByText(/of \d+ answered/).textContent).not.toBe(before));

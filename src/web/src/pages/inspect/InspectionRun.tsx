@@ -1,9 +1,9 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useParams } from 'react-router-dom';
 import { LANGUAGES, type Answer, type Defect, type AnswerInput, type Inspection, type InspectionResult, type LanguageCode, type TemplateItem } from '../../api/types';
 import { permissions, qk, useApi, useMe } from '../../app/context';
-import { Button, Card, CardTitle, ErrorState, Field, Icon, Modal, NumberValueInput, Pill, Segmented, Select, SkeletonRows, Textarea, useToast } from '../../components';
+import { BackButton, Button, Card, CardTitle, ErrorState, Field, Icon, Modal, NumberValueInput, Pill, Segmented, Select, SkeletonRows, Textarea, useToast } from '../../components';
 import { range, stepOf } from '../../lib/checklist';
 import { ChoiceChips, ColourSlider, CounterInput, DateAnswer, ScaleButtons, StarRating, TimeAnswer } from './AnswerInputs';
 import { useI18n, useT, useText, type MessageKey } from '../../i18n';
@@ -21,6 +21,25 @@ import { CapaCards } from '../capa/CapaCards';
 import { PhotoStrip, SignatureBlock } from './Media';
 import { ApprovalsCard, FlowBanners, FollowUpCard, SecondApproveDialog, SeverityPill } from './InspectionFlow';
 
+/**
+ * The height of the inspection's action bar as `--action-bar-h`, so that on a phone, where the bar
+ * is fixed above the tab bar, the page can leave room for it under the last question.
+ */
+function useActionBarHeight() {
+  const [node, setNode] = useState<HTMLDivElement | null>(null);
+  useEffect(() => {
+    if (!node || typeof ResizeObserver === 'undefined') return;
+    const root = document.documentElement;
+    const observer = new ResizeObserver(() => root.style.setProperty('--action-bar-h', `${node.offsetHeight}px`));
+    observer.observe(node);
+    return () => {
+      observer.disconnect();
+      root.style.removeProperty('--action-bar-h');
+    };
+  }, [node]);
+  return setNode;
+}
+
 /** One inspection: answer the checklist, submit, and approve or return (QC managers). */
 export function InspectionRun() {
   const { id = '' } = useParams();
@@ -33,6 +52,7 @@ export function InspectionRun() {
   const key = qk.inspections(id);
   const query = useQuery({ queryKey: key, queryFn: () => api.getInspection(id) });
   const [dialog, setDialog] = useState<'approve' | 'second' | 'return' | 'delete' | null>(null);
+  const actionBar = useActionBarHeight();
   const [defect, setDefect] = useState<DefectTarget | null>(null);
   const [raise, setRaise] = useState<Defect | null>(null);
   const [raiseFromInspection, setRaiseFromInspection] = useState(false);
@@ -117,9 +137,12 @@ export function InspectionRun() {
     answer.mutate({ itemId: item.id, input });
   };
 
+  const hasActions = i.can.canSubmit || i.can.canApprove || i.can.canSecondApprove || i.can.canDelete;
+
   return (
-    <div className="page page--narrow">
+    <div className={`page page--narrow${hasActions ? ' page--action-bar' : ''}`}>
       <header className="page-head page-head--stack">
+        <BackButton fallback="/inspections" label={t('common.back')} />
         <div className="run-head">
           <h1 className="h1">{i.number}</h1>
           <Pill tone={STATUS_TONE[i.status]}>{t(`status.${i.status}` as MessageKey)}</Pill>
@@ -258,7 +281,7 @@ export function InspectionRun() {
         </Card>
       ) : null}
 
-      <div className="sticky-actions">
+      <div ref={actionBar} className="sticky-actions run-actions">
         {i.can.canSubmit ? (
           <Button block icon="send" disabled={i.missing.length > 0 || answer.isPending} loading={submit.isPending} onClick={() => submit.mutate(i.version)}>
             {i.requiresApproval ? t('inspect.submitApproval') : t('inspect.submit')}

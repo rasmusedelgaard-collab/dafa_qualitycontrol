@@ -4,7 +4,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { ApiError } from '../../api/api';
 import type { Id, Order } from '../../api/types';
 import { permissions, qk, useApi, useLookups, useMe, useSites } from '../../app/context';
-import { Button, Card, CardTitle, EmptyState, Field, NumberValueInput, Scanner, Segmented, Select, SkeletonRows, TextInput, useToast } from '../../components';
+import { BackButton, Button, Card, CardTitle, EmptyState, Field, NumberValueInput, Scanner, Segmented, Select, SkeletonRows, TextInput, useToast } from '../../components';
 import { useI18n, useT, useText } from '../../i18n';
 import { formatDate } from '../../lib/dates';
 import { formatNumber } from '../../lib/displayFormat';
@@ -146,6 +146,7 @@ export function NewInspection() {
   return (
     <div className="page page--narrow">
       <header className="page-head page-head--stack">
+        <BackButton fallback="/" label={t('common.back')} />
         <h1 className="h1">{t('inspect.newTitle')}</h1>
       </header>
 

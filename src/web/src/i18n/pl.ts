@@ -269,6 +269,7 @@ export const pl: Messages = {
   'inspect.noRole': 'Twoja rola nie pozwala rozpoczynać kontroli.',
   'inspect.colour': 'Kolor',
   'common.dismiss': 'Zamknij komunikat',
+  'common.back': 'Wstecz',
   'error.generic': 'Coś poszło nie tak. Spróbuj ponownie.',
   'error.offline': 'Nie można połączyć się z serwerem. Sprawdź połączenie i spróbuj ponownie.',
   'error.stale': 'Ktoś inny właśnie to zmienił.',

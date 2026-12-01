@@ -270,6 +270,7 @@ export const en = {
   'inspect.noRole': 'Your role cannot start inspections.',
   'inspect.colour': 'Colour',
   'common.dismiss': 'Dismiss',
+  'common.back': 'Back',
   'error.generic': 'Something went wrong. Try again.',
   'error.offline': 'The server could not be reached. Check your connection and try again.',
   'error.stale': 'This was just updated by someone else.',

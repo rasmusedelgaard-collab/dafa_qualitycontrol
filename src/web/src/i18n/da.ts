@@ -269,6 +269,7 @@ export const da: Messages = {
   'inspect.noRole': 'Din rolle kan ikke starte inspektioner.',
   'inspect.colour': 'Farve',
   'common.dismiss': 'Luk besked',
+  'common.back': 'Tilbage',
   'error.generic': 'Noget gik galt. Prøv igen.',
   'error.offline': 'Serveren kunne ikke nås. Tjek din forbindelse, og prøv igen.',
   'error.stale': 'Det er netop blevet ændret af en anden.',

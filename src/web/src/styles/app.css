@@ -2016,6 +2016,9 @@ button.audit-card:focus-visible {
 }
 .home-cta:hover {
   background: var(--primary-fill-hover);
+  /* The global `a:hover` colour (--primary-hover) is the same as --primary-fill-hover in the light
+     theme, so without this the text vanished on hover. */
+  color: var(--on-primary);
 }
 .home-cta:focus-visible {
   outline: 3px solid var(--focus);

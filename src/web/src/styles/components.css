@@ -77,6 +77,9 @@
   color: var(--on-hero);
   border: 1px solid var(--on-hero-line);
 }
+.btn--on-dark-ghost:hover {
+  color: var(--on-hero);
+}
 .btn--block {
   width: 100%;
 }

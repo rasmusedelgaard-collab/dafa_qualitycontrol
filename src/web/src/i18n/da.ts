@@ -281,6 +281,8 @@ export const da: Messages = {
   'error.newVersion': 'En ny version er klar',
   'error.newVersionText': 'DAFA Quality blev opdateret, mens siden var åben. Genindlæs for at fortsætte.',
   'error.reload': 'Genindlæs',
+  'update.available': 'En ny version af DAFA Quality er klar',
+  'update.now': 'Opdater nu',
   'shell.devTest': 'Dev-tilstand · testdata',
   'shell.devMock': 'Dev-tilstand · eksempeldata i browseren',
   'signin.codeTitle': 'Indtast adgangskoden',

@@ -6,6 +6,7 @@ import { Button, Card, CardTitle, EmptyState, Field, NumberValueInput, Pill, Sel
 import type { Id, ProductSpecifications, SpecCharacteristic } from '../../api/types';
 import { fieldErrors, isConflict } from '../../lib/errors';
 import { formatDateTime } from '../../lib/dates';
+import { useUnsavedChanges } from '../../lib/appUpdate';
 import { formatNumber } from '../../lib/displayFormat';
 
 const blank = (): SpecCharacteristic => ({ key: '', name: '', nominal: null, lower: null, upper: null, unit: 'mm', criticalToQuality: false, drawingRef: null });
@@ -40,6 +41,7 @@ function SpecEditor({ productTypeId }: { productTypeId: Id }) {
   const key = qk.admin('specifications', productTypeId);
   const query = useQuery({ queryKey: key, queryFn: () => api.getSpecifications(productTypeId) });
   const [rows, setRows] = useState<SpecCharacteristic[] | null>(null);
+  useUnsavedChanges(rows !== null);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const isAdmin = me.roles.includes('Admin');
   const save = useMutation({

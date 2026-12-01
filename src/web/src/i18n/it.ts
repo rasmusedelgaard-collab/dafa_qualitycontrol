@@ -281,6 +281,8 @@ export const it: Messages = {
   'error.newVersion': 'È disponibile una nuova versione',
   'error.newVersionText': 'DAFA Quality è stato aggiornato mentre la pagina era aperta. Ricarica per continuare.',
   'error.reload': 'Ricarica',
+  'update.available': 'È disponibile una nuova versione di DAFA Quality',
+  'update.now': 'Aggiorna ora',
   'shell.devTest': 'Modalità dev · dati di prova',
   'shell.devMock': 'Modalità dev · dati di esempio nel browser',
   'signin.codeTitle': 'Inserisci il codice di accesso',

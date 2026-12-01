@@ -45,14 +45,30 @@ function preloadLatinFont(): Plugin {
   };
 }
 
+// The build's id, compiled into the bundle (__BUILD_ID__) and written to /version.json. The app
+// compares the two to notice a deployment while it stays open, e.g. saved to an iPhone's home
+// screen (src/lib/appUpdate.ts). The server sends version.json with `no-cache`, like index.html.
+function versionFile(build: string): Plugin {
+  return {
+    name: 'version-file',
+    apply: 'build',
+    generateBundle() {
+      this.emitFile({ type: 'asset', fileName: 'version.json', source: `${JSON.stringify({ build })}\n` });
+    },
+  };
+}
+
 export default defineConfig(({ mode }) => {
   const env = { ...loadEnv(mode, process.cwd(), 'VITE_'), ...process.env };
   const apiMode = env.VITE_API_MODE ?? MODE_DEFAULT[mode] ?? 'mock';
+  // Build time to the second, API mode and, in CI, the commit: unique for every build.
+  const commit = (env.GITHUB_SHA ?? '').slice(0, 7);
+  const buildId = mode === 'test' ? 'test' : [`${new Date().toISOString().slice(0, 19)}Z`, apiMode, commit].filter(Boolean).join(' ');
   return {
-    plugins: [react(), preloadLatinFont()],
+    plugins: [react(), preloadLatinFont(), versionFile(buildId)],
     define: {
       __API_MODE__: JSON.stringify(apiMode),
-      __BUILD_ID__: JSON.stringify(mode === 'test' ? 'test' : `${new Date().toISOString().slice(0, 16)}Z ${apiMode}`),
+      __BUILD_ID__: JSON.stringify(buildId),
     },
     // An explicit floor instead of Vite's moving default: iPads that no longer get updates stay
     // on Safari 14/15. Syntax and CSS are lowered to this; `src/polyfills.ts` adds the few newer

@@ -8,6 +8,7 @@ import type { Id, RetentionAction, RetentionCounts, RetentionInput, RetentionOve
 import { qk, useApi } from '../../app/context';
 import { Button, Card, CardTitle, EmptyState, ErrorState, Field, Modal, NumberValueInput, Pill, Select, SkeletonRows, useToast } from '../../components';
 import { formatDate, formatDateTime } from '../../lib/dates';
+import { useUnsavedChanges } from '../../lib/appUpdate';
 import { errorMessage, fieldErrors } from '../../lib/errors';
 
 const ACTION_OPTIONS: { value: RetentionAction; label: string }[] = [
@@ -73,6 +74,7 @@ function RetentionForm({ overview }: { overview: RetentionOverview }) {
   const s = overview.settings;
   const d = overview.defaults;
   const dirty = JSON.stringify(form) !== JSON.stringify(toForm(overview));
+  useUnsavedChanges(dirty);
 
   const refresh = () => {
     void client.invalidateQueries({ queryKey: qk.admin('retention') });

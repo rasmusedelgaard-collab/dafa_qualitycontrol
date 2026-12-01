@@ -5,8 +5,11 @@
 import { lazy, type ComponentType } from 'react';
 import { sessionStore } from './storage';
 
-const KEY = 'dafa.chunk-reload';
-const WINDOW_MS = 60_000;
+/** When the page last reloaded itself (also used by the update check in appUpdate.ts). */
+export const RELOAD_KEY = 'dafa.chunk-reload';
+export const RELOAD_WINDOW_MS = 60_000;
+const KEY = RELOAD_KEY;
+const WINDOW_MS = RELOAD_WINDOW_MS;
 
 /** Errors from a failed `import()` in Chrome, Firefox and Safari, and Vite's preload error. */
 export function isChunkLoadError(e: unknown): boolean {

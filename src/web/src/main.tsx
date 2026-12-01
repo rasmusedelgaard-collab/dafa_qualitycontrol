@@ -14,6 +14,7 @@ import { App } from './App';
 import { ApiProvider } from './app/context';
 import { createQueryClient } from './app/queryClient';
 import { ToastProvider } from './components';
+import { startAppUpdates } from './lib/appUpdate';
 import { applyTheme, readStoredTheme } from './lib/theme';
 import { preventPinchZoom } from './lib/noZoom';
 import { browserLanguage, loadLanguage, rememberedLanguage } from './i18n';
@@ -64,5 +65,7 @@ loadApi()
         </QueryClientProvider>
       </StrictMode>,
     );
+    // A new deployment reaches an app that stays open (home screen) without a manual reload.
+    startAppUpdates({ isSaving: () => queryClient.isMutating() > 0 });
   })
   .catch(showStartError);

@@ -5,7 +5,7 @@ import { ApiError } from '../../api/api';
 import type { CapaActionKind, SupplierCapa, SupplierCapaAction, SupplierCapaSummary } from '../../api/types';
 import { CAPA_ACTION_KINDS } from '../../api/types';
 import { qk, useApi, useMe } from '../../app/context';
-import { Button, Card, CardTitle, EmptyState, ErrorState, Field, Icon, Modal, Pager, Pill, Segmented, SkeletonRows, Table, Textarea, TextInput, usePaging, useToast, type Column } from '../../components';
+import { Button, Card, CardTitle, EmptyState, ErrorState, Field, Icon, PageTopBar, Modal, Pager, Pill, Segmented, SkeletonRows, Table, Textarea, TextInput, usePaging, useToast, type Column } from '../../components';
 import { useT, type MessageKey } from '../../i18n';
 import { formatDate, formatDateTime } from '../../lib/dates';
 import { fieldErrors, isConflict } from '../../lib/errors';
@@ -145,9 +145,7 @@ export function SupplierCapaDetail() {
   return (
     <div className="page capa-page">
       <header className="page-head page-head--stack">
-        <Link to="/capa" className="link-btn capa-back">
-          <Icon name="chevronLeft" size={14} stroke={2.4} /> {t('portal.capasTitle')}
-        </Link>
+        <PageTopBar fallback="/capa" />
         <div className="run-head">
           <h1 className="h1">{c.number}</h1>
           <CapaPills capa={c} />

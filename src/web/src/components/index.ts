@@ -1,5 +1,5 @@
 export { Avatar } from './Avatar';
-export { BackButton } from './BackButton';
+export { BackButton, PageTopBar } from './BackButton';
 export { Button, ButtonLink } from './Button';
 export { Card, CardTitle, SubHeadings } from './Card';
 export { ClearFilters } from './ClearFilters';

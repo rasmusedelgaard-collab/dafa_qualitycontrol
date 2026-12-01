@@ -4,7 +4,7 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { ApiError } from '../../api/api';
 import { SELF_INSPECTION_STATUSES, type Order, type SelfInspection, type SelfInspectionDecision, type SelfInspectionListItem, type SelfInspectionQuery } from '../../api/types';
 import { permissions, qk, useApi, useLookups, useMe, useSites } from '../../app/context';
-import { Button, Card, CardTitle, ChipSelect, ClearFilters, EmptyState, ErrorState, Field, Icon, Modal, Pager, Pill, SearchSelect, SkeletonRows, Table, Textarea, TextInput, usePaging, useToast, type Column } from '../../components';
+import { Button, Card, CardTitle, ChipSelect, ClearFilters, EmptyState, ErrorState, Field, PageTopBar, Modal, Pager, Pill, SearchSelect, SkeletonRows, Table, Textarea, TextInput, usePaging, useToast, type Column } from '../../components';
 import { useT, type MessageKey } from '../../i18n';
 import { formatDate, formatDateTime } from '../../lib/dates';
 import { formatNumber } from '../../lib/displayFormat';
@@ -315,9 +315,13 @@ export function SelfInspectionDetail() {
   return (
     <div className="page capa-page">
       <header className="page-head page-head--stack">
-        <Link to="/self-inspections" className="link-btn capa-back">
-          <Icon name="chevronLeft" size={14} stroke={2.4} /> {t('nav.selfInspections')}
-        </Link>
+        <PageTopBar fallback="/self-inspections">
+          {can.canCancel ? (
+            <Button variant="danger" size="md" icon="x" onClick={() => setDialog('cancel')}>
+              {t('self.cancel')}
+            </Button>
+          ) : null}
+        </PageTopBar>
         <div className="run-head">
           <h1 className="h1">{s.number}</h1>
           <SelfPills s={s} />
@@ -428,7 +432,7 @@ export function SelfInspectionDetail() {
         </div>
       </div>
 
-      {can.canReview || can.canCancel ? (
+      {can.canReview ? (
         <div className="sticky-actions capa-actions-bar">
           {can.canReview ? (
             <>
@@ -444,11 +448,6 @@ export function SelfInspectionDetail() {
                 </Button>
               </div>
             </>
-          ) : null}
-          {can.canCancel ? (
-            <Button variant="ghost" size="sm" icon="x" onClick={() => setDialog('cancel')}>
-              {t('self.cancel')}
-            </Button>
           ) : null}
         </div>
       ) : null}

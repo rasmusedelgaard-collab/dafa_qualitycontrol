@@ -1023,11 +1023,37 @@
   color: var(--text);
   font-size: 14px;
 }
-/* "Back" at the top of a page (BackButton): a ghost button whose text lines up with the heading. */
+/* "Back" at the top of a page (BackButton). Round 5: an outlined button with a chevron, so it reads
+   as a button; 44px high on a phone. */
 .back-btn {
   align-self: flex-start;
-  margin-inline-start: -10px;
-  gap: 6px;
+  gap: 4px;
+  padding: 0 16px 0 10px;
+}
+/* Round 5: Back on the left, the page's destructive action (Delete, Withdraw, Cancel) on the right. */
+.page-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  align-self: stretch;
+}
+.page-topbar .back-btn {
+  align-self: center;
+}
+.page-topbar__end {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-inline-start: auto;
+  min-width: 0;
+}
+@media (max-width: 720px) {
+  .back-btn,
+  .page-topbar .btn {
+    height: 44px;
+  }
 }
 
 /* ---------- Modal / sheet ---------- */

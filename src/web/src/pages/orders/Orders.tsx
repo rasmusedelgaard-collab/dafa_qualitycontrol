@@ -6,7 +6,7 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { ApiError } from '../../api/api';
 import type { Order, OrderDefect, OrderHistory, OrderKindFilter, OrderQuery } from '../../api/types';
 import { permissions, qk, useApi, useMe, useSites } from '../../app/context';
-import { ButtonLink, Card, CardTitle, ChipSelect, ClearFilters, EmptyState, ErrorState, Icon, Pager, Pill, SkeletonRows, Table, TextInput, usePaging, type Column } from '../../components';
+import { ButtonLink, Card, CardTitle, ChipSelect, ClearFilters, EmptyState, ErrorState, PageTopBar, Pager, Pill, SkeletonRows, Table, TextInput, usePaging, type Column } from '../../components';
 import { useT, type MessageKey } from '../../i18n';
 import { formatDate } from '../../lib/dates';
 import { formatNumber } from '../../lib/displayFormat';
@@ -156,10 +156,7 @@ export function OrderDetail() {
   const o = h.order;
   return (
     <div className="page">
-      <Link to="/orders" className="back-link">
-        <Icon name="chevronLeft" size={16} />
-        {t('orders.back')}
-      </Link>
+      <PageTopBar fallback="/orders" />
       <header className="page-head">
         <div className="page-head__text">
           <h1 className="h1">{o.orderNo}</h1>

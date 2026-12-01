@@ -4,7 +4,7 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { ApiError } from '../../api/api';
 import type { Approval, Concession, ConcessionListItem, ConcessionQuery } from '../../api/types';
 import { permissions, qk, useApi, useLookups, useMe, useSites } from '../../app/context';
-import { Button, Card, CardTitle, ChipSelect, ClearFilters, EmptyState, ErrorState, Icon, Pager, Pill, SearchSelect, SkeletonRows, Table, TextInput, usePaging, useToast, type Column } from '../../components';
+import { Button, Card, CardTitle, ChipSelect, ClearFilters, EmptyState, ErrorState, PageTopBar, Pager, Pill, SearchSelect, SkeletonRows, Table, TextInput, usePaging, useToast, type Column } from '../../components';
 import { useT, type MessageKey } from '../../i18n';
 import { formatDate, formatDateTime } from '../../lib/dates';
 import { formatNumber } from '../../lib/displayFormat';
@@ -237,9 +237,13 @@ export function ConcessionDetail() {
   return (
     <div className="page capa-page">
       <header className="page-head page-head--stack">
-        <Link to="/concessions" className="link-btn capa-back">
-          <Icon name="chevronLeft" size={14} stroke={2.4} /> {t('nav.concessions')}
-        </Link>
+        <PageTopBar fallback="/concessions">
+          {c.can.canWithdraw ? (
+            <Button variant="danger" size="md" icon="x" loading={withdraw.isPending} onClick={() => withdraw.mutate(c)}>
+              {t('concession.withdraw')}
+            </Button>
+          ) : null}
+        </PageTopBar>
         <div className="run-head">
           <h1 className="h1">{c.number}</h1>
           <ConcessionPills concession={c} />
@@ -319,16 +323,11 @@ export function ConcessionDetail() {
           <FlowHistory rows={c.history} />
         </div>
       </div>
-      {c.can.canApprove || c.can.canSecondApprove || c.can.canWithdraw ? (
+      {c.can.canApprove || c.can.canSecondApprove ? (
         <div className="sticky-actions capa-actions-bar">
           {c.can.canApprove || c.can.canSecondApprove ? (
             <Button block icon="check" onClick={() => setDeciding(true)}>
               {c.can.canSecondApprove ? t('approval2.give') : t('concession.decide')}
-            </Button>
-          ) : null}
-          {c.can.canWithdraw ? (
-            <Button variant="ghost" size="sm" loading={withdraw.isPending} onClick={() => withdraw.mutate(c)}>
-              {t('concession.withdraw')}
             </Button>
           ) : null}
         </div>

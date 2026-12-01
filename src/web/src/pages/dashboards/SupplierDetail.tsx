@@ -3,7 +3,7 @@ import { Link, useLocation, useParams } from 'react-router-dom';
 import { ApiError } from '../../api/api';
 import type { SupplierDetail as Detail } from '../../api/types';
 import { permissions, qk, useApi, useMe } from '../../app/context';
-import { Card, CardTitle, EmptyState, ErrorState, Icon, SkeletonRows } from '../../components';
+import { Card, CardTitle, EmptyState, ErrorState, PageTopBar, SkeletonRows } from '../../components';
 import { useI18n } from '../../i18n';
 import { formatDate } from '../../lib/dates';
 import { formatNumber } from '../../lib/displayFormat';
@@ -88,9 +88,7 @@ export function SupplierDetail() {
         title={s?.name ?? t('sup.title')}
         subtitle={d && s ? `${s.number} · ${t('dash.subtitle', { from: formatDate(d.from), to: formatDate(d.to), prevFrom: formatDate(d.previousFrom), prevTo: formatDate(d.previousTo) })}` : undefined}
         back={
-          <Link to={`/suppliers${backSearch}`} className="link-btn back-link">
-            <Icon name="chevronLeft" size={14} /> {t('sup.back')}
-          </Link>
+          <PageTopBar fallback={`/suppliers${backSearch}`} />
         }
       />
 

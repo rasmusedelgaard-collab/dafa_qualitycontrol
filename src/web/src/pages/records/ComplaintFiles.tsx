@@ -131,7 +131,7 @@ export function ComplaintFiles({ complaint: c, onDone }: { complaint: Complaint;
           </Button>
           <span className="caption">{t('complaint.filesHint', { mb: maxMb })}</span>
           <input ref={files} type="file" multiple accept={ACCEPT} hidden data-testid="complaint-file-input" onChange={(e) => pick(e.target)} />
-          <input ref={camera} type="file" accept="image/*" capture="environment" hidden data-testid="complaint-photo-input" onChange={(e) => pick(e.target)} />
+          <input ref={camera} type="file" accept="image/*" hidden data-testid="complaint-photo-input" onChange={(e) => pick(e.target)} />
         </div>
       ) : null}
       {open ? (

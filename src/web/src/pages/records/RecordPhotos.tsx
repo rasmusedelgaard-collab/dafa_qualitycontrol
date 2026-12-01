@@ -66,7 +66,6 @@ export function RecordPhotos<T>({ photos, url, editable, onAdd, onDelete, onDone
             ref={input}
             type="file"
             accept="image/*"
-            capture="environment"
             hidden
             data-testid={testId ?? 'record-photo-input'}
             onChange={(e) => {

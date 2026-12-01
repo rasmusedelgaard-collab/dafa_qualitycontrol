@@ -65,7 +65,6 @@ export function PhotoStrip({ inspection, photos, itemId, defectId = null, editab
             ref={input}
             type="file"
             accept="image/*"
-            capture="environment"
             hidden
             data-testid={`photo-input-${defectId ? 'defect' : (itemId ?? 'general')}`}
             onChange={(e) => {

@@ -158,7 +158,7 @@ migrations instead of EnsureCreated.
 | dafa-contracts tokens, components and shell, primary `#00456c`, sidebar, tab bar under 720 px | Done | `src/web/src/styles`, shell | |
 | Installable PWA | Partly | `manifest.webmanifest` | Manifest and icons; no service worker, so no offline start screen. |
 | Inspect: My work, start by scan or search, step-through checklist, large targets | Done | My work, New inspection | |
-| Camera capture | Done | Add photo | Opens the camera directly; on iOS and Android the same button cannot pick from the gallery (known gap). |
+| Camera capture | Done | Add photo | On iOS and Android the phone asks whether to take a photo or choose one from the library. |
 | Photo annotation, defect logging, signature, submit | Done | inspection screen | |
 | Drafts auto-save to the server on every change | Done | inspection screen | Text and numbers when the field is left. |
 | Drafts to IndexedDB as a safety net | Not done | | An answer given while offline is not saved; the app shows an error. |

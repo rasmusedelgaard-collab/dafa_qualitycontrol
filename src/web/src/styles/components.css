@@ -1103,6 +1103,13 @@
 .page-topbar .back-btn {
   align-self: center;
 }
+/* Clear space between Back (and its row) and the heading under it. A stacked page head has a 4px
+   gap, so 10px more gives 14px; a page that lays out the row with a larger flex gap (the document
+   page) gets nothing extra. */
+.page-head > .page-topbar,
+.page-head > .back-btn {
+  margin-bottom: 10px;
+}
 .page-topbar__end {
   display: flex;
   flex-wrap: wrap;

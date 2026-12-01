@@ -6,7 +6,8 @@ import { keepPreviousData, useMutation, useQuery } from '@tanstack/react-query';
 import { Link, useSearchParams } from 'react-router-dom';
 import type { AuditEvent, AuditQuery } from '../../api/types';
 import { qk, useApi, useLookups } from '../../app/context';
-import { Button, Card, CardTitle, ChipSelect, ClearFilters, EmptyState, ErrorState, Modal, Pager, Pill, SkeletonRows, Table, TextInput, usePaging, useToast, type Column } from '../../components';
+import { Button, Card, CardTitle, ChipSelect, ClearFilters, FilterBar, EmptyState, ErrorState, Modal, Pager, Pill, SkeletonRows, Table, TextInput, usePaging, useToast, type Column } from '../../components';
+import { filtersSet } from '../../lib/urlFilters';
 import { formatDateTime } from '../../lib/dates';
 import { saveBlob } from '../../lib/format';
 import { auditEntityLink } from './adminRules';
@@ -135,7 +136,12 @@ export function AuditSection() {
           <TextInput type="search" className="toolbar__search" aria-label="Search the details" placeholder="Search details, user or action" value={q} onChange={(e) => setQ(e.target.value)} />
           <TextInput type="search" className="toolbar__search audit-ref" aria-label="Reference" placeholder="Reference, e.g. QC-2026-00012" value={reference} onChange={(e) => setReference(e.target.value)} />
         </div>
-        <div className="toolbar">
+        <FilterBar
+          active={filtersSet(filters)}
+          aside={
+            <ClearFilters active={filtered} onClear={clear} label="Clear filters" />
+          }
+        >
           <label className="date-filter">
             <span>From</span>
             <input
@@ -166,8 +172,7 @@ export function AuditSection() {
             </Button>
           ) : null}
           {/* An English admin screen, like the rest of the audit log. */}
-          <ClearFilters active={filtered} onClear={clear} label="Clear filters" />
-        </div>
+        </FilterBar>
         {list.isLoading ? (
           <SkeletonRows rows={6} label="Loading the audit log" />
         ) : list.isError ? (

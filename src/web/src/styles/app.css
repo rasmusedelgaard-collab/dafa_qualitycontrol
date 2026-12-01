@@ -3102,8 +3102,13 @@ button.audit-card:focus-visible {
 .doc-waiting {
   margin: 0 0 12px;
 }
-.doc-filters__clear {
-  margin: -2px 0 12px;
+.doc-filters--search {
+  grid-template-columns: minmax(0, 1fr);
+  max-width: 560px;
+}
+.filter-bar .doc-filters {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  margin: 10px 0 0;
 }
 .doc-foot {
   display: flex;
@@ -3700,7 +3705,8 @@ button.audit-card:focus-visible {
 }
 
 @media (max-width: 1180px) {
-  .doc-filters {
+  .doc-filters,
+  .filter-bar .doc-filters {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .doc-filters__search {
@@ -3711,7 +3717,8 @@ button.audit-card:focus-visible {
   .doc-kpis {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  .doc-filters {
+  .doc-filters,
+  .filter-bar .doc-filters {
     grid-template-columns: minmax(0, 1fr);
   }
   .doc-steps {

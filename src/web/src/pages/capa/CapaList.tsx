@@ -4,11 +4,11 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import type { CapaListItem, CapaQuery, Severity } from '../../api/types';
 import { CAPA_STATUSES, SEVERITIES } from '../../api/types';
 import { permissions, qk, useApi, useLookups, useMe, useSites } from '../../app/context';
-import { Button, Card, ChipSelect, ClearFilters, EmptyState, ErrorState, Pager, Pill, SearchSelect, SkeletonRows, Table, TextInput, usePaging, useToast, type Column } from '../../components';
+import { Button, Card, ChipSelect, ClearFilters, FilterBar, EmptyState, ErrorState, Pager, Pill, SearchSelect, SkeletonRows, Table, TextInput, usePaging, useToast, type Column } from '../../components';
 import { useT, type MessageKey } from '../../i18n';
 import { formatDate } from '../../lib/dates';
 import { saveBlob } from '../../lib/format';
-import { filtersDiffer } from '../../lib/urlFilters';
+import { filtersDiffer, filtersSet } from '../../lib/urlFilters';
 import { SEVERITY_TONE } from '../inspect/labels';
 import { CapaCards } from './CapaCards';
 import { NewCapaDialog } from './CapaDialogs';
@@ -147,7 +147,12 @@ export function CapaList() {
             {t('inspect.export')}
           </Button>
         </div>
-        <div className="toolbar">
+        <FilterBar
+          active={filtersSet(filters, defaults)}
+          aside={
+            <ClearFilters active={q.trim() !== '' || filtersDiffer(filters, defaults)} onClear={clear} />
+          }
+        >
           {sites.length > 1 ? <ChipSelect allLabel={all} label={t('common.site')} options={siteOpts} value={filters.siteId} onChange={(v) => set({ siteId: v || undefined })} /> : null}
           <ChipSelect
             allLabel={all}
@@ -166,8 +171,7 @@ export function CapaList() {
           />
           <ChipSelect allLabel={all} label={t('capa.dueDate')} options={[{ value: 'overdue', label: t('capa.overdue') }]} value={filters.overdue ? 'overdue' : undefined} onChange={(v) => set({ overdue: v === 'overdue' || undefined })} />
           <ChipSelect allLabel={all} label={t('defect.supplier')} options={supplierOpts} value={filters.supplierId} onChange={(v) => set({ supplierId: v || undefined })} />
-          <ClearFilters active={q.trim() !== '' || filtersDiffer(filters, defaults)} onClear={clear} />
-        </div>
+        </FilterBar>
         {list.isLoading ? (
           <SkeletonRows rows={5} label={t('common.loading')} />
         ) : list.isError ? (

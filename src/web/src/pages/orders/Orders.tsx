@@ -6,7 +6,7 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { ApiError } from '../../api/api';
 import type { Order, OrderDefect, OrderHistory, OrderKindFilter, OrderQuery } from '../../api/types';
 import { permissions, qk, useApi, useMe, useSites } from '../../app/context';
-import { ButtonLink, Card, CardTitle, ChipSelect, ClearFilters, EmptyState, ErrorState, PageTopBar, Pager, Pill, SkeletonRows, Table, TextInput, usePaging, type Column } from '../../components';
+import { ButtonLink, Card, CardTitle, ChipSelect, ClearFilters, FilterBar, EmptyState, ErrorState, PageTopBar, Pager, Pill, SkeletonRows, Table, TextInput, usePaging, type Column } from '../../components';
 import { useT, type MessageKey } from '../../i18n';
 import { formatDate } from '../../lib/dates';
 import { formatNumber } from '../../lib/displayFormat';
@@ -91,11 +91,15 @@ export function OrderList() {
         <div className="toolbar">
           <TextInput type="search" className="toolbar__search" aria-label={t('common.search')} placeholder={t('orders.searchHint')} value={q} onChange={(e) => setQ(e.target.value)} />
         </div>
-        <div className="toolbar">
+        <FilterBar
+          active={[kind, siteId].filter(Boolean).length}
+          aside={
+            <ClearFilters active={q.trim() !== '' || !!kind || !!siteId || !!itemNo || !!customer} onClear={clear} />
+          }
+        >
           <ChipSelect allLabel={all} label={t('orders.kind')} options={KINDS.map((k) => ({ value: k, label: kindLabel(k) }))} value={kind} onChange={(v) => setKind((v || undefined) as OrderKindFilter | undefined)} />
           {sites.length > 1 ? <ChipSelect allLabel={all} label={t('common.site')} options={sites.map((s) => ({ value: s.id, label: s.code }))} value={siteId} onChange={(v) => setSiteId(v || undefined)} /> : null}
-          <ClearFilters active={q.trim() !== '' || !!kind || !!siteId || !!itemNo || !!customer} onClear={clear} />
-        </div>
+        </FilterBar>
         {list.isLoading ? (
           <SkeletonRows rows={5} label={t('common.loading')} />
         ) : list.isError ? (

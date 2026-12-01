@@ -575,6 +575,68 @@
   background: var(--tint-2);
 }
 
+/* Round 5: "Show all filters" (FilterBar). The main control stays in view; the other filters fold
+   away behind this pill, which counts the folded filters that are set. */
+.filter-bar {
+  margin-bottom: 12px;
+}
+.filter-bar__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.filter-bar .filter-bar__more {
+  margin: 10px 0 0;
+}
+.filter-bar__more[hidden] {
+  display: none;
+}
+.filter-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 36px;
+  padding: 0 12px 0 11px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-pill);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.filter-toggle:hover {
+  border-color: var(--primary);
+}
+.filter-toggle[aria-expanded='true'],
+.filter-toggle--on {
+  background: var(--tint);
+  border-color: var(--suggest-border);
+  color: var(--primary);
+}
+.filter-toggle__count {
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: var(--r-pill);
+  background: var(--primary-fill);
+  color: var(--on-primary);
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 20px;
+  text-align: center;
+}
+@media (max-width: 720px) {
+  .filter-toggle,
+  .clear-filters {
+    height: 40px;
+  }
+}
+
 /* ---------- Searchable select (filters, table headings) ---------- */
 .ssel {
   position: relative;

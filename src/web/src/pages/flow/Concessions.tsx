@@ -4,13 +4,13 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { ApiError } from '../../api/api';
 import type { Approval, Concession, ConcessionListItem, ConcessionQuery } from '../../api/types';
 import { permissions, qk, useApi, useLookups, useMe, useSites } from '../../app/context';
-import { Button, Card, CardTitle, ChipSelect, ClearFilters, EmptyState, ErrorState, PageTopBar, Pager, Pill, SearchSelect, SkeletonRows, Table, TextInput, usePaging, useToast, type Column } from '../../components';
+import { Button, Card, CardTitle, ChipSelect, ClearFilters, FilterBar, EmptyState, ErrorState, PageTopBar, Pager, Pill, SearchSelect, SkeletonRows, Table, TextInput, usePaging, useToast, type Column } from '../../components';
 import { useT, type MessageKey } from '../../i18n';
 import { formatDate, formatDateTime } from '../../lib/dates';
 import { formatNumber } from '../../lib/displayFormat';
 import { isConflict } from '../../lib/errors';
 import { saveBlob } from '../../lib/format';
-import { filtersDiffer } from '../../lib/urlFilters';
+import { filtersDiffer, filtersSet } from '../../lib/urlFilters';
 import { NotFound } from '../NotFound';
 import { ConcessionDecisionDialog, NewConcessionDialog } from './FlowDialogs';
 import { CONCESSION_STATUS_TONE, CONCESSION_STATUSES, CONCESSION_WAITING } from './labels';
@@ -140,13 +140,17 @@ export function ConcessionList() {
             {t('inspect.export')}
           </Button>
         </div>
-        <div className="toolbar">
+        <FilterBar
+          active={filtersSet(filters, defaults)}
+          aside={
+            <ClearFilters active={q.trim() !== '' || filtersDiffer(filters, defaults)} onClear={clear} />
+          }
+        >
           {sites.length > 1 ? <ChipSelect allLabel={all} label={t('common.site')} options={siteOpts} value={filters.siteId} onChange={(v) => set({ siteId: v || undefined })} /> : null}
           <ChipSelect allLabel={all} label={t('inspect.status')} options={statusOpts} value={filters.status} onChange={(v) => set({ status: v || undefined })} />
           <ChipSelect allLabel={all} label={t('approvals.mine')} options={[{ value: MINE, label: t('concession.waitingForMe') }]} value={filters.waitingForMe ? MINE : undefined} onChange={(v) => set({ waitingForMe: v === MINE || undefined })} />
           <ChipSelect allLabel={all} label={t('defect.supplier')} options={supplierOpts} value={filters.supplierId} onChange={(v) => set({ supplierId: v || undefined })} />
-          <ClearFilters active={q.trim() !== '' || filtersDiffer(filters, defaults)} onClear={clear} />
-        </div>
+        </FilterBar>
         {list.isLoading ? (
           <SkeletonRows rows={5} label={t('common.loading')} />
         ) : list.isError ? (

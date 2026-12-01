@@ -4,6 +4,8 @@ export { Button, ButtonLink } from './Button';
 export { Card, CardTitle, SubHeadings } from './Card';
 export { ClearFilters } from './ClearFilters';
 export type { ClearFiltersProps } from './ClearFilters';
+export { FilterBar } from './FilterBar';
+export type { FilterBarProps } from './FilterBar';
 export { EmptyState, ErrorState } from './EmptyState';
 export { ChipSelect, Field, Select, Textarea, TextInput } from './Field';
 export type { SelectOption } from './Field';

@@ -4,7 +4,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import type { DateBasis, DefectListItem, DefectQuery, Disposition, Severity } from '../../api/types';
 import { DISPOSITIONS, SEVERITIES } from '../../api/types';
 import { permissions, qk, useApi, useLookups, useMe, useSites } from '../../app/context';
-import { Card, ChipSelect, ClearFilters, EmptyState, ErrorState, Pager, Pill, SearchSelect, SkeletonRows, Table, TextInput, usePaging, type Column } from '../../components';
+import { Card, ChipSelect, ClearFilters, FilterBar, EmptyState, ErrorState, Pager, Pill, SearchSelect, SkeletonRows, Table, TextInput, usePaging, type Column } from '../../components';
 import { useT, useText, type MessageKey } from '../../i18n';
 import { formatDate } from '../../lib/dates';
 import { formatMoney } from '../../lib/format';
@@ -218,7 +218,18 @@ export function DefectList() {
         <div className="toolbar">
           <TextInput type="search" className="toolbar__search" aria-label={t('common.search')} placeholder={t('common.search')} value={q} onChange={(e) => setQ(e.target.value)} />
         </div>
-        <div className="toolbar">
+        <FilterBar
+          active={FILTER_PARAMS.filter((k) => url.get(k)).length}
+          aside={
+            <ClearFilters
+              active={filtered || q.trim() !== ''}
+              onClear={() => {
+                setQ('');
+                url.set({ ...Object.fromEntries(FILTER_PARAMS.map((k) => [k, undefined])), q: undefined });
+              }}
+            />
+          }
+        >
           {sites.length > 1 ? <ChipSelect allLabel={all} label={t('common.site')} options={siteOpts} value={filters.siteId} onChange={(v) => url.set({ site: v || undefined })} /> : null}
           <ChipSelect allLabel={all} label={t('defect.severity')} options={severityOpts} value={filters.severity} onChange={(v) => url.set({ severity: v || undefined })} />
           <ChipSelect allLabel={all} label={t('defect.disposition')} options={dispositionOpts} value={filters.disposition} onChange={(v) => url.set({ disposition: v || undefined })} />
@@ -274,14 +285,7 @@ export function DefectList() {
             <span>{t('inspect.to')}</span>
             <input type="date" className="input input--sm" value={filters.to ?? ''} onChange={(e) => url.set({ to: e.target.value || undefined })} />
           </label>
-          <ClearFilters
-            active={filtered || q.trim() !== ''}
-            onClear={() => {
-              setQ('');
-              url.set({ ...Object.fromEntries(FILTER_PARAMS.map((k) => [k, undefined])), q: undefined });
-            }}
-          />
-        </div>
+        </FilterBar>
         {list.isLoading ? (
           <SkeletonRows rows={5} label={t('common.loading')} />
         ) : list.isError ? (

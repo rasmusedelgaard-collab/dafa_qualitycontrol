@@ -4,13 +4,13 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { ApiError } from '../../api/api';
 import { SELF_INSPECTION_STATUSES, type Order, type SelfInspection, type SelfInspectionDecision, type SelfInspectionListItem, type SelfInspectionQuery } from '../../api/types';
 import { permissions, qk, useApi, useLookups, useMe, useSites } from '../../app/context';
-import { Button, Card, CardTitle, ChipSelect, ClearFilters, EmptyState, ErrorState, Field, PageTopBar, Modal, Pager, Pill, SearchSelect, SkeletonRows, Table, Textarea, TextInput, usePaging, useToast, type Column } from '../../components';
+import { Button, Card, CardTitle, ChipSelect, ClearFilters, FilterBar, EmptyState, ErrorState, Field, PageTopBar, Modal, Pager, Pill, SearchSelect, SkeletonRows, Table, Textarea, TextInput, usePaging, useToast, type Column } from '../../components';
 import { useT, type MessageKey } from '../../i18n';
 import { formatDate, formatDateTime } from '../../lib/dates';
 import { formatNumber } from '../../lib/displayFormat';
 import { fieldErrors, isConflict } from '../../lib/errors';
 import { saveBlob } from '../../lib/format';
-import { filtersDiffer } from '../../lib/urlFilters';
+import { filtersDiffer, filtersSet } from '../../lib/urlFilters';
 import { RESULT_TONE, STATUS_TONE } from '../inspect/labels';
 import { RecordHistory } from './ComplaintDetail';
 import { RELIEF_TONE, SELF_OPEN, SELF_TONE, utcToday } from './labels';
@@ -130,12 +130,16 @@ export function SelfInspectionList() {
             {t('inspect.export')}
           </Button>
         </div>
-        <div className="toolbar">
+        <FilterBar
+          active={filtersSet(filters, defaults)}
+          aside={
+            <ClearFilters active={q.trim() !== '' || filtersDiffer(filters, defaults)} onClear={clear} />
+          }
+        >
           {sites.length > 1 ? <ChipSelect allLabel={all} label={t('common.site')} options={siteOpts} value={filters.siteId} onChange={(v) => set({ siteId: v || undefined })} /> : null}
           <ChipSelect allLabel={all} label={t('inspect.status')} options={statusOpts} value={filters.status} onChange={(v) => set({ status: v || undefined })} />
           <ChipSelect allLabel={all} label={t('defect.supplier')} options={supplierOpts} value={filters.supplierId} onChange={(v) => set({ supplierId: v || undefined })} />
-          <ClearFilters active={q.trim() !== '' || filtersDiffer(filters, defaults)} onClear={clear} />
-        </div>
+        </FilterBar>
         {list.isLoading ? (
           <SkeletonRows rows={5} label={t('common.loading')} />
         ) : list.isError ? (

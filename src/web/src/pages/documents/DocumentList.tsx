@@ -3,12 +3,12 @@ import { useMutation, useQuery } from '@tanstack/react-query';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import type { DocumentListItem, DocumentQuery, DocumentTarget } from '../../api/types';
 import { permissions, qk, useApi, useLookups, useMe, useSites } from '../../app/context';
-import { Button, Card, ClearFilters, EmptyState, ErrorState, Field, Pager, Pill, Select, SkeletonRows, Table, TextInput, usePaging, useToast, type Column } from '../../components';
+import { Button, Card, ClearFilters, FilterBar, EmptyState, ErrorState, Field, Pager, Pill, Select, SkeletonRows, Table, TextInput, usePaging, useToast, type Column } from '../../components';
 import { useT, type MessageKey } from '../../i18n';
 import { formatDate } from '../../lib/dates';
 import { formatNumber } from '../../lib/displayFormat';
 import { saveBlob } from '../../lib/format';
-import { filtersDiffer } from '../../lib/urlFilters';
+import { filtersDiffer, filtersSet } from '../../lib/urlFilters';
 import { StatTile } from '../dashboards/shared';
 import { NewDocumentDialog } from './DocumentDialogs';
 import { DOC_STATUS_FILTERS, DocStatusPill, FileBadge, ReadBar } from './labels';
@@ -166,10 +166,16 @@ export function DocumentList() {
       </section>
 
       <Card pad>
-        <div className="doc-filters">
+        <div className="doc-filters doc-filters--search">
           <Field label={t('common.search')} className="doc-filters__search">
             {(p) => <TextInput {...p} type="search" placeholder={t('doc.searchHint')} value={q} onChange={(e) => setQ(e.target.value)} />}
           </Field>
+        </div>
+        <FilterBar
+          className="doc-filters"
+          active={filtersSet({ ...filters, waitingForMe: undefined }, defaults)}
+          aside={<ClearFilters active={q.trim() !== '' || filtersDiffer(filters, defaults)} onClear={clear} />}
+        >
           <Field label={t('doc.linkedTo')}>
             {(p) => (
               <Select
@@ -188,8 +194,7 @@ export function DocumentList() {
           <Field label={t('common.site')}>
             {(p) => <Select {...p} placeholder={t('doc.allSites')} options={siteOpts} value={filters.site ?? ''} onChange={(e) => set({ site: e.target.value || undefined })} />}
           </Field>
-        </div>
-        <ClearFilters className="doc-filters__clear" active={q.trim() !== '' || filtersDiffer(filters, defaults)} onClear={clear} />
+        </FilterBar>
         {s?.waitingForMe ? (
           <label className="check doc-waiting">
             <input type="checkbox" checked={!!filters.waitingForMe} onChange={(e) => set({ waitingForMe: e.target.checked || undefined })} />

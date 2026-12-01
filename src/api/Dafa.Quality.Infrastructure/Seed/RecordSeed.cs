@@ -143,14 +143,17 @@ public sealed partial class DatabaseInitializer
         Complaint AddComplaint(Guid site, string customer, string? reference, int receivedDaysAgo, string description, Severity severity, ComplaintStatus status, Guid owner, int responseDays, int defectIndex)
         {
             ccSeq.Last++;
-            var source = finals.FirstOrDefault(i => i.SiteId == site);
+            // Only a final inspection delivered to this complaint's own customer is linked. The demo
+            // orders draw their customer per day, so taking the site's latest final regardless (and
+            // its customer) gave the complaint a different customer from day to day.
+            var source = finals.FirstOrDefault(i => i.SiteId == site && i.CustomerName == customer);
             var received = today.AddDays(-receivedDaysAgo);
             var c = new Complaint
             {
                 Id = Guid.NewGuid(),
                 Number = $"CC-{year}-{ccSeq.Last:D5}",
                 SiteId = site,
-                CustomerName = source?.CustomerName ?? customer,
+                CustomerName = customer,
                 CustomerReference = reference,
                 ReceivedOn = received,
                 OrderNo = source?.OrderNo ?? "",

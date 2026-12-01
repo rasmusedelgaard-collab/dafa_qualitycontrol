@@ -22,6 +22,34 @@ describe('Release 4, batch B screens', () => {
     expect(screen.queryByRole('group', { name: 'Inspection shared with you' })).not.toBeInTheDocument();
   });
 
+  it('shows the notification types in sections and switches a channel for all of them at once', async () => {
+    const { api } = renderApp('/profile');
+    const user = await signIn(/Sara Dahl/);
+    expect(await screen.findByRole('heading', { name: 'Approvals' })).toBeInTheDocument();
+    const capa = screen.getByRole('region', { name: 'CAPA' });
+    expect(within(capa).getByRole('group', { name: 'CAPA closed' })).toBeInTheDocument();
+    const all = screen.getByRole('group', { name: 'All notifications' });
+    const allEmail = within(all).getByRole('checkbox', { name: 'E-mail' }) as HTMLInputElement;
+    const allInApp = within(all).getByRole('checkbox', { name: 'In the app' }) as HTMLInputElement;
+    expect(allEmail).toBeChecked();
+
+    // One type off: the column is partly on.
+    await user.click(within(screen.getByRole('group', { name: 'CAPA closed' })).getByRole('checkbox', { name: 'E-mail' }));
+    await waitFor(() => expect(allEmail.indeterminate).toBe(true));
+    expect(allEmail).not.toBeChecked();
+
+    // Partly on -> all on; all on -> all off. The in-app column is not touched.
+    await user.click(allEmail);
+    await waitFor(async () => expect((await api.getNotificationPreferences()).every((p) => p.email)).toBe(true));
+    await waitFor(() => expect(allEmail).toBeChecked());
+    expect(allEmail.indeterminate).toBe(false);
+    await user.click(allEmail);
+    await waitFor(async () => expect((await api.getNotificationPreferences()).some((p) => p.email)).toBe(false));
+    expect((await api.getNotificationPreferences()).every((p) => p.inApp)).toBe(true);
+    expect(allInApp).toBeChecked();
+    expect(within(screen.getByRole('group', { name: 'CAPA closed' })).getByRole('checkbox', { name: 'E-mail' })).not.toBeChecked();
+  });
+
   it('shows the items with search and the grouped settings navigation', async () => {
     renderApp('/settings/items');
     const user = await signIn(/Sara Dahl/);

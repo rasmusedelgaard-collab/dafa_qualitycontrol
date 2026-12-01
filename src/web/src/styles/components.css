@@ -77,6 +77,9 @@
   color: var(--on-hero);
   border: 1px solid var(--on-hero-line);
 }
+.btn--on-dark-ghost:hover {
+  color: var(--on-hero);
+}
 .btn--block {
   width: 100%;
 }
@@ -1019,6 +1022,12 @@
 .link-btn--text {
   color: var(--text);
   font-size: 14px;
+}
+/* "Back" at the top of a page (BackButton): a ghost button whose text lines up with the heading. */
+.back-btn {
+  align-self: flex-start;
+  margin-inline-start: -10px;
+  gap: 6px;
 }
 
 /* ---------- Modal / sheet ---------- */

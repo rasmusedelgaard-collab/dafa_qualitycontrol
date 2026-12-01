@@ -725,7 +725,8 @@ function ReturnDialog({ inspection, onDone, onError, onClose }: { inspection: In
         </>
       }
     >
-      <Field label={t('inspect.returnReason')}>{(p) => <Textarea {...p} rows={3} value={comment} onChange={(e) => setComment(e.target.value)} />}</Field>
+      {/* Round 5: the reason has the focus; on a phone the sheet keeps it and the buttons above the keyboard. */}
+      <Field label={t('inspect.returnReason')}>{(p) => <Textarea {...p} rows={3} data-autofocus value={comment} onChange={(e) => setComment(e.target.value)} />}</Field>
     </Modal>
   );
 }

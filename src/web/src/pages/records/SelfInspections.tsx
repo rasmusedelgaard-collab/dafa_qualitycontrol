@@ -494,10 +494,11 @@ function ReviewDialog({ s, mode, onDone, onConflict, onClose }: { s: SelfInspect
         </>
       }
     >
-      <p className="secondary">{t(`self.decisionText.${mode}` as MessageKey)}</p>
+      {/* Round 5: the comment first (with the focus), so on a phone it sits above the keyboard with the buttons. */}
       <Field label={t('inspect.comment')} error={errors.comment} optional={mode === 'Accept' || mode === 'cancel'}>
-        {(p) => <Textarea {...p} rows={3} maxLength={2000} value={comment} onChange={(e) => setComment(e.target.value)} />}
+        {(p) => <Textarea {...p} rows={3} maxLength={2000} data-autofocus value={comment} onChange={(e) => setComment(e.target.value)} />}
       </Field>
+      <p className="secondary">{t(`self.decisionText.${mode}` as MessageKey)}</p>
     </Modal>
   );
 }

@@ -1200,16 +1200,37 @@
     animation: pop-in 0.2s ease backwards;
   }
 }
+/* Phone: a bottom sheet, full width with rounded top corners, at most 85% of the screen. Round 5:
+   it fits the visual viewport (--vv-h and --vv-top, set by Modal), so with the keyboard open the
+   sheet sits right above it; the body scrolls inside and the buttons stay pinned at the bottom. */
 @media (max-width: 720px) {
   .modal-backdrop {
     align-items: flex-end;
     padding: 0;
+    top: var(--vv-top, 0px);
+    bottom: auto;
+    height: var(--vv-h, 100%);
   }
   .modal,
   .modal--wide {
     max-width: none;
-    max-height: 92vh;
+    max-height: 85vh;
+    max-height: min(85dvh, calc(var(--vv-h, 100dvh) - 12px));
     border-radius: 20px 20px 0 0;
+  }
+  .modal__head {
+    flex: 0 0 auto;
+    padding: 16px 16px 0;
+  }
+  .modal__body {
+    flex: 1 1 auto;
+    min-height: 0;
+    padding: 14px 16px;
+    overscroll-behavior: contain;
+  }
+  .modal__foot {
+    flex: 0 0 auto;
+    padding: 12px 16px calc(12px + env(safe-area-inset-bottom));
   }
   .modal__foot .btn {
     flex: 1 1 auto;

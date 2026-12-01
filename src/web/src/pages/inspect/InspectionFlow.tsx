@@ -260,7 +260,11 @@ export function FollowUpCard({ inspection: i, onReinspected }: { inspection: Ins
   );
 }
 
-/** The second approval confirms the first approver's result; to change it, return the inspection. */
+/**
+ * The second approval confirms the first approver's result; to change it, send the inspection back.
+ * Round 5: the comment comes first and has the focus, so on a phone it is right above the keyboard
+ * with the buttons pinned under it (the Modal is a bottom sheet there).
+ */
 export function SecondApproveDialog({ inspection, onDone, onError, onClose }: { inspection: Inspection; onDone: (x: Inspection) => void; onError: (e: unknown) => void; onClose: () => void }) {
   const api = useApi();
   const t = useT();
@@ -269,7 +273,6 @@ export function SecondApproveDialog({ inspection, onDone, onError, onClose }: { 
   return (
     <Modal
       title={t('approval2.give')}
-      subtitle={t('approval2.confirms', { result: t(`result.${inspection.result}` as MessageKey) })}
       onClose={onClose}
       onSubmit={() => approve.mutate()}
       footer={
@@ -283,10 +286,12 @@ export function SecondApproveDialog({ inspection, onDone, onError, onClose }: { 
         </>
       }
     >
-      <p className="caption">{t('approval2.returnHint')}</p>
       <Field label={t('inspect.comment')} optional>
-        {(p) => <Textarea {...p} rows={3} value={comment} onChange={(e) => setComment(e.target.value)} />}
+        {(p) => <Textarea {...p} rows={3} data-autofocus value={comment} onChange={(e) => setComment(e.target.value)} />}
       </Field>
+      <p className="caption">
+        {t('approval2.confirms', { result: t(`result.${inspection.result}` as MessageKey) })} {t('approval2.returnHint')}
+      </p>
     </Modal>
   );
 }

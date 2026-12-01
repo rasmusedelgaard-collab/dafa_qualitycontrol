@@ -24,15 +24,40 @@ describe('Release 4 batch F screens', () => {
 
     expect(await screen.findByRole('heading', { name: 'Waiting for second approval' })).toBeInTheDocument();
     expect(screen.getByText(/A second approval is needed: result changed to a better one/)).toBeInTheDocument();
-    await user.click(screen.getAllByRole('button', { name: 'Give second approval' })[0]!);
-    const dialog = await screen.findByRole('dialog');
-    await user.click(within(dialog).getByRole('button', { name: 'Give second approval' }));
+    // Round 5: "Submit approval" and "Send back"; the dialog opens with the (optional) comment first and focused.
+    expect(screen.getAllByRole('button', { name: 'Send back' }).length).toBeGreaterThan(0);
+    expect(screen.queryByRole('button', { name: 'Give second approval' })).not.toBeInTheDocument();
+    await user.click(screen.getAllByRole('button', { name: 'Submit approval' })[0]!);
+    const dialog = await screen.findByRole('dialog', { name: 'Submit approval' });
+    const comment = within(dialog).getByRole('textbox', { name: /Comment/ });
+    expect(comment).toHaveFocus();
+    expect(dialog.querySelector('.modal__body')!.firstElementChild).toContainElement(comment);
+    await user.type(comment, 'Checked the samples again.');
+    await user.click(within(dialog).getByRole('button', { name: 'Submit approval' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     expect(await screen.findByText('Approved', { selector: '.pill' })).toBeInTheDocument();
     // Both approvals are listed.
     const steps = screen.getByRole('heading', { name: 'Approvals' }).closest('.card')!;
     expect(within(steps as HTMLElement).getByText('First approval')).toBeInTheDocument();
     expect(within(steps as HTMLElement).getByText('Second approval')).toBeInTheDocument();
+  });
+
+  it('lets the second approver send the inspection back with a reason typed first', async () => {
+    const { api, second } = await demo();
+    renderApp(`/inspections/${second.id}`, api);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: /Sara Dahl/ }));
+    expect(await screen.findByText(/You can submit the second approval, or send the inspection back/)).toBeInTheDocument();
+    await user.click(screen.getAllByRole('button', { name: 'Send back' })[0]!);
+    const dialog = await screen.findByRole('dialog', { name: 'Send back' });
+    const reason = within(dialog).getByRole('textbox', { name: 'What should be changed?' });
+    expect(reason).toHaveFocus();
+    // A reason is required.
+    expect(within(dialog).getByRole('button', { name: 'Send back' })).toBeDisabled();
+    await user.type(reason, 'Recount the critical defects.');
+    await user.click(within(dialog).getByRole('button', { name: 'Send back' }));
+    expect(await screen.findByRole('heading', { name: 'Sent back for changes' })).toBeInTheDocument();
+    expect(screen.getByText('Recount the critical defects.')).toBeInTheDocument();
   });
 
   it('shows the NCR register with the not-closed NCRs and opens one', async () => {

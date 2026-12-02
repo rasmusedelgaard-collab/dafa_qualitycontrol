@@ -1306,6 +1306,36 @@
   }
 }
 
+/* ---------- Update notice (lib/appUpdate.ts) ---------- */
+.update-notice {
+  position: fixed;
+  left: 20px;
+  bottom: 20px;
+  z-index: 79;
+  align-items: center;
+  max-width: min(420px, calc(100vw - 40px));
+}
+.update-notice__action {
+  flex: 0 0 auto;
+  min-height: 32px;
+  padding: 4px 12px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--on-inverse);
+  color: var(--inverse-bg);
+  font: inherit;
+  font-weight: 600;
+}
+/* Phone: above the tab bar, clear of the toasts at the top. */
+@media (max-width: 720px) {
+  .update-notice {
+    left: 12px;
+    right: 12px;
+    bottom: calc(var(--tabbar-h, calc(62px + env(safe-area-inset-bottom))) + 8px);
+    max-width: none;
+  }
+}
+
 /* ---------- Empty state ---------- */
 .empty {
   display: flex;

@@ -1,6 +1,6 @@
 /// <reference types="vite/client" />
 declare const __API_MODE__: string;
-/** Build time (UTC) and API mode, shown in the sign-in diagnostics so a stale cached bundle can be told apart. */
+/** Build time (UTC), API mode and commit (CI), shown in the sign-in diagnostics and compared with /version.json (lib/appUpdate.ts). */
 declare const __BUILD_ID__: string;
 
 interface ImportMetaEnv {

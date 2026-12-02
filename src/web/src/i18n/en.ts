@@ -282,6 +282,8 @@ export const en = {
   'error.newVersion': 'A new version is available',
   'error.newVersionText': 'DAFA Quality was updated while this page was open. Reload to continue.',
   'error.reload': 'Reload',
+  'update.available': 'A new version of DAFA Quality is available',
+  'update.now': 'Update now',
   'shell.devTest': 'Dev mode · test data',
   'shell.devMock': 'Dev mode · sample data in the browser',
   'signin.codeTitle': 'Enter the access code',

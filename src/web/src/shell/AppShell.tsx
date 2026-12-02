@@ -6,6 +6,7 @@ import { useQuery } from '@tanstack/react-query';
 import { permissions, primaryRole, qk, useApi, useMe } from '../app/context';
 import { Avatar, Icon, RouteErrorBoundary, Skeleton, type IconName } from '../components';
 import { useT, type MessageKey } from '../i18n';
+import { useAppUpdate } from '../lib/appUpdate';
 import { localStore } from '../lib/storage';
 import { GlobalSearch } from './GlobalSearch';
 import { NotificationBell } from './NotificationBell';
@@ -305,6 +306,25 @@ export function AppShell() {
       </div>
       <TabBar items={nav.tabs} />
       {switching ? <UserSwitcher onClose={() => setSwitching(false)} /> : null}
+      <UpdateNotice pathname={location.pathname} />
+    </div>
+  );
+}
+
+/**
+ * A newer version is deployed but reloading now could lose input (lib/appUpdate.ts). It stays until
+ * the user updates or the app reloads by itself at the next page change or resume.
+ */
+function UpdateNotice({ pathname }: { pathname: string }) {
+  const t = useT();
+  const { available, updateNow } = useAppUpdate(pathname);
+  if (!available) return null;
+  return (
+    <div className="update-notice toast" role="status">
+      <span className="toast__text">{t('update.available')}</span>
+      <button type="button" className="update-notice__action" onClick={updateNow}>
+        {t('update.now')}
+      </button>
     </div>
   );
 }

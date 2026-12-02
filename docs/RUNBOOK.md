@@ -834,6 +834,19 @@ while the old version still serves production on the same database. Migrations m
 backwards compatible for one version (add columns and tables; rename or drop in a later release).
 For a breaking migration, deploy outside working hours and accept a short interruption.
 
+**How a new version reaches phones and tablets.** Saved to the home screen, the app has no reload
+button, and iOS resumes the page that was already loaded instead of loading it again. There is no
+service worker. Each build writes its id into the bundle and into `/version.json`, which the server
+sends with `no-cache` (like `index.html`). The app reads `/version.json` when it is opened again or
+gets the focus, on a page change and every 15 minutes, at most once a minute. When the id differs it
+reloads at once if nothing can be lost (no text field in use, no dialog open, no save running, no
+editor with unsaved changes; inspection answers save themselves). Otherwise it shows "A new version
+is available" with **Update now** and reloads at the next page change or the next time the app is
+opened. It reloads by itself at most once per new version and once a minute, so a cache that keeps
+serving the old files cannot make it loop. Nothing has to be done after a deploy. Exception: a
+device that still runs a version from before this check (the first release with
+`/version.json`) needs to be closed once in the app switcher and opened again.
+
 ### 9.5 Rollback
 
 - **Right after a swap**: the previous version is now in the staging slot. Swap back:

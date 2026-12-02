@@ -281,6 +281,8 @@ export const pl: Messages = {
   'error.newVersion': 'Dostępna jest nowa wersja',
   'error.newVersionText': 'DAFA Quality zaktualizowano, gdy strona była otwarta. Odśwież, aby kontynuować.',
   'error.reload': 'Odśwież',
+  'update.available': 'Dostępna jest nowa wersja DAFA Quality',
+  'update.now': 'Zaktualizuj teraz',
   'shell.devTest': 'Tryb dev · dane testowe',
   'shell.devMock': 'Tryb dev · dane przykładowe w przeglądarce',
   'signin.codeTitle': 'Wpisz kod dostępu',

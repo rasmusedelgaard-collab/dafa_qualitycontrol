@@ -23,12 +23,32 @@
       /* nothing more can be done */
     }
   }
+  // A script file of an older release that is gone after a deployment (a page kept from before
+  // it): reload once for the new index.html. The same marker and one-minute window as the chunk
+  // reload in src/lib/lazyPage.ts, so the two never reload in a loop.
+  function reloadOnce() {
+    try {
+      var key = 'dafa.chunk-reload';
+      var now = new Date().getTime();
+      var last = Number(window.sessionStorage.getItem(key) || 0);
+      if (last && now - last < 60000) return false;
+      window.sessionStorage.setItem(key, String(now));
+      if (window.sessionStorage.getItem(key) !== String(now)) return false;
+      window.location.reload();
+      return true;
+    } catch (e) {
+      return false;
+    }
+  }
   try {
     window.addEventListener('error', function (event) {
       var target = event && event.target;
       // A script or stylesheet of the page itself that failed to load (the event does not bubble: capture).
-      if (target && target !== window && target.tagName === 'SCRIPT') show('a script file could not be loaded (' + (target.src || '').replace(/^.*\//, '') + ')');
-      else if (event && event.message) show(String(event.message));
+      if (target && target !== window && target.tagName === 'SCRIPT') {
+        var root = document.getElementById('root');
+        if (/\/assets\//.test(target.src || '') && root && !root.firstChild && reloadOnce()) return;
+        show('a script file could not be loaded (' + (target.src || '').replace(/^.*\//, '') + ')');
+      } else if (event && event.message) show(String(event.message));
     }, true);
     window.addEventListener('unhandledrejection', function (event) {
       var reason = event && event.reason;

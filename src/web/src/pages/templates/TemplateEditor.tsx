@@ -9,6 +9,7 @@ import { RulesEditor } from './RulesEditor';
 import { AQL_VALUES } from '../../lib/aql';
 import { fieldErrors } from '../../lib/errors';
 import { formatDateTime } from '../../lib/dates';
+import { useUnsavedChanges } from '../../lib/appUpdate';
 import { useText } from '../../i18n';
 import { ITEM_TYPE_LABEL, SAMPLING_LABEL, STATUS_TONE } from './labels';
 
@@ -64,6 +65,8 @@ function EditorBody({ template }: { template: Template }) {
   const [dirty, setDirty] = useState(false);
   const [errors, setErrors] = useState<Errors>({});
 
+  // No automatic reload to a new app version while the draft has unsaved changes.
+  useUnsavedChanges(dirty);
   useEffect(() => {
     if (!dirty) return;
     const warn = (e: BeforeUnloadEvent) => e.preventDefault();
